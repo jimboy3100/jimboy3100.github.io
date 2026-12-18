@@ -11,8 +11,59 @@
          * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))). A blur of
          * -1 - b: the shadow alone (blur b, 0: the hard disc), the cell shadows of the ordered mode. A
          * gradient z of -2: radial from the centre, t = distance * y, alpha mix(a0, a1, t), rgb times
-         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash) */
-        _lmGlslSoftDisc() {
+         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash).
+         * Explicit z -4 / a_gradA.y -1: a volumetric death particle (the existing 0.6..1 soft
+         * radial alpha stops). Explicit z -5 / a_gradA.y -1: the circular removed body with
+         * the ordinary disc's hard edge coverage. Explicit z -6 / a_gradA.y -1: spawn flash,
+         * retaining the centred radial gradient coverage and transparent-black colour stop.
+         * No general gradient, shadow, ring or HUD opts in. */
+        _lmGlslRemovedSphere() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_px;
+                uniform vec2 u_center;
+                uniform float u_radius;
+                out vec2 v_off;
+                void main() {
+                    v_off = a_unitPos * (u_radius + 1.0 / u_px);
+                    vec2 clipPos = (u_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                uniform float u_radius;
+                uniform float u_px;
+                uniform float u_alpha;
+                uniform vec3 u_q;
+                uniform vec2 u_uvScale;
+                uniform sampler2D u_pic;
+                out vec4 fragColor;${this._lmGlsl3d()}
+                void main() {
+                    vec2 unit = v_off / max(u_radius, 0.00001);
+                    vec3 n = lm3dNormal(unit);
+                    // Apply the original cover/stretch crop in material space, not screen space.
+                    vec2 uv = lm3dToMaterial(u_q, n).xy * (0.5 * u_uvScale) + 0.5;
+                    vec4 c = texture(u_pic, uv);
+                    float radiusPx = u_radius * u_px;
+                    float cov = clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0);
+                    float a = c.a * u_alpha * cov;
+                    if (a < 0.002) discard;
+                    // ImageSource provides premultiplied texels. Shade straight RGB,
+                    // then composite once at the painter's independent skin opacity.
+                    vec3 rgb = c.rgb / max(c.a, 0.00001);
+                    rgb = mix(rgb, lm3dShade(rgb, n), smoothstep(2.5, 5.0, radiusPx));
+                    fragColor = vec4(rgb * a, a);
+                }`
+            };
+        },
+        _lmGlslSoftDisc(physicalDepth) {
+            // Experimental removed-body pass only. Use with depthTest on and depthMask off.
+            var depth = (s) => physicalDepth === true ? s : '';
             return {
                 vs: `#version 300 es
                 in vec2 a_unitPos;
@@ -30,7 +81,8 @@
                 flat out float v_blur;
                 flat out vec4 v_color;
                 flat out vec3 v_grad;
-                flat out vec2 v_gradA;
+                flat out vec2 v_gradA;${depth(`
+                flat out float v_depthCenterY;`)}
                 void main() {
                     float sig = abs(a_blur < 0.0 ? -1.0 - a_blur : a_blur) * 0.5 / u_px;
                     float R = a_radius + 3.0 * sig + 2.0 / u_px;
@@ -39,7 +91,8 @@
                     v_blur = a_blur;
                     v_color = a_color;
                     v_grad = a_grad;
-                    v_gradA = a_gradA;
+                    v_gradA = a_gradA;${depth(`
+                    v_depthCenterY = a_center.y - u_viewCenter.y;`)}
                     vec2 clipPos = (a_center + v_off - u_viewCenter) * u_viewScale;
                     gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
                 }`,
@@ -52,8 +105,10 @@
                 flat in vec4 v_color;
                 flat in vec3 v_grad;
                 flat in vec2 v_gradA;
-                uniform float u_px;
-                out vec4 fragColor;
+                uniform float u_px;${depth(`
+                flat in float v_depthCenterY;
+                uniform vec3 u_physicalDepth;`)}
+                out vec4 fragColor;${this._lmGlsl3d()}
                 float lmErf(float x) {
                     float t = x * x;
                     return sign(x) * sqrt(1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t)));
@@ -74,8 +129,44 @@
                     return sh * st * 0.39894228 / sg;
                 }
                 void main() {
-                    bool so = v_blur < 0.0;
+                    ${depth(`// Never mix shadows, bands, flashes or other FX into this depth pass.
+                    if (v_blur != 0.0 || v_grad.z != -5.0 || v_gradA.y != -1.0) discard;
+                    gl_FragDepth = gl_FragCoord.z;
+                    `)}bool so = v_blur < 0.0;
                     float bl = so ? -1.0 - v_blur : v_blur;
+                    if (v_blur == 0.0 && v_grad.z == -5.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float radiusPx = v_r * u_px;
+                        // The same analytic disc edge and opacity as _lmGlslFood.
+                        float cov = clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0);
+                        if (cov <= 0.001) discard;${depth(`
+                        float centerDepth = v_depthCenterY*u_physicalDepth.x + v_r*u_physicalDepth.y;
+                        float front = v_r*sqrt(max(0.0,1.0-dot(unit,unit)));
+                        gl_FragDepth = clamp(0.5-(centerDepth+front)*u_physicalDepth.z,0.0,1.0);`)}
+                        float detail = smoothstep(2.5, 5.0, radiusPx);
+                        fragColor = vec4(mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail), v_color.a * cov);
+                        return;
+                    }
+                    if (v_blur == 0.0 && v_grad.z == -4.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float a = v_color.a * clamp((1.0 - length(unit)) / 0.4, 0.0, 1.0);
+                        if (a < 0.002) discard;
+                        float detail = smoothstep(2.5, 5.0, v_r * u_px);
+                        fragColor = vec4(mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail), a);
+                        return;
+                    }
+                    if (v_blur == 0.0 && v_grad.z == -6.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float radiusPx = v_r * u_px;
+                        float fade = 1.0 - clamp(length(unit), 0.0, 1.0);
+                        float cov = clamp((v_r - length(v_off)) * u_px + 0.4, 0.0, 1.0);
+                        float a = v_color.a * fade * cov;
+                        if (a < 0.002) discard;
+                        float detail = smoothstep(2.5, 5.0, radiusPx);
+                        vec3 lit = mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail);
+                        fragColor = vec4(lit * fade, a);
+                        return;
+                    }
                     if (so && v_grad.z < -2.5) {
                         /* shadow only, gradient z -3: a box of half sizes x, y of a_grad (world units)
                          * blurred by the Gaussian (sigma half the blur): erf along each axis
@@ -163,8 +254,25 @@
                     float d = length(v_off), p = max(u_px, 0.0001);
                     float a = clamp((v_r.y - d) * p + 0.5, 0.0, 1.0);
                     if (v_r.x > 0.0) a -= clamp((v_r.x - d) * p + 0.5, 0.0, 1.0);
-                    float t = clamp((d - v_g.x) / max(v_g.y - v_g.x, 0.0001), 0.0, 1.0);
-                    vec4 c = mix(v_c0, v_c1, t);
+                    vec4 c;
+                    if (v_g.x < 0.0 && v_g.y < 0.0) {
+                        // #252: reserved negative gradient pair selects solid wall material.
+                        float light = dot(v_off / max(d, 0.0001), vec2(-0.3815, -0.5220));
+                        vec3 base = v_c0.rgb;
+                        vec3 reflection = vec3(1.0) - base;
+                        vec3 bevel = base * (0.78 - 0.28 * light) + reflection * 0.05;
+                        vec3 cap = base * 0.98 + reflection * 0.12;
+                        vec3 side = base * (0.50 + 0.32 * light) + reflection * 0.02;
+                        float depth = max(v_r.y - v_r.x, 0.0001);
+                        float q = clamp((d - v_r.x) / depth, 0.0, 1.0);
+                        float edge = min(0.10, 0.5 / (p * depth));
+                        vec3 rgb = mix(bevel, cap, smoothstep(0.22 - edge, 0.22 + edge, q));
+                        rgb = mix(rgb, side, smoothstep(0.65 - edge, 0.65 + edge, q));
+                        c = vec4(clamp(rgb, 0.0, 1.0), v_c0.a);
+                    } else {
+                        float t = clamp((d - v_g.x) / max(v_g.y - v_g.x, 0.0001), 0.0, 1.0);
+                        c = mix(v_c0, v_c1, t);
+                    }
                     float outA = c.a * max(0.0, a);
                     if (outA < 0.002) discard;
                     fragColor = vec4(c.rgb, outA);
@@ -203,14 +311,17 @@
                 }`
             };
         },
+        _lmGlslErf() {
+            return `float lmErf(float x) {
+                    float t = x * x;
+                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
+                }`;
+        },
         /* PX-15B + PX-21: the blurred coverage of one butt stroke segment (axis: start and unit
          * direction, len: its length; u_border: half width, sigma, 1 / (sigma * sqrt 2)), shared by
          * the rectangular border glow and the polyline strips (#74 O8) */
         _lmGlslBorderBlur() {
-            return `float lmErf(float x) {
-                    float t = x * x;
-                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
-                }
+            return `${this._lmGlslErf()}
                 float lmRectBlurAxis(vec4 axis, float len) {
                     if (len <= 0.0) return 0.0;
                     vec2 d = v_world - axis.xy, u = axis.zw, n = vec2(-u.y, u.x);
@@ -601,15 +712,40 @@
                     vec3 c = -q;
                     return n + 2.0 * cross(c, cross(c, n) + w * n);
                 }
-                // #252: broad asymmetric material-space bands. Luminance only;
-                // fade small beads to the original uniform surface without a texture.
-                vec3 lm3dPlainMaterial(vec3 albedo, vec3 p, float radiusPx) {
-                    if (radiusPx <= 10.0) return albedo;
-                    float detail = smoothstep(10.0, 28.0, radiusPx);
-                    float flow = sin(8.0 * p.x + 3.0 * p.z + 2.4 * p.y * p.z);
-                    float vein = sin(5.0 * p.y - 7.0 * p.z + 1.8 * flow);
-                    float tint = 0.65 * flow + 0.35 * vein;
-                    return albedo * sqrt(1.0 + 0.25 * detail * tint);
+                // #252: dielectric gel on a reconstructed sphere. Relief, not painted stripes.
+                vec3 lm3dPlainMaterial(vec3 albedo, vec3 p, vec3 q, vec3 geometricN, float radiusPx) {
+                    const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
+                    const vec3 V = vec3(0.0, 0.0, -1.0);
+                    const vec3 H = vec3(-0.2032, -0.2780, -0.9388);
+                    vec3 n = geometricN;
+                    float detail = smoothstep(14.0, 38.0, radiusPx);
+                    float roughness = 0.39;
+                    if (detail > 0.0) {
+                        const vec3 A = vec3(0.8, 0.0, 0.6), B = vec3(-0.48, 0.8, -0.36), C = vec3(0.0, -0.6, -0.8);
+                        float a = max(dot(p,A),0.0), b = max(dot(p,B),0.0), c = max(dot(p,C),0.0);
+                        vec3 grad = 0.8*a*a*a*A - 0.65*b*b*b*B + 0.55*c*c*c*C;
+                        vec3 tangent = grad - p * dot(p,grad);
+                        vec3 relief = lm3dToMaterial(-q,tangent);
+                        float facing = max(dot(geometricN,V),0.0);
+                        n = normalize(geometricN - relief * (0.42 * detail * smoothstep(0.02,0.22,facing)));
+                        roughness += 0.055 * detail * (b*b - a*a);
+                    }
+                    float nv = max(dot(n,V),0.001), nl = max(dot(n,L),0.0);
+                    float nh = max(dot(n,H),0.0), vh = max(dot(V,H),0.0);
+                    float a2 = roughness*roughness; a2 *= a2;
+                    float den = nh*nh*(a2-1.0)+1.0;
+                    float D = a2 / max(3.14159265*den*den,0.0001);
+                    float k = (roughness+1.0)*(roughness+1.0)*0.125;
+                    float G = (nv/(nv*(1.0-k)+k)) * (nl/max(nl*(1.0-k)+k,0.001));
+                    float F = 0.04 + 0.96*pow(1.0-vh,5.0);
+                    float spec = min(D*G*F/(4.0*nv*max(nl,0.001))*nl,0.42);
+                    float fr = 0.04 + 0.96*pow(1.0-nv,5.0);
+                    float env = 0.025 + 0.095*max(dot(reflect(-V,n),L),0.0);
+                    float wrapped = clamp((dot(geometricN,L)+0.25)/1.25,0.0,1.0);
+                    float bounce = 0.12*max(-dot(geometricN,L),0.0);
+                    vec3 lin = albedo*albedo;
+                    vec3 lit = lin*(0.29+0.78*wrapped+bounce)*(1.0-0.18*fr) + vec3(1.5*spec+fr*env);
+                    return sqrt(clamp(lit,0.0,1.0));
                 }
                 vec3 lm3dShade(vec3 albedo, vec3 n) {
                     const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
@@ -632,15 +768,16 @@
          * in device pixels. An overhead orthographic ray against a sphere of radius 1 - h and finite
          * cones rooted inside it with their tips on radius 1, on staggered latitude rings over both
          * hemispheres (back cones lose to the body by depth): the nearest hit's surface normal. Only
-         * the normal is returned (xyz) with whether a surface was hit (w; 0 between spike tips, where
-         * the body is shaded as a deep cavity): the body's coverage, outline, stroke, glow, alpha and
-         * hazard extent stay the classic ones, no depth is written and nothing is allocated. Bounded:
+         * the normal is returned (xyz) with antialiased projected body coverage (w) and an approximate
+         * signed radial exterior distance (positive inside). Regular viruses use the same distance for their
+         * stroke and shifted glow; Jelly retains its independently deformed bands. No extra depth is
+         * written or geometry allocated. Bounded:
          * at most 10 rings and one cone per ring (its nearest azimuth); pruned by projected annuli
-         * before any trigonometry; quality caps: no detail under 22 device pixels of radius (full at
-         * 40) or under 0.8 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
+         * before any trigonometry; quality caps: no detail under 16 device pixels of radius (full at
+         * 32) or under 0.65 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
          * Its exact all-cones reference: developers/audit/legend-3d (Agent 2, 72,000 rays, 0 misses) */
-        _lmGlsl3dVirus() {
-            return `
+        _lmGlsl3dVirus(physicalDepth) {
+            return `${physicalDepth === true ? '\n                float lm3dVirusNearest;\n' : ''}
                 void lm3dVirusConeRoot(vec3 o, vec3 axis, float root, float c, float t, inout float nearest, inout vec3 n) {
                     if (t <= 0.0 || t >= nearest) return;
                     vec3 v = o + vec3(0.0, 0.0, t);
@@ -676,14 +813,79 @@
                     lm3dVirusConeRoot(o, axis, root, c, min(t0, t1), nearest, n);
                     lm3dVirusConeRoot(o, axis, root, c, max(t0, t1), nearest, n);
                 }
-                vec4 lm3dVirusSurface(vec2 p, float height, float count, float px) {
+                /* Orthographic projection of a finite cone is the convex hull of its
+                 * base ellipse and tip. Find the outer radial intersection (ellipse or
+                 * tangent side) rather than the max of local signed distances: overlapping
+                 * shapes must not create interior stroke lines. Roots lie inside the sphere.
+                 * As in the Classic star stroke, distance is measured along the radial ray. */
+                float lm3dVirusConeRim(vec2 ray, vec3 axis, float root, float width) {
+                    float st = length(axis.xy);
+                    if (st < 0.00001) return width;
+                    vec2 u = axis.xy / st;
+                    float c = dot(ray, u);
+                    if (c <= 0.0) return 0.0;
+                    float s = abs(dot(ray, vec2(-u.y, u.x)));
+                    float ex = max(width * abs(axis.z), 0.00001);
+                    float center = root * st;
+                    // Ellipse quadratic scaled by ex^2 * width^2, avoiding large
+                    // reciprocal factors for the almost edge-on base.
+                    float cw = c * width, se = s * ex, cs = center * s;
+                    float A = cw * cw + se * se;
+                    float disc = A - cs * cs;
+                    float rim = disc >= 0.0
+                        ? (center * c * width * width + ex * width * sqrt(disc)) / max(A, 0.000000000001)
+                        : 0.0;
+                    float tip = (1.0 - root) * st;
+                    if (tip > ex) {
+                        float tx = ex * ex / tip;
+                        float ty = width * sqrt(max(0.0, 1.0 - (ex / tip) * (ex / tip)));
+                        float dx = tip - tx;
+                        float denom = ty * c + dx * s;
+                        if (denom > 0.00000001) {
+                            float t = ty * st / denom;
+                            if (t * c >= center + tx) rim = max(rim, t);
+                        }
+                    }
+                    return rim;
+                }
+                float lm3dVirusDetail(float height, float px) {
+                    return smoothstep(16.0, 32.0, px) * smoothstep(0.65, 1.8, height * px);
+                }
+                // #252: distinguish the large-scale ball curvature from the individual cone faces.
+                // Keep a soft reflected fill on the shadow side; do not alter coverage or alpha.
+                vec3 lm3dVirusMaterial(vec3 albedo, vec3 n, vec3 macroN, float detail) {
+                    const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
+                    const vec3 H = vec3(-0.2032, -0.2780, -0.9388);
+                    vec3 oldLit = lm3dShade(albedo,n);
+                    if (detail <= 0.001) return oldLit;
+                    float large = clamp((dot(macroN,L)+0.15)/1.15,0.0,1.0);
+                    float face = max(dot(n,L),0.0);
+                    float nv = clamp(-n.z,0.0,1.0);
+                    float grazing = 1.0-nv;
+                    float fresnel = 0.04+0.96*grazing*grazing*grazing*grazing*grazing;
+                    float spec = pow(max(dot(n,H),0.0),24.0)*face*0.13;
+                    float illumination = 0.16+0.22*large+0.72*face*(0.30+0.70*large);
+                    vec3 lin = albedo*albedo;
+                    vec3 lit = lin*illumination + vec3(spec+fresnel*(0.018+0.04*large));
+                    return mix(oldLit,sqrt(clamp(lit,0.0,1.0)),detail);
+                }
+                vec4 lm3dVirusSurface(vec2 p, float height, float count, float px, float reach, bool shade, out float edge) {
                     const float PI = 3.141592653589793;
                     vec3 baseNormal = lm3dNormal(p);
-                    float detail = smoothstep(22.0, 40.0, px) * smoothstep(0.8, 2.0, height * px);
+                    float detail = lm3dVirusDetail(height, px);
+                    edge = 1.0 - length(p);${physicalDepth === true ? '\n                    lm3dVirusNearest = 10.0;' : ''}
                     if (detail <= 0.001 || height <= 0.0) return vec4(baseNormal, 1.0);
                     float h = clamp(height, 0.012, 0.22);
                     float baseR = 1.0 - h;
                     float radial = length(p);
+                    float aa = 0.5 / max(px, 1.0);
+                    reach = max(aa, reach);
+                    // The silhouette cannot extend past the unit radius. Skip the cone
+                    // loop outside the requested stroke/glow band, including shifted samples.
+                    if (radial > 1.0 + reach) return vec4(baseNormal, 1.0 - detail);
+                    edge = baseR - radial;
+                    if (!shade && edge >= reach) return vec4(baseNormal, 1.0);
+                    float pad = edge >= reach ? 0.0 : reach;
                     float nearest = 10.0;
                     vec3 n = baseNormal;
                     float baseDisc = baseR * baseR - dot(p, p);
@@ -694,11 +896,12 @@
                     float eq = clamp(floor(count + 0.5), 4.0, min(28.0, max(4.0, floor(px * 0.70))));
                     int rings = int(clamp(floor(eq * 0.5 + 0.5), 3.0, 10.0));
                     float phi = radial > 0.00001 ? atan(p.y, p.x) : 0.0;
+                    vec2 ray = radial > 0.00001 ? p / radial : vec2(1.0, 0.0);
                     float stepTheta = PI / float(rings);
                     float maxWidth = min(h * 0.85, baseR * stepTheta * 0.44);
                     float minRoot = max(0.1, sqrt(max(baseR * baseR - maxWidth * maxWidth, 0.0)) - 0.004);
-                    float minAngle = asin(clamp(radial - maxWidth, 0.0, 1.0));
-                    float maxAngle = asin(clamp((radial + maxWidth) / minRoot, 0.0, 1.0));
+                    float minAngle = asin(clamp(radial - maxWidth - pad, 0.0, 1.0));
+                    float maxAngle = asin(clamp((radial + maxWidth + pad) / minRoot, 0.0, 1.0));
                     for (int i = 0; i < 10; ++i) {
                         if (i >= rings) break;
                         float theta = (float(i) + 0.5) * stepTheta;
@@ -709,16 +912,22 @@
                         float sector = 2.0 * PI / nc;
                         float width = min(min(maxWidth, baseR * sector * st * 0.44), baseR * st * sin(sector * 0.5) * 0.94);
                         float root = max(0.1, sqrt(max(baseR * baseR - width * width, 0.0)) - 0.004);
-                        if (radial < max(0.0, root * st - width) || radial > st + width) continue;
-                        if (baseDisc >= 0.0 && root * ct > width) continue;
+                        if (radial < max(0.0, root * st - width - pad) || radial > st + width + pad) continue;
+                        bool behind = baseDisc >= 0.0 && root * ct > width;
+                        if ((!shade || behind) && edge >= reach) continue;
                         float stagger = mod(float(i), 2.0) * 0.5;
                         float angle = (floor(phi / sector - stagger + 0.5) + stagger) * sector;
-                        lm3dVirusCone(p, vec3(st * cos(angle), st * sin(angle), ct), root, width, nearest, n);
+                        vec3 axis = vec3(st * cos(angle), st * sin(angle), ct);
+                        if (edge < reach)
+                            edge = max(edge, lm3dVirusConeRim(ray, axis, root, width) - radial);
+                        if (shade && !behind) lm3dVirusCone(p, axis, root, width, nearest, n);
                     }
-                    float covered = nearest < 9.0 ? 1.0 : 0.0;
+                    edge = min(edge, 1.0 - radial);
+                    float coverage = smoothstep(-aa, aa, edge);
+                    float covered = nearest < 9.0 ? 1.0 : 0.0;${physicalDepth === true ? '\n                    lm3dVirusNearest = nearest;' : ''}
                     vec3 blended = mix(baseNormal, n, detail * covered);
                     float bl = dot(blended, blended);
-                    return vec4(bl > 0.000001 ? blended * inversesqrt(bl) : baseNormal, mix(1.0, covered, detail));
+                    return vec4(bl > 0.000001 ? blended * inversesqrt(bl) : baseNormal, mix(1.0, coverage, detail));
                 }
 `;
         },
@@ -776,218 +985,8 @@
                 }`
             };
         },
-        /* GLSL of the cell / virus program: the PixiJS body mesh (render-pixi-cells.js). sphere (#222
-         * Legend 3D): the variant of the 3D Graphics setting, composed from the same source: an
-         * orientation per instance (a_orient: x, y, z of the turn, w 1 for a lit ball), the skin
-         * sampled from the turned ball (a print on both sides: the back shows the picture mirrored,
-         * one continuous seam at the material's equator, so no part of the ball is left blank) and
-         * the composed body lit (_lmGlsl3d). A virus (w 2) is a volumetric spiked ball inside its
-         * classic outline (_lmGlsl3dVirus, #252). Without it the source is the classic one, unchanged
-         * (the inserts below are empty). */
-        _lmGlslCell(sphere) {
-            var S = sphere === true, add = function (s) { return S ? s : ''; };
-            var gx = S ? 'lm3dGx' : 'skinGx', gy = S ? 'lm3dGy' : 'skinGy';
-            return {
-                vs: `#version 300 es
-
-                precision highp float;
-
-                in vec2 a_unitPos;
-                in vec2 a_cellPos;
-                in float a_radius;
-                in vec4 a_color;
-                in float a_skinLayer;
-                in float a_skinAlpha;
-                in float a_z;${add(`
-                in vec4 a_orient;`)}
-
-                uniform vec2 u_viewCenter;
-                uniform vec2 u_viewScale;
-
-                /*
-                 * Extra quad radius required by virus stroke/glow.
-                 * Ordinary cells receive zero extra radius.
-                 */
-                uniform float u_virusExtraRadius;
-
-                /*
-                 * 1.0 = second, glow-only pass for viruses (no depth write).
-                 */
-                uniform float u_glowPass;
-
-                /*
-                 * The virus glow is the shadow of its stroke: moved by the cell shadow
-                 * offsets when Cell shadows are on (world units; 0 otherwise, also for the
-                 * WebGL batch, which never sets it). The quad of a virus grows by it.
-                 */
-                uniform vec2 u_glowShift;
-
-                /*
-                 * Cell contours: x = half the Canvas2D line width (0 = off), y = how
-                 * far the quad of an ordinary cell grows for the outer half and its
-                 * antialiased edge.
-                 */
-                uniform vec2 u_contour;
-
-                out vec4 v_color;
-                out vec2 v_localWorld;
-
-                flat out float v_skinLayer;
-                flat out float v_skinAlpha;
-                flat out float v_radius;
-                flat out float v_isVirus;${add(`
-                flat out vec4 v_orient;`)}
-
-                void main() {
-                    float isVirus =
-                        a_skinLayer < -1.5
-                            ? 1.0
-                            : 0.0;
-
-                    float quadRadius =
-                        a_radius +
-                        isVirus *
-                        (u_virusExtraRadius + length(u_glowShift)) +
-                        (1.0 - isVirus) *
-                        u_contour.y;
-
-                    v_color =
-                        a_color;
-
-                    v_localWorld =
-                        a_unitPos *
-                        quadRadius;
-
-                    v_skinLayer =
-                        a_skinLayer;
-
-                    v_skinAlpha =
-                        a_skinAlpha;
-
-                    v_radius =
-                        a_radius;
-
-                    v_isVirus =
-                        isVirus;${add(`
-
-                    v_orient = a_orient;`)}
-
-                    vec2 worldPos =
-                        a_cellPos +
-                        v_localWorld;
-
-                    vec2 clipPos =
-                        (
-                            worldPos -
-                            u_viewCenter
-                        ) *
-                        u_viewScale;
-
-                    gl_Position =
-                        vec4(
-                            clipPos.x,
-                            -clipPos.y,
-                            a_z,
-                            1.0
-                        );
-
-                    /* glow pass: only viruses, everything else is culled */
-                    if (
-                        u_glowPass > 0.5 &&
-                        isVirus < 0.5
-                    ) {
-                        gl_Position =
-                            vec4(
-                                2.0,
-                                2.0,
-                                2.0,
-                                1.0
-                            );
-                    }
-                }`,
-                fs: `#version 300 es
-
-                precision highp float;
-                precision highp sampler2DArray;
-
-                in vec4 v_color;
-                in vec2 v_localWorld;
-
-                flat in float v_skinLayer;
-                flat in float v_skinAlpha;
-                flat in float v_radius;
-                flat in float v_isVirus;${add(`
-                flat in vec4 v_orient;`)}
-
-                uniform sampler2DArray u_skinArray;
-                uniform sampler2DArray u_skinArray2;
-
-                uniform float u_virusStrokeWidth;
-                uniform float u_virusSpikesEnabled;
-                uniform float u_virusSpikesRatio;
-                uniform float u_virusSpikesSize;
-
-                uniform float u_virusGlowEnabled;
-                uniform float u_virusGlowSize;
-                uniform vec3 u_virusGlowColor;
-
-                uniform float u_glowPass;
-
-                uniform vec2 u_glowShift;
-
-                uniform vec2 u_contour;
-
-                out vec4 fragColor;
-
-                const float TAU =
-                    6.28318530717958647692;
-
-                /*
-                 * Virus stroke RGB is packed into the already-existing
-                 * skinAlpha float slot.
-                 *
-                 * Every integer <= 0xFFFFFF can be represented exactly by
-                 * highp float32.
-                 */
-                vec3 unpackRgb24(
-                    float packedValue
-                ) {
-                    float packedRgb =
-                        floor(
-                            packedValue
-                        );
-
-                    float red =
-                        floor(
-                            packedRgb /
-                            65536.0
-                        );
-
-                    packedRgb -=
-                        red *
-                        65536.0;
-
-                    float green =
-                        floor(
-                            packedRgb /
-                            256.0
-                        );
-
-                    float blue =
-                        packedRgb -
-                        green *
-                        256.0;
-
-                    return
-                        vec3(
-                            red,
-                            green,
-                            blue
-                        ) /
-                        255.0;
-                }
-
-                /*
+        _lmGlslVirusStar() {
+            return `                /*
                  * Reproduce createStrokeVirusPath().
                  *
                  * Existing Canvas implementation:
@@ -1124,7 +1123,389 @@
                             0.000001
                         );
                 }
-${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
+`;
+        },
+        /* #252: volumetric cone-projection shader for removed viruses, sharing _lmGlsl3d,
+         * _lmGlsl3dVirus and _lmGlslVirusStar with _lmGlslCell(true) while supporting
+         * independent fade opacity on body fill (u_pass < 0.5) and vivid stroke/glow (u_pass >= 0.5). */
+        _lmGlslRemovedVirus() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_px;
+                uniform vec2 u_center;
+                uniform float u_radius;
+                uniform float u_virusStrokeWidth;
+                uniform float u_virusGlowEnabled;
+                uniform float u_virusGlowSize;
+                uniform vec2 u_glowShift;
+                out vec2 v_off;
+                void main() {
+                    float glowPad = u_virusGlowEnabled > 1.5
+                        ? 1.5 * max(u_virusGlowSize, 0.0) / max(u_px, 0.0001)
+                        : (u_virusGlowEnabled > 0.5 ? max(u_virusGlowSize, 0.0) : 0.0);
+                    float extra = max(u_virusStrokeWidth * 0.5, 0.0) + glowPad +
+                        length(u_glowShift) + 2.0 / max(u_px, 0.0001);
+                    v_off = a_unitPos * (u_radius + extra);
+                    vec2 clipPos = (u_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                uniform float u_px;
+                uniform float u_radius;
+                uniform vec4 u_fill;
+                uniform vec4 u_stroke;
+                uniform vec4 u_glow;
+                uniform float u_virusStrokeWidth;
+                uniform float u_virusSpikesEnabled;
+                uniform float u_virusSpikesRatio;
+                uniform float u_virusSpikesSize;
+                uniform float u_virusGlowEnabled;
+                uniform float u_virusGlowSize;
+                uniform vec2 u_glowShift;
+                uniform float u_pass;
+                out vec4 fragColor;
+                const float TAU = 6.28318530717958647692;
+                ${this._lmGlslErf()}
+                ${this._lmGlsl3d()}
+                ${this._lmGlsl3dVirus()}
+                ${this._lmGlslVirusStar()}
+                void main() {
+                    float radial = length(v_off);
+                    float aa = max(fwidth(radial), 0.0001);
+                    float lm3dR = max(u_radius, 0.0001);
+                    float lm3dPx = u_radius * u_px;
+                    float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;
+                    float lm3dCount = floor(max(u_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));
+                    float lm3dDetail = lm3dVirusDetail(lm3dH, lm3dPx);
+                    float lm3dEdge = 1.0 - radial / lm3dR;
+                    float halfStroke = max(u_virusStrokeWidth * 0.5, 0.0);
+                    bool hasVirusGlow = u_virusGlowEnabled > 0.5 && u_virusGlowEnabled < 1.5 && u_virusGlowSize > 0.0;
+                    bool hasStrokeShadow = u_virusGlowEnabled > 1.5 && u_glow.a > 0.0;
+                    float glowWorldPad = hasStrokeShadow
+                        ? 1.5 * max(u_virusGlowSize, 0.0) / max(u_px, 0.0001)
+                        : (hasVirusGlow ? max(u_virusGlowSize, 0.0) : 0.0);
+                    float lm3dReach = (halfStroke + aa + glowWorldPad) / lm3dR;
+                    float bodyCoverage = 1.0 - smoothstep(u_radius - aa, u_radius + aa, radial);
+                    vec3 lm3dN = lm3dNormal(v_off / lm3dR);
+                    vec4 lm3dV = vec4(lm3dN, 1.0);
+                    bool needShade = u_pass < 0.5 && bodyCoverage > 0.0;
+                    if (lm3dDetail > 0.001) {
+                        lm3dV = lm3dVirusSurface(v_off / lm3dR, lm3dH, lm3dCount, lm3dPx, lm3dReach, needShade, lm3dEdge);
+                        bodyCoverage *= lm3dV.w;
+                    }
+                    float shadeDetail = smoothstep(2.5, 5.0, lm3dPx);
+                    if (u_pass < 0.5) {
+                        float bodyAlpha = clamp(u_fill.a, 0.0, 1.0) * bodyCoverage;
+                        if (bodyAlpha <= 0.001) discard;
+                        vec3 bodyRgb = mix(u_fill.rgb, lm3dVirusMaterial(u_fill.rgb, lm3dV.xyz, lm3dN, lm3dDetail), shadeDetail);
+                        fragColor = vec4(bodyRgb, bodyAlpha);
+                        return;
+                    }
+                    float strokeCoverage = 0.0;
+                    float glowCoverage = 0.0;
+                    if (u_virusStrokeWidth > 0.0 || hasVirusGlow || hasStrokeShadow) {
+                        float strokeRadius = virusStarRadius(v_off, u_radius);
+                        float strokeDistance = abs(radial - strokeRadius);
+                        if (u_virusStrokeWidth > 0.0) {
+                            strokeCoverage = 1.0 - smoothstep(max(halfStroke - aa, 0.0), halfStroke + aa, strokeDistance);
+                            if (lm3dDetail > 0.001) {
+                                float projectedStroke = 1.0 - smoothstep(max(halfStroke - aa, 0.0), halfStroke + aa, abs(lm3dEdge) * lm3dR);
+                                strokeCoverage = mix(strokeCoverage, projectedStroke, lm3dDetail);
+                            }
+                        }
+                        if (hasVirusGlow || hasStrokeShadow) {
+                            vec2 glowLocal = v_off - u_glowShift;
+                            float glowDistance = abs(length(glowLocal) - virusStarRadius(glowLocal, u_radius));
+                            float glowEdge = lm3dEdge;
+                            if (lm3dDetail > 0.001 && dot(u_glowShift, u_glowShift) > 0.00000001) {
+                                lm3dVirusSurface(glowLocal / lm3dR, lm3dH, lm3dCount, lm3dPx, lm3dReach, false, glowEdge);
+                            }
+                            if (hasVirusGlow) {
+                                float classicGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, glowDistance);
+                                if (lm3dDetail > 0.001) {
+                                    float projectedGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, abs(glowEdge) * lm3dR);
+                                    glowCoverage = mix(classicGlow, projectedGlow, lm3dDetail) * (1.0 - strokeCoverage);
+                                } else {
+                                    glowCoverage = classicGlow * (1.0 - strokeCoverage);
+                                }
+                            } else {
+                                float distPx = (lm3dDetail > 0.001
+                                    ? mix(glowDistance, abs(glowEdge) * lm3dR, lm3dDetail)
+                                    : glowDistance) * u_px;
+                                float halfStrokePx = halfStroke * u_px;
+                                if (u_virusGlowSize <= 0.001) {
+                                    glowCoverage = 1.0 - smoothstep(max(halfStrokePx - 0.5, 0.0), halfStrokePx + 0.5, distPx);
+                                } else {
+                                    float sg = u_virusGlowSize * 0.5;
+                                    float gk = 1.0 / (sg * 1.41421356);
+                                    glowCoverage = clamp(0.5 * (lmErf((halfStrokePx - distPx) * gk) + lmErf((halfStrokePx + distPx) * gk)), 0.0, 1.0);
+                                }
+                            }
+                        }
+                    }
+                    float strokeAlpha = clamp(u_stroke.a, 0.0, 1.0) * strokeCoverage;
+                    float glowAlpha = clamp(u_glow.a, 0.0, 1.0) * glowCoverage;
+                    vec3 shadedStroke = mix(u_stroke.rgb, lm3dShade(u_stroke.rgb, lm3dN), shadeDetail);
+                    vec3 strokeRgb = mix(u_stroke.rgb, shadedStroke, 0.35);
+                    vec3 premultiplied = u_glow.rgb * glowAlpha;
+                    float outAlpha = glowAlpha;
+                    premultiplied = strokeRgb * strokeAlpha + premultiplied * (1.0 - strokeAlpha);
+                    outAlpha = strokeAlpha + outAlpha * (1.0 - strokeAlpha);
+                    if (outAlpha <= 0.001) discard;
+                    fragColor = vec4(premultiplied / max(outAlpha, 0.00001), outAlpha);
+                }`
+            };
+        },
+        /* GLSL of the cell / virus program: the PixiJS body mesh (render-pixi-cells.js). sphere (#222
+         * Legend 3D): the variant of the 3D Graphics setting, composed from the same source: an
+         * orientation per instance (a_orient: x, y, z of the turn, w 1 for a lit ball), the skin
+         * sampled from the turned ball (a print on both sides: the back shows the picture mirrored,
+         * one continuous seam at the material's equator, so no part of the ball is left blank) and
+         * the composed body lit (_lmGlsl3d). A virus (w 2) uses the volumetric spiked surface
+         * and its projected exterior (_lmGlsl3dVirus, #252). Without it the source is the classic one, unchanged
+         * (the inserts below are empty). */
+        // #252: experimental opaque wall triangles. Same normalization and physical
+        // depth convention as the opt-in sphere fragment shader. No gameplay caller.
+        _lmGlslPhysicalWall() {
+            return {
+                vs: `#version 300 es
+                precision highp float;
+                in vec4 a_physicalPos;
+                uniform vec3 u_physicalWallView;
+                out float v_light;
+                void main() {
+                    gl_Position=vec4(a_physicalPos.x*u_physicalWallView.x,
+                        -a_physicalPos.y*u_physicalWallView.y,
+                        -2.0*a_physicalPos.z*u_physicalWallView.z,1.0);
+                    v_light=a_physicalPos.w;
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in float v_light;
+                uniform vec3 u_physicalWallColor;
+                out vec4 fragColor;
+                void main(){fragColor=vec4(sqrt(clamp(u_physicalWallColor*u_physicalWallColor*v_light+0.006,0.0,1.0)),1.0);}`
+            };
+        },
+        _lmGlslCell(sphere, physicalDepth) {
+            var S = sphere === true, add = function (s) { return S ? s : ''; };
+            // #252: explicit offline opaque-circle variant. The ordinary programs remain
+            // byte-identical; mixed transparency, contours, viruses and labels are not enabled.
+            var depth = function (s) { return S && physicalDepth === true ? s : ''; };
+            var gx = S ? 'lm3dGx' : 'skinGx', gy = S ? 'lm3dGy' : 'skinGy';
+            return {
+                vs: `#version 300 es
+
+                precision highp float;
+
+                in vec2 a_unitPos;
+                in vec2 a_cellPos;
+                in float a_radius;
+                in vec4 a_color;
+                in float a_skinLayer;
+                in float a_skinAlpha;
+                in float a_z;${add(`
+                in vec4 a_orient;`)}
+
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+
+                /*
+                 * Extra quad radius required by virus stroke/glow.
+                 * Ordinary cells receive zero extra radius.
+                 */
+                uniform float u_virusExtraRadius;
+
+                /*
+                 * 1.0 = second, glow-only pass for viruses (no depth write).
+                 */
+                uniform float u_glowPass;
+
+                /*
+                 * The virus glow is the shadow of its stroke: moved by the cell shadow
+                 * offsets when Cell shadows are on (world units; 0 otherwise, also for the
+                 * WebGL batch, which never sets it). The quad of a virus grows by it.
+                 */
+                uniform vec2 u_glowShift;
+
+                /*
+                 * Cell contours: x = half the Canvas2D line width (0 = off), y = how
+                 * far the quad of an ordinary cell grows for the outer half and its
+                 * antialiased edge.
+                 */
+                uniform vec2 u_contour;
+
+                out vec4 v_color;
+                out vec2 v_localWorld;
+
+                flat out float v_skinLayer;
+                flat out float v_skinAlpha;
+                flat out float v_radius;
+                flat out float v_isVirus;${add(`
+                flat out vec4 v_orient;`)}${depth(`
+                flat out float v_depthCenterY;`)}
+
+                void main() {
+                    float isVirus =
+                        a_skinLayer < -1.5
+                            ? 1.0
+                            : 0.0;
+
+                    float quadRadius =
+                        a_radius +
+                        isVirus *
+                        (u_virusExtraRadius + length(u_glowShift)) +
+                        (1.0 - isVirus) *
+                        u_contour.y;
+
+                    v_color =
+                        a_color;
+
+                    v_localWorld =
+                        a_unitPos *
+                        quadRadius;
+
+                    v_skinLayer =
+                        a_skinLayer;
+
+                    v_skinAlpha =
+                        a_skinAlpha;
+
+                    v_radius =
+                        a_radius;
+
+                    v_isVirus =
+                        isVirus;${add(`
+
+                    v_orient = a_orient;`)}${depth(`
+                    v_depthCenterY = a_cellPos.y - u_viewCenter.y;`)}
+
+                    vec2 worldPos =
+                        a_cellPos +
+                        v_localWorld;
+
+                    vec2 clipPos =
+                        (
+                            worldPos -
+                            u_viewCenter
+                        ) *
+                        u_viewScale;
+
+                    gl_Position =
+                        vec4(
+                            clipPos.x,
+                            -clipPos.y,
+                            a_z,
+                            1.0
+                        );
+
+                    /* glow pass: only viruses, everything else is culled */
+                    if (
+                        u_glowPass > 0.5 &&
+                        isVirus < 0.5
+                    ) {
+                        gl_Position =
+                            vec4(
+                                2.0,
+                                2.0,
+                                2.0,
+                                1.0
+                            );
+                    }
+                }`,
+                fs: `#version 300 es
+
+                precision highp float;
+                precision highp sampler2DArray;
+
+                in vec4 v_color;
+                in vec2 v_localWorld;
+
+                flat in float v_skinLayer;
+                flat in float v_skinAlpha;
+                flat in float v_radius;
+                flat in float v_isVirus;${add(`
+                flat in vec4 v_orient;`)}${depth(`
+                flat in float v_depthCenterY;
+                // tan(pitch), sec(pitch), inverse shared depth span in world units
+                uniform vec3 u_physicalDepth;`)}
+
+                uniform sampler2DArray u_skinArray;
+                uniform sampler2DArray u_skinArray2;
+
+                uniform float u_virusStrokeWidth;
+                uniform float u_virusSpikesEnabled;
+                uniform float u_virusSpikesRatio;
+                uniform float u_virusSpikesSize;
+
+                uniform float u_virusGlowEnabled;
+                uniform float u_virusGlowSize;
+                uniform vec3 u_virusGlowColor;
+
+                uniform float u_glowPass;
+
+                uniform vec2 u_glowShift;
+
+                uniform vec2 u_contour;
+
+                out vec4 fragColor;
+
+                const float TAU =
+                    6.28318530717958647692;
+
+                /*
+                 * Virus stroke RGB is packed into the already-existing
+                 * skinAlpha float slot.
+                 *
+                 * Every integer <= 0xFFFFFF can be represented exactly by
+                 * highp float32.
+                 */
+                vec3 unpackRgb24(
+                    float packedValue
+                ) {
+                    float packedRgb =
+                        floor(
+                            packedValue
+                        );
+
+                    float red =
+                        floor(
+                            packedRgb /
+                            65536.0
+                        );
+
+                    packedRgb -=
+                        red *
+                        65536.0;
+
+                    float green =
+                        floor(
+                            packedRgb /
+                            256.0
+                        );
+
+                    float blue =
+                        packedRgb -
+                        green *
+                        256.0;
+
+                    return
+                        vec3(
+                            red,
+                            green,
+                            blue
+                        ) /
+                        255.0;
+                }
+
+${this._lmGlslVirusStar().trimEnd()}
+${add(this._lmGlsl3d() + this._lmGlsl3dVirus(physicalDepth === true))}
                 void main() {
                     /*
                      * The skin's texture coordinate gradients (uv = local / radius
@@ -1164,7 +1545,12 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                     vec2 lm3dGx = dFdx(lm3dUv);
                     vec2 lm3dGy = dFdy(lm3dUv);
                     /* #252: device pixels per world unit (a virus's detail level) */
-                    float lm3dPxW = 1.0 / max(fwidth(v_localWorld.x), 0.000001);`)}
+                    float lm3dPxW = 1.0 / max(fwidth(v_localWorld.x), 0.000001);`)}${depth(`
+                    // Projected centre y = cos(pitch)*groundY - sin(pitch)*radius.
+                    // Invert it at height radius, then add the front surface of the ball.
+                    float d = v_depthCenterY * u_physicalDepth.x + v_radius * u_physicalDepth.y;
+                    d += sqrt(max(0.0, v_radius*v_radius - dot(v_localWorld,v_localWorld)));
+                    gl_FragDepth = clamp(0.5 - d*u_physicalDepth.z, 0.0, 1.0);`)}
 
                     /*
                      * ========================================================
@@ -1201,7 +1587,35 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                                 radial
                             );
 
-                        float strokeCoverage =
+${add(`
+                        vec4 lm3dV = vec4(lm3dN, 1.0);
+                        float lm3dR = max(v_radius, 0.0001);
+                        float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;
+                        float lm3dCount = floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));
+                        float lm3dPx = v_radius * lm3dPxW;
+                        float lm3dDetail = v_orient.w > 1.5 ? lm3dVirusDetail(lm3dH, lm3dPx) : 0.0;
+                        float lm3dEdge = 1.0 - radial / lm3dR;
+                        float lm3dReach = (max(u_virusStrokeWidth * 0.5, 0.0) + aa +
+                            (u_virusGlowEnabled > 0.5 ? max(u_virusGlowSize, 0.0) : 0.0)) / lm3dR;
+                        if (lm3dDetail > 0.001) {
+                            lm3dV = lm3dVirusSurface(v_localWorld / lm3dR, lm3dH, lm3dCount,
+                                lm3dPx, lm3dReach, bodyCoverage > 0.0 && u_glowPass < 0.5, lm3dEdge);
+                            bodyCoverage *= lm3dV.w;
+                        }
+`)}${depth(`
+                        // Opaque ordinary virus body only. Do not assign physical spike
+                        // depth to painted outlines, halos or translucent materials.
+                        if (lm3dDetail > 0.001 && v_skinLayer >= -2.5 &&
+                            v_color.a >= 0.999 && u_virusStrokeWidth <= 0.0 &&
+                            u_virusGlowEnabled < 0.5 && u_glowPass < 0.5) {
+                            if (lm3dVirusNearest >= 9.0 && lm3dDetail >= 0.999) discard;
+                            float sphereFront = sqrt(max(0.0,1.0-dot(v_localWorld/lm3dR,v_localWorld/lm3dR)));
+                            float hitFront = lm3dVirusNearest < 9.0 ? 2.0-lm3dVirusNearest : 0.0;
+                            float centerDepth = v_depthCenterY*u_physicalDepth.x + v_radius*u_physicalDepth.y;
+                            float front = mix(sphereFront,hitFront,lm3dDetail)*v_radius;
+                            gl_FragDepth = clamp(0.5-(centerDepth+front)*u_physicalDepth.z,0.0,1.0);
+                        }
+`)}                        float strokeCoverage =
                             0.0;
 
                         float glowCoverage =
@@ -1255,7 +1669,13 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                                         );
                             }
 
-                            if (
+${add(`
+                            if (lm3dDetail > 0.001 && u_virusStrokeWidth > 0.0) {
+                                float projectedStroke = 1.0 - smoothstep(max(halfStroke - aa, 0.0),
+                                    halfStroke + aa, abs(lm3dEdge) * lm3dR);
+                                strokeCoverage = mix(strokeCoverage, projectedStroke, lm3dDetail);
+                            }
+`)}                            if (
                                 hasVirusGlow
                             ) {
                                 /* the stroke's shadow, moved by the shadow offsets (u_glowShift) */
@@ -1272,7 +1692,17 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                                             v_radius
                                         )
                                     );
-                                glowCoverage =
+${add(`
+                                if (lm3dDetail > 0.001) {
+                                    float glowEdge = lm3dEdge;
+                                    if (dot(u_glowShift, u_glowShift) > 0.00000001)
+                                        lm3dVirusSurface(glowLocal / lm3dR, lm3dH, lm3dCount,
+                                            lm3dPx, lm3dReach, false, glowEdge);
+                                    float classicGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, glowDistance);
+                                    float projectedGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, abs(glowEdge) * lm3dR);
+                                    glowCoverage = mix(classicGlow, projectedGlow, lm3dDetail) * (1.0 - strokeCoverage);
+                                } else
+`)}                                glowCoverage =
                                     (
                                         1.0 -
                                         smoothstep(
@@ -1431,15 +1861,15 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                         }
 
 ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball under the same light: its body
-                         * and Dying Light picture on the spikes' and body's normals (_lmGlsl3dVirus;
-                         * between the spike tips a deep cavity), its stroke a third (the outline, its
-                         * colour, the glow, coverage and alpha stay what they are; no roll) */
+                         * and Dying Light picture on the spikes' and body's normals (_lmGlsl3dVirus).
+                         * Projected fill, stroke and shifted glow share the same exterior at full
+                         * detail; the vivid border remains independent of body alpha (no roll). */
+                        vec3 lm3dFillRgb = strokeRgb;
                         if (v_orient.w > 1.5) {
-                            vec4 lm3dV = lm3dVirusSurface(v_localWorld / max(v_radius, 0.0001),
-                                u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / max(v_radius, 0.0001) : 0.0,
-                                floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001)), v_radius * lm3dPxW);
-                            premultiplied = lm3dShade(premultiplied / max(outAlpha, 0.00001), lm3dV.xyz) * mix(0.7, 1.0, lm3dV.w) * outAlpha;
+                            premultiplied = lm3dVirusMaterial(premultiplied / max(outAlpha, 0.00001), lm3dV.xyz, lm3dN, v_skinLayer > -2.75 ? lm3dDetail : 0.0) * outAlpha;
                             strokeRgb = mix(strokeRgb, lm3dShade(strokeRgb, lm3dN), 0.35);
+                            // The optional inner fill is part of the same spiked material.
+                            lm3dFillRgb = lm3dVirusMaterial(lm3dFillRgb, lm3dV.xyz, lm3dN, lm3dDetail);
                         }
 
 `)}                        /*
@@ -1471,7 +1901,7 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                                 ) *
                                 bodyCoverage;
                             premultiplied =
-                                strokeRgb *
+                                ${S ? 'lm3dFillRgb' : 'strokeRgb'} *
                                 lmFillA +
                                 premultiplied *
                                 (
@@ -1819,8 +2249,8 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                     }
 
 ${add(`                    if (v_orient.w > 0.5) {
-                        if (v_skinLayer < 0.0) outRgb = lm3dPlainMaterial(outRgb, lm3dMat, v_radius * lm3dPxW);
-                        outRgb = lm3dShade(outRgb, lm3dN);
+                        if (v_skinLayer < 0.0) outRgb = lm3dPlainMaterial(outRgb, lm3dMat, v_orient.xyz, lm3dN, v_radius * lm3dPxW);
+                        else outRgb = lm3dShade(outRgb, lm3dN);
                     }
 `)}                    fragColor =
                         vec4(

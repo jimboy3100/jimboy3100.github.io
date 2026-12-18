@@ -1553,7 +1553,7 @@ interface LmJellyIndexRange {
 /* the GLSL of one program (_lmGlslCell, _lmGlslGrid, _lmGlslFood): shared by the WebGL builders and
  * the PixiJS meshes */
 interface LmGlslGhostPair {
-    maskVs: string; maskFs: string; hVs: string; hFs: string; fVs: string; fFs: string;
+    hVs: string; hFs: string; fVs: string; fFs: string;
 }
 interface LmRemovedShadowSpec {
     color: number[]; blur: number; ox: number; oy: number; px: number;

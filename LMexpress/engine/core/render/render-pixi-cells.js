@@ -5029,6 +5029,16 @@
                 }
                 return false;
             }
+            // Removed ordinary cells use a circle even when their live body was a Jelly/Liquid
+            // fan. Prelink their optional skin program for either live shape; failure is isolated.
+            if (!defaultmapsettings.cellContours && P.fxQuad && P.fxDisc &&
+                typeof lmSkinsShown === 'function' && lmSkinsShown() &&
+                typeof this._lmPixiRemovedSphereReady === 'function')
+                this._lmPixiRemovedSphereReady(P);
+            if (defaultmapsettings.virusSpikes && !defaultmapsettings.jellyPhisycs &&
+                defaultmapsettings.cellPhysicsMode !== 'liquid' && P.fxQuad && P.fxDisc &&
+                typeof this._lmPixiRemovedVirusReady === 'function')
+                this._lmPixiRemovedVirusReady(P);
             this._lm3dOnF = this._glSkinFrame || 0;
             return this._lm3dOnF > 0;
         },
@@ -5147,7 +5157,8 @@
          * (Rotate Map: LM._lmCoordRev, LM.vnr), a Replay Studio start, seek or stop
          * (window._lmReplayEpoch), no time or more than LM3D_GAP between the frames (a stall, a hidden
          * tab, a held frame) or a jump faster than a split flies (a teleport) turn nothing: the ball
-         * continues from its new place. No relation to a split parent is guessed. #252 3D-01: q is the
+         * continues from its new place. Replay pause/rebuild/reverse and rate transitions also hold
+         * the turn; the angular cap uses playback-adjusted time. No relation to a split parent is guessed. #252 3D-01: q is the
          * roll since the life began (a new life: none); the ball shows the roll applied to the life's
          * own starting turn (a: _lm3dSeed, a well spread unit quaternion from the cell id and the
          * world key of the server address, so every observation of that cell on one server, Multibox
@@ -5156,7 +5167,7 @@
         _lm3dRoll(cell) {
             var st = cell._lm3d, f = this._jellyFrameId || 0, LM = window.legendmod;
             if (!st)
-                st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
+                st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, rk: 1, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
                     ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0, wk: 0 };
             /* the coordinate system the place is in: a Rotate Map flip (_lmCoordRev, the map's vnr) or
              * a Replay Studio start, seek or stop (_lmReplayEpoch) moves every cell without a move */
@@ -5169,6 +5180,13 @@
                 return st;
             var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
             var x = cell.x, y = cell.y, r = cell.size, dt = (now - st.t) / 1000;
+            // A replay pause, rebuild, reverse step or rate transition holds the turn and reanchors the sample.
+            // The velocity guard and angular cap use replay seconds, not display seconds.
+            var rk = 1, rs = window.LMReplayStudio, rc = rs && rs.core;
+            if (rs && rc && rc.P.driving && typeof rs.isDriving === 'function' && rs.isDriving()) {
+                var speed = rc.P.speed;
+                rk = !window._lmReplayPaused && rc.P.playing && !rc.P.ff && rc.P.dir > 0 && Number.isFinite(speed) && speed > 0 ? speed : 0;
+            }
             /* #252 L3D-R10: a Replay Studio start, seek or stop starts the roll again from the life's
              * starting turn, as a new life: the turn shown at a seek point is the same whatever was
              * played before (another history, speed or frame rate); from there it rolls with the drawn
@@ -5179,14 +5197,15 @@
                 st.b = f;
                 this._lm3dSeed(st, cell.id);
             }
-            else if (st.f === f - 1 && st.rev === rev && st.vnr === vnr && st.ep === ep && dt > 0 && dt <= LM3D_GAP &&
+            else if (st.f === f - 1 && st.rev === rev && st.vnr === vnr && st.ep === ep && rk > 0 && st.rk === rk && dt > 0 && dt <= LM3D_GAP &&
                 Number.isFinite(x) && Number.isFinite(y) && r > 0 && st.r > 0) {
                 var dx = x - st.x, dy = y - st.y, d = Math.sqrt(dx * dx + dy * dy);
-                /* (faster than 10000 units/s: a jump, nothing turns) */
-                if (d > 0 && d / dt <= 1e4) {
+                /* (faster than 10000 units per recorded/live second: a jump, nothing turns) */
+                var rollDt = dt * rk;
+                if (d > 0 && d / rollDt <= 1e4) {
                     var a = d / ((st.r + r) * 0.5);
-                    if (a > LM3D_SPIN * dt)
-                        a = LM3D_SPIN * dt;
+                    if (a > LM3D_SPIN * rollDt)
+                        a = LM3D_SPIN * rollDt;
                     var h = a * 0.5, sn = Math.sin(h) / d, c = Math.cos(h), ax = dy * sn, ay = -dx * sn;
                     var qx = st.qx, qy = st.qy, qz = st.qz, qw = st.qw;
                     var nw = c * qw - ax * qx - ay * qy, nx = c * qx + ax * qw + ay * qz, ny = c * qy + ay * qw - ax * qz, nz = c * qz + ax * qy - ay * qx;
@@ -5202,6 +5221,8 @@
                 }
             }
             st.id = cell.id;
+            if (st.fadeGen !== undefined)
+                st.fadeGen = undefined;
             st.f = f;
             st.t = now;
             st.x = x;
@@ -5210,6 +5231,7 @@
             st.rev = rev;
             st.vnr = vnr;
             st.ep = ep;
+            st.rk = rk;
             this._lm3dShow(st);
             return st;
         },
@@ -5219,6 +5241,20 @@
          * gives the same turn (no random number: replays and Multibox copies agree; two runs of a server at
          * one address are one world, a known limit);
          * neighbouring ids give unrelated turns. An id that is not a finite number starts upright */
+        _lm3dRemovedTurn(cell) {
+            // No roll step during the eat/shrink animation. Only a turn from an actually
+            // presented live 3D frame, or the already frozen turn of this removed life.
+            var st = cell._lm3d, LM = window.legendmod, gen = this._lmGlGen || 0;
+            if (!cell.removed || !st || st.id !== cell.id || st.ep !== (window._lmReplayEpoch || 0) ||
+                st.wk !== this._lm3dWorld() || st.rev !== (LM ? (LM._lmCoordRev || 0) | 0 : 0) ||
+                st.vnr !== (LM && Number.isFinite(LM.vnr) ? LM.vnr | 0 : 0) ||
+                !Number.isFinite(st.px) || !Number.isFinite(st.py) || !Number.isFinite(st.pz) ||
+                st.px * st.px + st.py * st.py + st.pz * st.pz > 1.000001)
+                return null;
+            if (st.fadeGen !== undefined)
+                return st.fadeGen === gen ? st : null;
+            return st.f > 0 && st.f === this._lm3dShownF && st.f === this._lm3dDrawnF ? st : null;
+        },
         _lm3dSeed(st, id) {
             var n = +id;
             /* (L3D-R15: the world of this start) */
@@ -5308,7 +5344,7 @@
             if (st && !old && f - st.b > 2)
                 return;
             if (!st)
-                st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
+                st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, rk: 1, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
                     ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0, wk: 0 };
             if (old || st.id !== piece.id) {
                 st.id = piece.id;
@@ -5376,23 +5412,23 @@
          * radius of the largest disc about its centre inside this frame's outline (the nearest outline
          * edge, in world units: tr is the skin radius; st.jr, frame st.jf), the ball its nick is
          * printed on (_lm3dNick), so the rolled nick stays inside a dented or squeezed membrane */
-        _lm3dJellyPut(o, v0, fill, v1, cell, lit, still, d, stride, tr) {
+        _lm3dJellyPut(o, v0, fill, v1, cell, lit, still, d, stride, tr, virusContour) {
             var v, k;
             for (v = v0; v < fill; v++)
                 o[v * 4] = o[v * 4 + 1] = o[v * 4 + 2] = o[v * 4 + 3] = 0;
             if (v1 <= fill)
                 return;
             this._lm3dPut4(o, fill * 4, cell, lit, still);
-            var qx = o[fill * 4], qy = o[fill * 4 + 1], qz = o[fill * 4 + 2], sum = 0, sg = 1;
+            var qx = o[fill * 4], qy = o[fill * 4 + 1], qz = o[fill * 4 + 2], sum = 0;
             if (!lit) {
                 /* #252: a virus: -w, and x, y, z its spike height in radii (the Virus spikes size, 0
                  * with them off), the outline's spike count and its radius in device pixels (the
-                 * detail level of _lmGlsl3dVirus); no turn and no state */
+                 * detail level of _lmGlsl3dVirus); negative w is -(1 + original membrane
+                 * fraction) for the projected fan, -1 at the centre; no turn and no state */
                 var ds = defaultSettings, rr = cell.size > 0 ? cell.size : 1;
                 qx = defaultmapsettings.virusSpikes ? Math.max(0, +ds.virusSpikesSize || 0) / rr : 0;
                 qy = Math.floor(Math.max(rr - 2, 0) * Math.max(0.001, +ds.virusSpikesRatio || 0.46));
                 qz = rr * this._lmJellyGlowPx();
-                sg = -1;
             }
             /* (the outline's points in skin radii from the centre; the edge from the last to the first closes it) */
             var lk = (v1 - 1) * stride, lx = 2 * (d[lk + 2] - 0.5), ly = 2 * (d[lk + 3] - 0.5), m2 = Infinity;
@@ -5416,13 +5452,13 @@
                 o[k] = qx;
                 o[k + 1] = qy;
                 o[k + 2] = qz;
-                o[k + 3] = sg * (1 + inv);
+                o[k + 3] = lit ? 1 + inv : -(1 + (virusContour ? virusContour[(v - fill - 1) * 3 + 2] : 1));
             }
             k = fill * 4;
             o[k] = qx;
             o[k + 1] = qy;
             o[k + 2] = qz;
-            o[k + 3] = sg * (1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1));
+            o[k + 3] = lit ? 1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1) : -1;
             var st = lit ? cell._lm3d : null;
             if (st) {
                 var jr = Math.sqrt(m2) * tr;

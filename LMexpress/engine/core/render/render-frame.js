@@ -77,6 +77,156 @@
             c._placeSprite(sp, cx - cw / (2 * s), cy - ch / (2 * s), cw / s, ch / s, 1);
             return true;
         },
+        /* #252 experimental orthographic projection, one camera snapshot for geometry
+         * and its inverse. Ground positions remain authoritative. No live activation
+         * until all world passes and presented-frame input agree on this snapshot. */
+        _lmWorldProjection(pitch) {
+            const cx = this.camX, cy = this.camY, scale = this.scale, w = this.canvasWidth, h = this.canvasHeight;
+            if (![cx, cy, scale, w, h, pitch].every(Number.isFinite) || scale <= 0.000001 ||
+                w <= 0 || h <= 0 || pitch < 0 || pitch > 55 * Math.PI / 180)
+                return null;
+            const cp = Math.cos(pitch), sp = Math.sin(pitch);
+            const projectY = (y, z) => cy + cp * (y - cy) - sp * z;
+            return Object.freeze({
+                cx, cy, scale, width: w, height: h, cp, sp, projectY,
+                // Render-plane coordinates for the existing orthographic batches. A ball's
+                // centre is elevated, its silhouette radius is unchanged; ground discs flatten.
+                sphere(x, y, radius, out) {
+                    out.x = x;
+                    out.y = projectY(y, radius);
+                    out.radius = radius;
+                    out.groundY = projectY(y, 0);
+                    out.depth = sp * (y - cy) + cp * radius;
+                    return out;
+                },
+                // Nearest surface along the orthographic view ray. Larger depth is
+                // nearer the viewer; no hit is -Infinity. These are world units,
+                // not the legacy cell-index Z or the GPU's normalized depth.
+                sphereDepth(x, y, s) {
+                    if (!(s.radius > 0))
+                        return -Infinity;
+                    const dx = x - s.x, dy = y - s.y, rr = s.radius * s.radius - dx * dx - dy * dy;
+                    return rr >= 0 ? s.depth + Math.sqrt(rr) : -Infinity;
+                },
+                boxDepth(x, y, l, t, r, b, minZ, maxZ) {
+                    if (!(l <= x && x <= r && t <= b && minZ <= maxZ))
+                        return -Infinity;
+                    // Inverse rotation: worldY=cy+cp*v+sp*d; height=-sp*v+cp*d.
+                    const v = y - cy, baseY = cy + cp * v, baseZ = -sp * v;
+                    const z0 = (minZ - baseZ) / cp, z1 = (maxZ - baseZ) / cp;
+                    if (sp === 0)
+                        return baseY >= t && baseY <= b ? z1 : -Infinity;
+                    const near = Math.min(z1, (b - baseY) / sp), far = Math.max(z0, (t - baseY) / sp);
+                    const eps = 32 * Number.EPSILON * Math.max(1, Math.abs(near), Math.abs(far), Math.abs(cy), Math.abs(y));
+                    return near + eps >= far ? near : -Infinity;
+                },
+                // Experimental opaque prism mesh: camera-relative render-plane x/y,
+                // physical depth and face illumination. Six faces, two triangles each.
+                // All faces are emitted; depth testing, not painter order, resolves visibility.
+                boxTriangles(l, t, r, b, minZ, maxZ) {
+                    if (![l, t, r, b, minZ, maxZ].every(Number.isFinite) || !(l < r && t < b && minZ < maxZ))
+                        return new Float32Array(0);
+                    const corners = [[l, t, minZ], [r, t, minZ], [r, b, minZ], [l, b, minZ],
+                        [l, t, maxZ], [r, t, maxZ], [r, b, maxZ], [l, b, maxZ]];
+                    const faces = [[0, 3, 2, 1, 0.28], [4, 5, 6, 7, 0.95], [0, 1, 5, 4, 0.62],
+                        [1, 2, 6, 5, 0.36], [2, 3, 7, 6, 0.30], [3, 0, 4, 7, 0.52]];
+                    const out = new Float32Array(6 * 6 * 4);
+                    let i = 0;
+                    for (const f of faces)
+                        for (const j of [0, 1, 2, 0, 2, 3]) {
+                            const q = corners[f[j]], x = q[0], y = q[1], z = q[2];
+                            out[i++] = x - cx;
+                            out[i++] = cp * (y - cy) - sp * z;
+                            out[i++] = sp * (y - cy) + cp * z;
+                            out[i++] = f[4];
+                        }
+                    return out;
+                },
+                // Closed opaque perimeter: top/bottom annulus and inner/outer vertical
+                // faces, no overlapping solid corner boxes. Input bounds are the
+                // authoritative ground boundary; the mesh is entirely exterior.
+                arenaTriangles(l, t, r, b, lip, thickness, height, round) {
+                    if (![l, t, r, b, lip, thickness, height].every(Number.isFinite) ||
+                        !(r > l && b > t && lip >= 0 && thickness > 0 && height > 0))
+                        return new Float32Array(0);
+                    const mx = (l + r) / 2, my = (t + b) / 2, rad = (r - l) / 2, ri = rad + lip, ro = ri + thickness;
+                    if (round && Math.abs((r - l) - (b - t)) > 1e-6 * Math.max(r - l, b - t))
+                        return new Float32Array(0);
+                    const n = round ? Math.min(128, Math.max(32, Math.ceil(Math.PI * Math.sqrt(Math.max(1, ro * scale))))) : 4;
+                    // Do not let a tessellated inner chord enter the canonical arena.
+                    if (round && ri * Math.cos(Math.PI / n) < rad)
+                        return new Float32Array(0);
+                    const inner = [], outer = [];
+                    for (let i = 0; i < n; i++) {
+                        if (round) {
+                            const a = i * Math.PI * 2 / n;
+                            inner.push([mx + ri * Math.cos(a), my + ri * Math.sin(a)]);
+                            outer.push([mx + ro * Math.cos(a), my + ro * Math.sin(a)]);
+                        }
+                        else {
+                            const sx = i === 0 || i === 3 ? -1 : 1, sy = i < 2 ? -1 : 1, x = sx < 0 ? l : r, y = sy < 0 ? t : b;
+                            inner.push([x + sx * lip, y + sy * lip]);
+                            outer.push([x + sx * (lip + thickness), y + sy * (lip + thickness)]);
+                        }
+                    }
+                    const out = new Float32Array(n * 4 * 6 * 4);
+                    let k = 0;
+                    const emit = (a, z, light) => { const x = a[0], y = a[1] - cy; out[k++] = x - cx; out[k++] = cp * y - sp * z; out[k++] = sp * y + cp * z; out[k++] = light; };
+                    const quad = (a, az, b, bz, c, cz, d, dz, light) => {
+                        emit(a, az, light);
+                        emit(b, bz, light);
+                        emit(c, cz, light);
+                        emit(a, az, light);
+                        emit(c, cz, light);
+                        emit(d, dz, light);
+                    };
+                    for (let i = 0; i < n; i++) {
+                        const j = (i + 1) % n, a = inner[i], b0 = inner[j], c = outer[j], d = outer[i];
+                        const dx = c[0] - d[0], dy = c[1] - d[1], len = Math.hypot(dx, dy);
+                        const nx = dy / len, ny = -dx / len, light = -0.3815 * nx - 0.5220 * ny;
+                        quad(a, height, d, height, c, height, b0, height, 0.95);
+                        quad(a, 0, b0, 0, c, 0, d, 0, 0.28);
+                        quad(d, 0, c, 0, c, height, d, height, 0.28 + 0.55 * Math.max(0, light));
+                        quad(b0, 0, a, 0, a, height, b0, height, 0.28 + 0.55 * Math.max(0, -light));
+                    }
+                    return out;
+                },
+                // One symmetric normalization for all opaque participants. Reserve a
+                // margin so the farthest surface never lands on the depth clear value.
+                depthInvSpan(minDepth, maxDepth) {
+                    if (!Number.isFinite(minDepth) || !Number.isFinite(maxDepth) || minDepth > maxDepth)
+                        return 0;
+                    const extent = Math.max(Math.abs(minDepth), Math.abs(maxDepth));
+                    return 0.5 / (extent + Math.max(1, extent * 0.01));
+                },
+                groundDisc(x, y, radius, out) {
+                    out.x = x;
+                    out.y = projectY(y, 0);
+                    out.rx = radius;
+                    out.ry = cp * radius;
+                    return out;
+                },
+                groundBounds(minZ, maxZ, out) {
+                    const halfH = h / (2 * scale), halfW = w / (2 * scale);
+                    out.minX = cx - halfW;
+                    out.maxX = cx + halfW;
+                    out.minY = cy + (-halfH + sp * Math.min(minZ, maxZ)) / cp;
+                    out.maxY = cy + (halfH + sp * Math.max(minZ, maxZ)) / cp;
+                    return out;
+                },
+                project(x, y, z, out) {
+                    out.x = w / 2 + scale * (x - cx);
+                    out.y = h / 2 + scale * (projectY(y, z) - cy);
+                    out.depth = sp * (y - cy) + cp * z;
+                    return out;
+                },
+                unproject(x, y, z, out) {
+                    out.x = cx + (x - w / 2) / scale;
+                    out.y = cy + ((y - h / 2) / scale + sp * z) / cp;
+                    return out;
+                }
+            });
+        },
         setView(frameAt, snap) {
             /* Frame-time factor (1.0 at 60 fps): camera, zoom and World Spectate pan move alike at every refresh rate, capped
              * at 100 ms (a hidden tab does not jump). frameAt: the frame's preparation time (renderFrame's start, performance.now
@@ -2163,8 +2313,12 @@
                     _dpCtx.save();
                     try {
                         _dpCtx.globalAlpha *= _dpAlpha;
-                        var _blob = _getParticleBlob(_dp.color);
-                        _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
+                        var _dpNative = _dpCtx;
+                        if (!(_pxO && typeof _dpNative._lmDeathParticle3d === 'function' &&
+                            _dpNative._lmDeathParticle3d(_dpX, _dpY, _dpR, _dp.color))) {
+                            var _blob = _getParticleBlob(_dp.color);
+                            _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
+                        }
                     }
                     finally {
                         _dpCtx.restore();

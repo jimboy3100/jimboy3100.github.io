@@ -174,8 +174,9 @@
          * radius and the composed fill lit (_lmGlsl3d). Projected virus fill and bands share the
          * same sampled perimeter; the bands keep their programs. Without it
          * the sources are the classic ones, unchanged. */
-        _lmGlslJelly(sphere) {
+        _lmGlslJelly(sphere, physicalDepth) {
             var S = sphere === true, add = function (s) { return S ? s : ''; };
+            var depth = function (s) { return S && physicalDepth === true ? s : ''; };
             return {
                 fillVs: `#version 300 es
                 precision highp float;
@@ -188,7 +189,9 @@
                 in vec4 a_orient;
                 flat out vec4 v_orient;
                 out float v_shape;
-                out float v_membraneRho;`)}
+                out float v_membraneRho;`)}${depth(`
+                in vec2 a_physicalBody;
+                flat out vec2 v_physicalBody;`)}
                 uniform vec2 u_viewCenter;
                 uniform vec2 u_viewScale;
                 out vec2 v_uv;
@@ -221,7 +224,8 @@
                     // fraction reaches 1 on every outline edge, not merely on the outline vertices.
                     vec2 local = a_uv * 2.0 - 1.0;
                     v_membraneRho = a_orient.w < -0.5 ? clamp(-a_orient.w - 1.0, 0.0, 1.0) :
-                        (abs(a_orient.w) > 0.5 && dot(local, local) > 0.000000000001 ? 1.0 : 0.0);`)}
+                        (abs(a_orient.w) > 0.5 && dot(local, local) > 0.000000000001 ? 1.0 : 0.0);`)}${depth(`
+                    v_physicalBody = a_physicalBody;`)}
                 }`,
                 fillFs: `#version 300 es
                 precision highp float;
@@ -235,7 +239,9 @@
                 out vec4 fragColor;${add(`
                 flat in vec4 v_orient;
                 in float v_shape;
-                in float v_membraneRho;` + this._lmGlsl3d() + this._lmGlsl3dVirus())}
+                in float v_membraneRho;` + this._lmGlsl3d() + this._lmGlsl3dVirus(physicalDepth === true))}${depth(`
+                flat in vec2 v_physicalBody;
+                uniform float u_physicalJellyInvSpan;`)}
                 void main() {
                     /* the skin's texture coordinate gradients, taken in uniform control flow
                      * (before the branches and the discard): the skin layers have mip levels
@@ -358,13 +364,12 @@ ${add(`                    if (lm3dVir) {
                         float lm3dEdge;
                         vec4 lm3dV = lm3dVirusSurface(lm3dLocalLen > 0.000001 ? lm3dLocal * (lm3dRho / lm3dLocalLen) : vec2(0.0),
                             v_orient.x, v_orient.y, v_orient.z, 0.0, true, lm3dEdge);
-                        rgb = lm3dShade(rgb, lm3dV.xyz);
+                        rgb = lm3dVirusMaterial(rgb, lm3dV.xyz, lm3dN, lm3dVirusDetail(v_orient.x,v_orient.z));
                     } else if (lm3dOn) {
                         if (v_skinLayer < 0.0) {
                             float radiusPx = 0.5 / max(max(length(uvGx), length(uvGy)), 0.000001);
-                            rgb = lm3dPlainMaterial(rgb, lm3dMat, radiusPx);
-                        }
-                        rgb = lm3dShade(rgb, lm3dLightN);
+                            rgb = lm3dPlainMaterial(rgb, lm3dMat, v_orient.xyz, lm3dLightN, radiusPx);
+                        } else rgb = lm3dShade(rgb, lm3dLightN);
                     }
 `)}                    /*
                      * Do not allow completely transparent geometry to poison
@@ -375,7 +380,24 @@ ${add(`                    if (lm3dVir) {
                         0.001
                     ) {
                         discard;
-                    }
+                    }${depth(`
+                    // Experimental opaque membrane cap. The interpolated fan fraction
+                    // follows the deformed outline, including the Liquid displaced centre.
+                    // Centre depth and radius are constant per body, independent of UVs.
+                    // Do not mix this variant with legacy rank-depth passes in gameplay.
+                    gl_FragDepth = gl_FragCoord.z;
+                    if (lm3dOn && outA >= 0.999 && v_physicalBody.y > 0.0) {
+                        float cap = sqrt(max(0.0, 1.0-lm3dRho*lm3dRho));
+                        // The native fan owns the Jelly virus silhouette. Interpolate
+                        // its original radial fractions; reuse the lit cone hit when
+                        // present, but keep the cap where polygon coverage has no hit.
+                        // No second tracing loop or discard of the existing membrane.
+                        if (lm3dVir && lm3dVirusNearest < 9.0) {
+                            cap = mix(cap, 2.0-lm3dVirusNearest, lm3dVirusDetail(v_orient.x,v_orient.z));
+                        }
+                        float front = v_physicalBody.y * cap;
+                        gl_FragDepth = clamp(0.5-(v_physicalBody.x+front)*u_physicalJellyInvSpan,0.0,1.0);
+                    }`)}
                     fragColor =
                         vec4(
                             rgb,
@@ -551,9 +573,9 @@ ${add(`                    if (lm3dVir) {
                 return null;
             var rr = cell.size > 0 ? cell.size : 1, ds = defaultSettings;
             var height = Math.max(0, +ds.virusSpikesSize || 0) / rr, px = rr * this._lmJellyGlowPx();
-            if (!(height > 0) || !(px > 22) || !Number.isFinite(px) || !Number.isFinite(height))
+            if (!(height > 0) || !(px > 16) || !Number.isFinite(px) || !Number.isFinite(height))
                 return null;
-            var a = Math.min(1, (px - 22) / 18), b = Math.max(0, Math.min(1, (height * px - 0.8) / 1.2));
+            var a = Math.min(1, (px - 16) / 16), b = Math.max(0, Math.min(1, (height * px - 0.65) / 1.15));
             var detail = a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
             if (detail <= 0.001)
                 return null;

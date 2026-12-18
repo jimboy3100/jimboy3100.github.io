@@ -931,6 +931,53 @@
                 }
 `;
         },
+        /* Spherical material on an already reserved FX texture. Same turn and lighting as
+         * a live cell; no offscreen filter or second texture. Aspect is the original video cover. */
+        _lmGlslSpherePicture(): LmGlslPair {
+            return {
+                vs: `#version 300 es
+                precision highp float;
+                in vec2 a_unitPosition, i_center;
+                in float i_radius, i_alpha;
+                in vec4 i_turn;
+                in vec2 i_aspect;
+                in float i_clipRim;
+                uniform vec2 u_viewCenter, u_viewScale;
+                uniform float u_pad, u_px;
+                out vec2 v_unit;
+                flat out vec4 v_turn;
+                flat out vec2 v_aspect;
+                flat out float v_alpha, v_rpx, v_clipRim;
+                void main() {
+                    float r = max(i_radius, 0.0001);
+                    float extent = r + u_pad;
+                    v_unit = a_unitPosition * extent / r;
+                    vec2 p = (i_center + a_unitPosition * extent - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                    v_turn = i_turn; v_aspect = i_aspect; v_alpha = i_alpha; v_rpx = r * u_px; v_clipRim = i_clipRim;
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_unit;
+                flat in vec4 v_turn;
+                flat in vec2 v_aspect;
+                flat in float v_alpha, v_rpx, v_clipRim;
+                uniform sampler2D u_pic;
+                uniform vec4 u_tintR, u_tintG, u_tintB;
+                out vec4 fragColor;
+                ${this._lmGlsl3d()}
+                void main() {
+                    vec3 n = lm3dNormal(v_unit);
+                    vec2 q = lm3dToMaterial(v_turn.xyz, n).xy / v_aspect;
+                    float qr = length(q);
+                    if (v_clipRim > 0.0 && qr > v_clipRim) q *= v_clipRim / qr;
+                    vec2 uv = q * 0.5 + 0.5;
+                    vec4 c = texture(u_pic, uv);
+                    float edge = clamp(v_rpx * (1.0 - length(v_unit)) + 0.4, 0.0, 1.0);
+                    float a = c.a * v_alpha * edge;
+                    if (a <= 0.001) discard;
+                    vec3 rgb = v_turn.w > 0.5 ? clamp(c.rgb / max(c.a, 0.00001), 0.0, 1.0) : c.rgb;
+                    vec3 shaded = lm3dShade(rgb, n);
                     if (u_tintR.w > 0.5) {
                         shaded = clamp(vec3(dot(u_tintR.xyz, shaded), dot(u_tintG.xyz, shaded), dot(u_tintB.xyz, shaded)), 0.0, 1.0);
                     }
