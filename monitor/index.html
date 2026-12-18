@@ -1073,29 +1073,31 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         function request(url, key, reqOptions) {
             return requestWithBudget(url, key, createBudget(reqOptions), reqOptions);
         }
+        // A 401 reply: end the local session (a stale rejection from a superseded one is ignored), then reject.
+        function rejectUnauthorized(epoch, key, wasMemoryOnly) {
+            if (epoch === sessionEpoch) {
+                const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
+                const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
+                ++sessionEpoch;
+                ++loginAttempt;
+                sessionAuthorized = false;
+                memoryKey = '';
+                memoryOnly = false;
+                if (!wasMemoryOnly && !replacedElsewhere)
+                    tryRemoveStorage();
+                showLogin();
+                options.onUnauthorized?.();
+            }
+            throw Error('unauthorized');
+        }
         function apiFetch(url, reqOptions) {
             const key = monitorKey();
             const epoch = sessionEpoch;
             const wasMemoryOnly = memoryOnly;
             const budget = createBudget(reqOptions);
             return requestWithBudget(url, key, budget, reqOptions).then(r => {
-                if (r.status === 401) {
-                    // Ignore a stale rejection from a superseded local session.
-                    if (epoch === sessionEpoch) {
-                        const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
-                        const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
-                        ++sessionEpoch;
-                        ++loginAttempt;
-                        sessionAuthorized = false;
-                        memoryKey = '';
-                        memoryOnly = false;
-                        if (!wasMemoryOnly && !replacedElsewhere)
-                            tryRemoveStorage();
-                        showLogin();
-                        options.onUnauthorized?.();
-                    }
-                    throw Error('unauthorized');
-                }
+                if (r.status === 401)
+                    rejectUnauthorized(epoch, key, wasMemoryOnly);
                 responseBudgets.set(r, budget);
                 return r;
             });
@@ -1140,22 +1142,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                         throw cancelError();
                     throw err;
                 });
-                if (r.status === 401) {
-                    if (epoch === sessionEpoch) {
-                        const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
-                        const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
-                        ++sessionEpoch;
-                        ++loginAttempt;
-                        sessionAuthorized = false;
-                        memoryKey = '';
-                        memoryOnly = false;
-                        if (!wasMemoryOnly && !replacedElsewhere)
-                            tryRemoveStorage();
-                        showLogin();
-                        options.onUnauthorized?.();
-                    }
-                    throw Error('unauthorized');
-                }
+                if (r.status === 401)
+                    rejectUnauthorized(epoch, key, wasMemoryOnly);
                 if (!r.ok)
                     throw Error('Monitor request failed (' + r.status + ')');
                 return r.json();

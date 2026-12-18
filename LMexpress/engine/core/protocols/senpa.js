@@ -49,6 +49,25 @@
         });
         return p;
     }
+    /* Opcode 13: the auth token ('null', u16 chars), sent once per connection on the socket the message came from. */
+    function sendSenpaAuth(self) {
+        if (self._senpaAuthSent)
+            return;
+        var authToken = 'null';
+        var authBuf = new ArrayBuffer(1 + 2 + authToken.length * 2);
+        var authDV = new DataView(authBuf);
+        var ao = 0;
+        authDV.setUint8(ao, 13);
+        ao += 1;
+        authDV.setUint16(ao, authToken.length, true);
+        ao += 2;
+        for (var ai = 0; ai < authToken.length; ai++) {
+            authDV.setUint16(ao, authToken.charCodeAt(ai), true);
+            ao += 2;
+        }
+        /** @type {WebSocket} */ (self.socket).send(authBuf);
+        self._senpaAuthSent = true;
+    }
     adapters.senpa = {
         name: 'senpa',
         /* no hello: the server sends Init first (onMessage); the ping starts now */
@@ -257,23 +276,7 @@
                         self._senpaMyClientID = clientID;
                         self.mapSizeW = self.mapSizeH = worldSize;
                         // Send auth after init
-                        if (!self._senpaAuthSent) {
-                            // Send opcode 13: auth token
-                            var authToken = 'null';
-                            var authBuf = new ArrayBuffer(1 + 2 + authToken.length * 2);
-                            var authDV = new DataView(authBuf);
-                            var ao = 0;
-                            authDV.setUint8(ao, 13);
-                            ao += 1;
-                            authDV.setUint16(ao, authToken.length, true);
-                            ao += 2;
-                            for (var ai = 0; ai < authToken.length; ai++) {
-                                authDV.setUint16(ao, authToken.charCodeAt(ai), true);
-                                ao += 2;
-                            }
-                            /** @type {WebSocket} */ (self.socket).send(authBuf); /* the socket the message came from */
-                            self._senpaAuthSent = true;
-                        }
+                        sendSenpaAuth(self);
                         if (window._lmHooks)
                             window._lmHooks.emit('connectionKeyed', { conn: self });
                         console.log('%c[Senpa]%c Init: worldSize=' + worldSize + ' clientID=' + clientID + ' count=' + count, 'color:#fa3', 'color:inherit');
@@ -302,22 +305,7 @@
                         break;
                     }
                     case 8: { // Handshake done → send auth
-                        if (!self._senpaAuthSent) {
-                            var authToken = 'null';
-                            var authBuf = new ArrayBuffer(1 + 2 + authToken.length * 2);
-                            var authDV = new DataView(authBuf);
-                            var ao = 0;
-                            authDV.setUint8(ao, 13);
-                            ao += 1;
-                            authDV.setUint16(ao, authToken.length, true);
-                            ao += 2;
-                            for (var ai = 0; ai < authToken.length; ai++) {
-                                authDV.setUint16(ao, authToken.charCodeAt(ai), true);
-                                ao += 2;
-                            }
-                            /** @type {WebSocket} */ (self.socket).send(authBuf); /* the socket the message came from */
-                            self._senpaAuthSent = true;
-                        }
+                        sendSenpaAuth(self);
                         if (window._lmHooks)
                             window._lmHooks.emit('connectionKeyed', { conn: self });
                         console.log('%c[Senpa]%c Handshake done, auth sent', 'color:#fa3', 'color:inherit');
