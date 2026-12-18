@@ -1878,6 +1878,101 @@ function lmSyncV2SaveBindings(view: Record<string, string>, rows: Record<string,
         return { write: w, values: [next, inventory], before: [raw, oldKnown] };
     } catch (e) { return null; }
 }
+/* #301 Stage 10d: versioned hotkey bindings import and live application owners.
+ * Validates imported bindings, applies owner normalization on an isolated draft
+ * before commit, updates ogarioHotkeys + ogarioHotkeysKnown together, and blocks
+ * stale saves if UI refresh fails after commit. */
+function lmSyncV2PlanBindingsImport(snap: LmSyncStorageSnapshot, values: Record<string, unknown>,
+    importedKnown?: unknown, normalize?: (draft: Record<string, string>) => void,
+    currentCommands?: Record<string, { defaultKey?: string }>):
+    { text: string; knownText: string; explicit: string[]; refused: string[] } | null {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
+    var own = Object.prototype.hasOwnProperty;
+    var h: Record<string, string> = {}, refused: string[] = [];
+    for (var k of Object.keys(values)) {
+        var v = values[k];
+        if (typeof v !== 'string' || own.call(Object.prototype, k) || k === 'prototype') {
+            refused.push(k);
+            continue;
+        }
+        h[k] = v;
+    }
+    lmRenameOldHotkeys(h);
+    var cmds = currentCommands || (typeof window !== 'undefined' ? window.hotkeysCommand : undefined);
+    if (Array.isArray(importedKnown) && cmds && typeof cmds === 'object') {
+        var knownMap: Record<string, boolean> = Object.create(null);
+        var bound: Record<string, boolean> = Object.create(null);
+        for (var kc of importedKnown) if (typeof kc === 'string') knownMap[kc] = true;
+        for (var key in h) if (own.call(h, key) && key !== '' && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[h[key]!] = true;
+        for (var c in cmds) {
+            if (!own.call(cmds, c) || knownMap[c] || bound[c]) continue;
+            var dk = cmds[c] && cmds[c].defaultKey;
+            if (typeof dk === 'string' && dk && !own.call(h, dk)) h[dk] = c;
+        }
+    }
+    if (normalize) normalize(h);
+    if (!Object.keys(h).length) return null;
+    var oldKnown = snap.sections['ogarioHotkeysKnown'] ?? null;
+    var previous = oldKnown === null ? [] : JSON.parse(oldKnown) as string[];
+    var nextKnownList = Array.from(new Set(previous.concat(cmds && typeof cmds === 'object' ? Object.keys(cmds) : [])));
+    var text = JSON.stringify(h), inventory = JSON.stringify(nextKnownList);
+    var pairText = JSON.stringify([h, nextKnownList.slice().sort()]);
+    if (!lmSyncV2InputPolicy().fit('input.bindings', pairText)) return null;
+    if (!window.lmStoreRules.usable('ogarioHotkeys', text) || !window.lmStoreRules.usable('ogarioHotkeysKnown', inventory)) return null;
+    return { text: text, knownText: inventory, explicit: ['input.bindings'], refused: refused };
+}
+function lmSyncV2ImportBindings(values: Record<string, unknown>, importedKnown?: unknown,
+    normalize?: (draft: Record<string, string>) => void, currentCommands?: Record<string, { defaultKey?: string }>):
+    ReturnType<typeof lmSyncV2PlanBindingsImport> {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var plan = lmSyncV2PlanBindingsImport(snap, values, importedKnown, normalize, currentCommands);
+        return plan && lmSyncV2CommitLocal(snap, { ogarioHotkeys: plan.text, ogarioHotkeysKnown: plan.knownText }, plan.explicit) ? plan : null;
+    } catch (e) { return null; }
+}
+function lmSyncV2ApplyBindingsImport(hs: LmHotkeysSetup, plan: NonNullable<ReturnType<typeof lmSyncV2PlanBindingsImport>>): boolean {
+    var store = window.lmStore;
+    hs._lmHotkeysReadBlocked = true;
+    try {
+        var snap = store?.syncV2Snapshot();
+        if (!snap || snap.sections['ogarioHotkeys'] !== plan.text || snap.sections['ogarioHotkeysKnown'] !== plan.knownText || !snap.metadata) return false;
+        window.hotkeys = JSON.parse(plan.text);
+        lmBagNote('ogarioHotkeys', plan.text, hs._lmHotkeyRows(window.hotkeys), true, null);
+        if (typeof hs.refreshHotkeysMenu === 'function') hs.refreshHotkeysMenu();
+        var after = store!.syncV2Snapshot();
+        if (!after || after.metadata !== snap.metadata || after.sections['ogarioHotkeys'] !== plan.text ||
+            after.sections['ogarioHotkeysKnown'] !== plan.knownText) return false;
+        hs._lmHotkeysReadBlocked = false;
+        return true;
+    } catch (e) { return false; }
+}
+function lmSyncV2ImportBindingsWithLive(hs: LmHotkeysSetup, values: Record<string, unknown>, importedKnown?: unknown):
+    { plan: NonNullable<ReturnType<typeof lmSyncV2PlanBindingsImport>>; applied: boolean } | null {
+    if (!values || typeof values !== 'object' || Array.isArray(values) ||
+        hs._lmHotkeysReadBlocked || hs._lmHotkeysLoadPending) return null;
+    try {
+        if (typeof hs.flushSave === 'function') hs.flushSave();
+        if (hs._lmSaveFailed) return null;
+        var legacyFree = !Array.isArray(importedKnown) || importedKnown.indexOf('hk-freeSpectate') === -1;
+        var plan = lmSyncV2ImportBindings(values, importedKnown, draft => {
+            var prior = window.hotkeys;
+            window.hotkeys = draft;
+            try {
+                if (typeof hs.migrateBrowserSpecificHotkeys === 'function') hs.migrateBrowserSpecificHotkeys();
+                if (typeof hs.syncMessageKey === 'function') hs.syncMessageKey();
+                if (typeof hs.migrateMouseControls === 'function') hs.migrateMouseControls();
+                if (typeof hs.normalizeFreeSpectate === 'function') hs.normalizeFreeSpectate(legacyFree);
+            } finally {
+                window.hotkeys = prior;
+            }
+        });
+        if (!plan) return null;
+        return { plan: plan, applied: lmSyncV2ApplyBindingsImport(hs, plan) };
+    } catch (e) { return null; }
+}
 /* #301: command imports are deliberate partial edits, as the live import owner
  * merges supplied commands into the current map. Preserve omitted/unknown local
  * rows, and publish imported supported choices with their durable revisions. */

@@ -6125,6 +6125,42 @@ if (groups.on()) {
         check('#301 theme live effect failure retains committed revision and blocks stale theme save', tiFailRes?.applied === false && tiFail.run('Settings._lmThemeReadBlocked') === true && tiStaleBlocked &&
             meta(tiFailSnap).rows['theme.bgColor']?.value === '"#224466"' && physical.getItem('lmStore') === tiFailBytes);
     }
+    /* #301 Stage 10d: versioned hotkey bindings import, normalization, inventory merge and failure blocking. */
+    {
+        const bi = open();
+        bi.run("hotkeysCommand['hk-split']={defaultKey:'SPACE'}; hotkeysCommand['hk-feed']={defaultKey:'W'}; hotkeysCommand['hk-freeSpectate']={defaultKey:'F8'}; window._biMenu=0; hotkeysSetup.refreshHotkeysMenu=function(){window._biMenu++};");
+        const biPeer = open();
+        biPeer.run("hotkeysCommand['hk-futureCmd']={}; lmBagTouch('ogarioHotkeys'); hotkeysSetup._lmCommitBindings()");
+        const biBytes = physical.getItem('lmStore');
+        const biInput = JSON.parse('{"Z":"hk-chatMessage","E":"hk-split","spec-freeSpectate":"V","badNum":123,"toString":"hk-feed"}');
+        const biPlan = bi.run("lmSyncV2PlanBindingsImport(lmStore.syncV2Snapshot()," + J(biInput) + ",['hk-split'])");
+        check('#301 bindings import plan is read-only, drops unsafe/non-string entries and adds missing new command defaults', !!biPlan && physical.getItem('lmStore') === biBytes &&
+            biPlan.refused.includes('badNum') && biPlan.refused.includes('toString') &&
+            JSON.parse(biPlan.text)['W'] === 'hk-feed' && JSON.parse(biPlan.knownText).includes('hk-futureCmd'));
+        const biRes = bi.run("lmSyncV2ImportBindingsWithLive(hotkeysSetup," + J(biInput) + ",['hk-split'])");
+        const biAfter = bi.snap(), bim = JSON.parse(biAfter.sections['ogarioHotkeys'] || '{}'), bik = JSON.parse(biAfter.sections['ogarioHotkeysKnown'] || '[]');
+        check('#301 bindings live import commits normalized map and inventory atomically, preserves peer inventory and refreshes UI once', biRes?.applied === true && bi.run('_biMenu') === 1 &&
+            bim['E'] === 'hk-split' && bim['V'] === 'hk-freeSpectate' && bim['W'] === 'hk-feed' &&
+            bik.includes('hk-futureCmd') && bik.includes('hk-freeSpectate') &&
+            bi.run("hotkeys['E']") === 'hk-split' && bi.run("hotkeys['V']") === 'hk-freeSpectate' &&
+            Array.isArray(JSON.parse(meta(biAfter).rows['input.bindings']?.value || 'null')));
+        bi.run("hotkeys['E']='hk-feed'; hotkeysSetup._lmCommitBindings()");
+        const biNext = bi.snap(), bink = JSON.parse(biNext.sections['ogarioHotkeysKnown'] || '[]');
+        check('#301 subsequent binding save preserves future known inventory and imported metadata alignment', JSON.parse(biNext.sections['ogarioHotkeys'] || '{}')['E'] === 'hk-feed' && bink.includes('hk-futureCmd'));
+        const biHold = open();
+        biHold.run("window.hotkeys={'Q':'hk-split'}; hotkeysSetup._lmSaveT=1; hotkeysSetup.saveHotkeys=function(){return false};");
+        const biHoldBytes = physical.getItem('lmStore');
+        const biFlushRefused = biHold.run("lmSyncV2ImportBindingsWithLive(hotkeysSetup,{'R':'hk-split'})") === null;
+        check('#301 bindings import refuses when pending hotkey flush fails without touching storage or live map', biFlushRefused && physical.getItem('lmStore') === biHoldBytes && biHold.run("hotkeys['Q']") === 'hk-split');
+        const biFail = open();
+        biFail.run("hotkeysSetup.refreshHotkeysMenu=function(){throw Error('fixture hk UI fail')}");
+        const biFailRes = biFail.run("lmSyncV2ImportBindingsWithLive(hotkeysSetup,{'T':'hk-split'})");
+        const biFailBytes = physical.getItem('lmStore'), biFailSnap = biFail.snap();
+        const biStaleBlocked = biFail.run("hotkeys['T']='hk-feed'; hotkeysSetup._lmCommitBindings()") === false;
+        check('#301 bindings live effect failure retains committed bindings and blocks stale hotkey save', biFailRes?.applied === false && biFail.run('hotkeysSetup._lmHotkeysReadBlocked') === true && biStaleBlocked &&
+            JSON.parse(biFailSnap.sections['ogarioHotkeys'] || '{}')['T'] === 'hk-split' &&
+            physical.getItem('lmStore') === biFailBytes);
+    }
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
