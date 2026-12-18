@@ -2495,6 +2495,192 @@ function lmSyncV2SaveProfilePlan(plan, explicit) {
         catch (e) { }
     return false;
 }
+/* #301 Stage 10e: prepare an explicit visible profile-list import against the latest
+ * durable snapshot, pairing count and optional validated slot assignments while keeping
+ * account mappings outside the replicated register and clearing stale foreign links on commit. */
+function lmSyncV2PlanProfileImport(snap, values, source) {
+    if (!Array.isArray(values) || lmSettingValue('profileNumber', values.length) !== values.length)
+        return null;
+    var own = Object.prototype.hasOwnProperty;
+    var out = [];
+    for (var item of values) {
+        if (!item || typeof item !== 'object' || Array.isArray(item))
+            return null;
+        var p = item;
+        if (Object.keys(p).some(k => own.call(Object.prototype, k) || k === 'prototype'))
+            return null;
+        if (typeof p['nick'] !== 'string' || typeof p['clanTag'] !== 'string' ||
+            typeof p['skinURL'] !== 'string' || typeof p['color'] !== 'string' ||
+            !/^(#[0-9a-fA-F]{6})?$/.test(p['color']))
+            return null;
+        out.push({ nick: p['nick'], clanTag: p['clanTag'], skinURL: p['skinURL'], color: p['color'] });
+    }
+    var text = JSON.stringify(out), policy = lmSyncV2ProfileScalePolicy();
+    if (!policy.fit('profiles.visible', JSON.stringify([out.length, out])) ||
+        !window.lmStoreRules.usable('ogarioPlayerProfiles', text))
+        return null;
+    var bagRaw = snap.sections['ogarioSettings'] == null ? {} : JSON.parse(snap.sections['ogarioSettings']);
+    if (!bagRaw || typeof bagRaw !== 'object' || Array.isArray(bagRaw))
+        return null;
+    var nextBag = Object.create(null);
+    for (var k of Object.keys(bagRaw)) {
+        if (!own.call(Object.prototype, k) && k !== 'prototype')
+            nextBag[k] = bagRaw[k];
+    }
+    nextBag['profileNumber'] = out.length;
+    var settingsText = JSON.stringify(nextBag);
+    if (!window.lmStoreRules.usable('ogarioSettings', settingsText))
+        return null;
+    var writes = [
+        { key: 'ogarioPlayerProfiles', raw: snap.sections['ogarioPlayerProfiles'] ?? null, text: text },
+        { key: 'ogarioPlayerProfilesExtra', raw: snap.sections['ogarioPlayerProfilesExtra'] ?? null, text: '[]' },
+        { key: 'ogarioSettings', raw: snap.sections['ogarioSettings'] ?? null, text: settingsText }
+    ];
+    var refused = [], localKeys = [];
+    var slotText = null, adoptSlots = false, selText = null, oldSelText = null;
+    if (source && own.call(source, 'lmMbProfileSlots')) {
+        var slotEntry = LM_EXPORT_KEYS.find(e => e.key === 'lmMbProfileSlots');
+        var slotVal = source['lmMbProfileSlots'];
+        if (!slotEntry || !lmImportFits(slotEntry, slotVal) ||
+            Object.keys(slotVal).some(sk => own.call(Object.prototype, sk) || sk === 'prototype')) {
+            refused.push('lmMbProfileSlots');
+        }
+        else {
+            var packed = lmMbSlotsPack(slotVal.slots), packedText = JSON.stringify(packed);
+            if (!window.lmStoreRules.usable('lmMbProfileSlots', packedText)) {
+                refused.push('lmMbProfileSlots');
+            }
+            else {
+                slotText = packedText;
+                adoptSlots = true;
+                localKeys.push('lmMbProfileSlots');
+                writes.push({ key: 'lmMbProfileSlots', raw: snap.sections['lmMbProfileSlots'] ?? null, text: packedText });
+                var slots = lmMbSlotsRead(packed, out.length);
+                if (slots && slots[0] != null && slots[1] != null && slots[0] !== slots[1]) {
+                    var s0 = String(slots[0]), s1 = String(slots[1]);
+                    if (window.lmStoreRules.usable('ogarioSelectedProfile', s0) && window.lmStoreRules.usable('ogarioSelectedOldProfile', s1)) {
+                        selText = s0;
+                        oldSelText = s1;
+                        writes.push({ key: 'ogarioSelectedProfile', raw: snap.sections['ogarioSelectedProfile'] ?? null, text: s0 });
+                        writes.push({ key: 'ogarioSelectedOldProfile', raw: snap.sections['ogarioSelectedOldProfile'] ?? null, text: s1 });
+                        localKeys.push('ogarioSelectedProfile', 'ogarioSelectedOldProfile');
+                    }
+                }
+            }
+        }
+    }
+    return { text: text, settingsText: settingsText, slotText: slotText, adoptSlots: adoptSlots,
+        selText: selText, oldSelText: oldSelText, count: out.length, refused: refused, writes: writes, localKeys: localKeys };
+}
+function lmSyncV2ImportProfiles(values, source) {
+    var store = window.lmStore;
+    if (!store)
+        return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap)
+            return null;
+        var plan = lmSyncV2PlanProfileImport(snap, values, source);
+        if (!plan)
+            return null;
+        var writes = plan.writes.slice();
+        if (typeof window.lmMbPaccForeignText === 'function') {
+            var step = window.lmMbPaccForeignText(0, 0, false);
+            if (!step)
+                return null;
+            if (step.key && typeof step.prev === 'string') {
+                writes.push({ key: step.key, raw: step.prev, text: step.next === null ? '{"v":1,"b":{}}' : step.next });
+            }
+        }
+        return lmSyncV2SaveProfilePlan(writes, true) ? plan : null;
+    }
+    catch (e) {
+        return null;
+    }
+}
+function lmSyncV2ApplyProfileImport(app, plan) {
+    var store = window.lmStore, wasBatch = app._lmBatchSave, wasImporting = app._lmImporting;
+    var wasProfilesPending = app._lmImportProfilesPending, wasSlotsPending = app._lmImportSlotsPending;
+    var own = Object.prototype.hasOwnProperty, applied = false;
+    app._lmSettingsReadBlocked = true;
+    try {
+        if (app._lmProfileWriteBlocked)
+            return false;
+        var snap = store?.syncV2Snapshot();
+        if (!snap || !snap.metadata || snap.sections['ogarioPlayerProfiles'] !== plan.text ||
+            snap.sections['ogarioPlayerProfilesExtra'] !== '[]' || snap.sections['ogarioSettings'] !== plan.settingsText)
+            return false;
+        if (plan.slotText !== null && snap.sections['lmMbProfileSlots'] !== plan.slotText)
+            return false;
+        if ((plan.selText !== null && snap.sections['ogarioSelectedProfile'] !== plan.selText) ||
+            (plan.oldSelText !== null && snap.sections['ogarioSelectedOldProfile'] !== plan.oldSelText))
+            return false;
+        app._lmBatchSave = true;
+        app._lmImporting = true;
+        app._lmImportProfilesPending = true;
+        app._lmImportSlotsPending = plan.adoptSlots;
+        lmSettingSet('profileNumber', plan.count, 'import', false);
+        if (typeof app._lmSliderShow === 'function')
+            app._lmSliderShow('profileNumber', plan.count, true);
+        if (typeof app._lmImportProfilesLive === 'function' && app._lmImportProfilesLive(plan.adoptSlots, true, true) === false)
+            return false;
+        var bag = JSON.parse(plan.settingsText);
+        var view = lmSettingsUserView(), rows = lmBagRows(view);
+        var gone = Object.create(null);
+        for (var k of Object.keys(rows))
+            if (!own.call(bag, k))
+                gone[k] = true;
+        lmBagLoad('ogarioSettings', plan.settingsText, rows, bag);
+        lmBagNote('ogarioSettings', plan.settingsText, rows, true, gone);
+        lmSettingsCommit(view);
+        lmBagNote('ogarioPlayerProfiles', plan.text, {});
+        var after = store.syncV2Snapshot();
+        if (!after || after.metadata !== snap.metadata || after.sections['ogarioPlayerProfiles'] !== plan.text ||
+            after.sections['ogarioPlayerProfilesExtra'] !== '[]' || after.sections['ogarioSettings'] !== plan.settingsText)
+            return false;
+        if (plan.slotText !== null && after.sections['lmMbProfileSlots'] !== plan.slotText)
+            return false;
+        if ((plan.selText !== null && after.sections['ogarioSelectedProfile'] !== plan.selText) ||
+            (plan.oldSelText !== null && after.sections['ogarioSelectedOldProfile'] !== plan.oldSelText))
+            return false;
+        applied = true;
+        app._lmSettingsReadBlocked = false;
+        _lmSettingsUnsaved = false;
+        return true;
+    }
+    catch (e) {
+        return false;
+    }
+    finally {
+        app._lmBatchSave = wasBatch;
+        if (wasImporting === undefined)
+            delete app._lmImporting;
+        else
+            app._lmImporting = wasImporting;
+        app._lmImportProfilesPending = wasProfilesPending;
+        app._lmImportSlotsPending = wasSlotsPending;
+        if (!applied)
+            app._lmProfileWriteBlocked = true;
+    }
+}
+function lmSyncV2ImportProfilesWithLive(app, values, source) {
+    if (!Array.isArray(values) || app._lmProfileWriteBlocked || app._lmSettingsReadBlocked ||
+        app._lmSettingsLoadPending || app._lmBatchSave)
+        return null;
+    try {
+        if (app._lmSettingsSaveT != null || _lmSettingsUnsaved) {
+            if (app.saveSettings(window.defaultmapsettings, 'ogarioSettings') === false || _lmSettingsUnsaved || app._lmSettingsSaveT != null)
+                return null;
+        }
+        var plan = lmSyncV2ImportProfiles(values, source);
+        if (!plan)
+            return null;
+        return { plan: plan, applied: lmSyncV2ApplyProfileImport(app, plan) };
+    }
+    catch (e) {
+        return null;
+    }
+}
 /* #301: raw language stays compatible with pre-store boot and the extension.
  * A missing choice is not a browser default; only the selector creates an edit. */
 function lmSyncV2LanguagePolicy() {

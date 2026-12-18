@@ -5856,6 +5856,99 @@ if (groups.on()) {
             JSON.parse(biFailSnap.sections['ogarioHotkeys'] || '{}')['T'] === 'hk-split' &&
             physical.getItem('lmStore') === biFailBytes);
     }
+    /* #301 Stage 10e: versioned player profile & slot import, canonical normalization, pacc clear and failure blocking. */
+    {
+        const piEntryBytes = physical.getItem('lmStore'), piEntryAcc = physical.getItem('lmMbProfileAcc');
+        const impLiveCode = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js').symbol('_lmImportProfilesLive');
+        const attachPi = (x: ReturnType<typeof profileOpen>) => {
+            x.run("Object.assign(application,({" + impLiveCode + "})); window._piSliders=[]; " +
+                "application._lmSliderShow=function(k,v){window._piSliders.push([k,v])}; " +
+                "application._lmProfileBoxHtml=function(){return ''}; " +
+                "application.setSkinPreview=function(){}; application.setProfile=function(){}; application.profiling=function(){}; " +
+                "window._piSkins={length:1,find:function(){return {remove:function(){}}},empty:function(){return this},append:function(){return this},off:function(){return this},on:function(){return this}}; " +
+                "var _origJq=window.$; window.$=function(s){if(s==='#skins')return window._piSkins; return _origJq.apply(this,arguments)}; " +
+                "window.lmMbPaccForeignText=function(b,a,h){var c=localStorage.getItem('lmMbProfileAcc'); return c===null||h||b!==0||a!==0?{}:{key:'lmMbProfileAcc',prev:c,next:null}};");
+            return x;
+        };
+        const pi = attachPi(profileOpen());
+        pi.set('customSkins', false); pi.save();
+        pi.run("lmSyncV2CommitLocal(lmStore.syncV2Snapshot(),{ogarioSettings:JSON.stringify(Object.assign(JSON.parse(lmStore.syncV2Snapshot().sections.ogarioSettings||'{}'),{futureOpt:42}))},[])");
+        pi.run("window._piExtra=function(raw){lmStore.setItem('ogarioPlayerProfilesExtra',raw); lmStore.flush()}");
+        pi.run("_piExtra(JSON.stringify([{nick:'HiddenPeer',clanTag:'',skinURL:'',color:'#112233'}]))");
+        physical.setItem('lmMbProfileAcc', '{"v":1,"b":{"0":{"k":"acc","id":"p1"}}}');
+        const piSeedThemeSnap = pi.snap(), piBeforeBytes = physical.getItem('lmStore');
+        const piList = Array.from({ length: 12 }, (_, i) => ({
+            nick: 'Pi' + i, clanTag: i ? '' : 'CL', skinURL: '', color: '#123456', authToken: 'secret-' + i
+        }));
+        const piBadSlotSrc = JSON.parse('{"lmMbProfileSlots":{"v":1,"slots":[1],"toString":1}}');
+        const piBadProtoItem = [JSON.parse('{"nick":"Bad","clanTag":"","skinURL":"","color":"#111111","__proto__":1}')];
+        const piPlan = pi.run("lmSyncV2PlanProfileImport(lmStore.syncV2Snapshot()," + J(piList) + "," + J(piBadSlotSrc) + ")");
+        check('#301 profile import plan is read-only, validates counts/fields/slots and omits private fields',
+            pi.run("lmSyncV2PlanProfileImport(lmStore.syncV2Snapshot()," + J(piList.slice(0, 9)) + ")") === null &&
+            pi.run("lmSyncV2PlanProfileImport(lmStore.syncV2Snapshot()," + J(piBadProtoItem) + ")") === null &&
+            !!piPlan && piPlan.count === 12 && piPlan.refused.includes('lmMbProfileSlots') &&
+            !piPlan.text.includes('secret-') && JSON.parse(piPlan.settingsText).profileNumber === 12 &&
+            JSON.parse(piPlan.settingsText).futureOpt === 42 && physical.getItem('lmStore') === piBeforeBytes);
+
+        const piSlotSrc = { lmMbProfileSlots: { v: 1, slots: [2, 5], ignoredExtra: true } };
+        const piLive = attachPi(profileOpen());
+        const piRes = piLive.run("lmSyncV2ImportProfilesWithLive(application," + J(piList) + "," + J(piSlotSrc) + ")");
+        const piAfter = piLive.snap(), piSetAfter = settings(piAfter);
+        check('#301 profile live import commits visible list, clears extra & pacc, packs slots/selections and syncs count',
+            piRes?.applied === true && piLive.run('profiles.length') === 12 && piLive.run('profiles[0].nick') === 'Pi0' &&
+            piLive.run('defaultmapsettings.profileNumber') === 12 &&
+            piLive.run('_piSliders.length') === 1 && piLive.run('_piSliders[0][1]') === 12 &&
+            piAfter.sections['ogarioPlayerProfilesExtra'] === '[]' &&
+            piSetAfter['profileNumber'] === 12 && piSetAfter['customSkins'] === false && piSetAfter['futureOpt'] === 42 &&
+            piAfter.sections['lmMbProfileSlots'] === '{"v":1,"slots":[2,5]}' &&
+            piAfter.sections['ogarioSelectedProfile'] === '2' && piAfter.sections['ogarioSelectedOldProfile'] === '5' &&
+            physical.getItem('lmMbProfileAcc') === '{"v":1,"b":{}}' &&
+            !piAfter.sections['ogarioPlayerProfiles']?.includes('secret-') &&
+            J(meta(piAfter).rows['theme.mainColor']) === J(meta(piSeedThemeSnap).rows['theme.mainColor']),
+            J({ piRes, len: piLive.run('profiles.length'), p0: piLive.run('profiles[0]'), pn: piLive.run('defaultmapsettings.profileNumber'), sliders: piLive.run('_piSliders'), extra: piAfter.sections['ogarioPlayerProfilesExtra'], slots: piAfter.sections['lmMbProfileSlots'], sel: piAfter.sections['ogarioSelectedProfile'], oldSel: piAfter.sections['ogarioSelectedOldProfile'], pacc: physical.getItem('lmMbProfileAcc') }));
+
+        piLive.run("profiles[0].nick='PostPi'; application.saveSettings(profiles,'ogarioPlayerProfiles')");
+        piLive.set('macroFeeding', 150); piLive.save();
+        const piNext = piLive.snap();
+        check('#301 subsequent profile & gameplay saves after profile import preserve count and future keys',
+            JSON.parse(piNext.sections['ogarioPlayerProfiles'] || '[]')[0]?.nick === 'PostPi' &&
+            settings(piNext)['profileNumber'] === 12 && settings(piNext)['macroFeeding'] === 150 &&
+            settings(piNext)['futureOpt'] === 42);
+
+        const piQuota = attachPi(profileOpen());
+        const accBeforeQuota = '{"v":1,"b":{"0":{"k":"acc","id":"quota-keep"}}}';
+        physical.setItem('lmMbProfileAcc', accBeforeQuota);
+        const bytesBeforeQuota = physical.getItem('lmStore');
+        const list11 = Array.from({ length: 11 }, (_, i) => ({ nick: 'Q' + i, clanTag: '', skinURL: '', color: '#abcdef' }));
+        refuse = true;
+        const piQuotaRes = piQuota.run("lmSyncV2ImportProfilesWithLive(application," + J(list11) + ")");
+        refuse = false;
+        check('#301 profile live import rolls back account step and preserves document on storage quota refusal',
+            piQuotaRes === null && physical.getItem('lmStore') === bytesBeforeQuota &&
+            physical.getItem('lmMbProfileAcc') === accBeforeQuota && piQuota.run('profiles.length') === 12);
+
+        const piHold = attachPi(profileOpen());
+        piHold.run("window._piFlushCalled=0; var _origSave=application.saveSettings; application.saveSettings=function(v,k){if(k==='ogarioSettings'){window._piFlushCalled++; return false} return _origSave.apply(this,arguments)}; application._lmSettingsSaveT=1;");
+        const piHoldBytes = physical.getItem('lmStore');
+        const piHoldRes = piHold.run("lmSyncV2ImportProfilesWithLive(application," + J(list11) + ")");
+        check('#301 profile live import refuses when pending gameplay save flush fails',
+            piHoldRes === null && piHold.run('_piFlushCalled') === 1 && physical.getItem('lmStore') === piHoldBytes);
+
+        const piFail = attachPi(profileOpen());
+        piFail.run("application._lmImportProfilesLive=function(){throw Error('fixture profile live fail')}");
+        const piFailRes = piFail.run("lmSyncV2ImportProfilesWithLive(application," + J(list11) + ")");
+        const piFailBytes = physical.getItem('lmStore'), piFailSnap = piFail.snap();
+        piFail.set('customSkins', true);
+        const piFailSaveBlocked = piFail.run("application.saveSettings(defaultmapsettings,'ogarioSettings')") === false;
+        const piFailProfileBlocked = piFail.run("profiles[0].nick='StaleAfterFail'; application.saveSettings(profiles,'ogarioPlayerProfiles')") === undefined;
+        check('#301 profile live effect failure preserves committed list/count and blocks stale profile and settings writes',
+            piFailRes?.applied === false && piFail.run('application._lmProfileWriteBlocked') === true &&
+            piFail.run('application._lmSettingsReadBlocked') === true && piFailProfileBlocked && piFailSaveBlocked &&
+            JSON.parse(piFailSnap.sections['ogarioPlayerProfiles'] || '[]').length === 11 &&
+            settings(piFailSnap)['profileNumber'] === 11 && physical.getItem('lmStore') === piFailBytes);
+        if (piEntryBytes === null) physical.removeItem('lmStore'); else physical.setItem('lmStore', piEntryBytes);
+        if (piEntryAcc === null) physical.removeItem('lmMbProfileAcc'); else physical.setItem('lmMbProfileAcc', piEntryAcc);
+    }
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc','{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
