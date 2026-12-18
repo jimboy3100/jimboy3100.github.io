@@ -50,7 +50,6 @@
         });
     }
     LM.utils.escapeHtml = escapeHtml;
-    LM.utils.escHtml = escapeHtml;
     LM.utils.escapeBasic = escapeBasic;
     /* Backward-compat: expose canonical globals once so extracted callers share one implementation. */
     if (typeof window.escapeHtml !== 'function') {

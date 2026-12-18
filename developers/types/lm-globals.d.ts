@@ -186,9 +186,8 @@ type LmCssColorModule = typeof import('../../LMexpress/modules/utils/css-color')
  * other utils modules add their own fields (each optional: present once its owner has loaded);
  * the LmUtilsBase helpers are copied in by modules/utils/_namespace.js */
 interface LmUtils extends Partial<LmUtilsBase> {
-    /* modules/utils/html-escape.js: escapeHtml (escHtml: its old name) escapes & < > " ' `, escapeBasic & < > */
+    /* modules/utils/html-escape.js: escapeHtml escapes & < > " ' `, escapeBasic & < > */
     escapeHtml?: (value: unknown) => string;
-    escHtml?: (value: unknown) => string;
     escapeBasic?: (value: unknown) => string;
     /* modules/utils/css-color.js: an explicit module source, so these are the types of its exports
      * (one declaration: the implementation's own signatures) */
