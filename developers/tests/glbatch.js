@@ -231,7 +231,7 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassDisp
     'lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinUnpremulLut', 'lmSkinJobPick', 'lmSkinJobsRun', 'lmSkinSlack', 'lmClockMs', 'lmSkinLayersGrow', 'lmSkinArrayBudget',
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbAlive', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
-    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmCellSkinFades', 'lmCellBodyTint', 'lmColorRgba', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgAlpha',
+    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmCellSkinFades', 'lmCellBodyTint', 'lmColorRgba', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlLoadKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgAlpha',
     'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow', 'lmRenderBackendPref',
     'lmVirusMassMode', 'lmVirusTextShown', 'lmVirusMother', 'lmVirusLabel', 'lmVirusFill',
     /* the border glow reads its size through the settings' number parser (map-settings.js, d1dd14ad6a) */
