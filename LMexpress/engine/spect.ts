@@ -2269,7 +2269,7 @@ class Spect {
                 color = Spect._lmHex(~~(r * 0.9), ~~(g * 0.9), ~~(b * 0.9));
             }
             /* the server's colour, before the name, team, profile and food colours below (kept
-             * as _lmRawColor: the shared colour of a player on this connection, lmMbLookOf; copies
+             * as _lmRawColor: the shared colour of a player on this connection, lmMbLookPut; copies
              * on two connections are not matched by it, each gets its own) */
             let rawColor = color;
             if (flags & 4) {
@@ -2296,7 +2296,7 @@ class Spect {
              * (_lmColorSent, as on the main connection), other named cells the colour first seen
              * for the nick (LM.cellcolors, shared with the main connection, so all connections
              * draw a nick in one colour). Cells without such a colour take the colour this
-             * player's copies on the other connections are shown with (lmMbLookOf below,
+             * player's copies on the other connections are shown with (lmMbLookPut below,
              * lmMbShareLook in ogario.v4.js): each connection gets its own server colour for one
              * player. As on the main connection, Teams keeps the server's (team) colours and
              * Teams / Party take no nick or teammate colour: a nick's colour from another team

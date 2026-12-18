@@ -67,9 +67,6 @@ function _lmG1a(attr, key) { return ' data-i18n-' + attr + '="' + key + '" ' + a
 /* * * */
 function _lmG1tag(tagKey, key, vars) { return '<b>[' + _lmG1e(lmT(tagKey)) + ']:</b> ' + lmT(key, vars); }
 /* an element's text from the packs that follows a language change */
-/* pack HTML (trusted texts with tags) in a span that follows a language change */
-function _lmG1h(key) { return '<span data-i18n-html="' + key + '">' + lmT(key) + '</span>'; }
-/* * */
 function _lmG1set(el, key) { if (el) {
     el.setAttribute('data-i18n', key);
     el.textContent = lmT(key);

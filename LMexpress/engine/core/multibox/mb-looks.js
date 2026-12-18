@@ -2,7 +2,7 @@
 // @ts-check
 /* mb-looks.js — The shared look (colour) of a player per connection: the one look store
  * _lmMbLooks with its generations and split-piece groups, raw names (lmMbRawName), lmMbLookPut,
- * lmMbLookOf, lmMbTeamRecolour and lmMbLooksReset.
+ * lmMbTeamRecolour and lmMbLooksReset.
  * One of the multibox reconciliation family, moved unchanged out of multibox/mb-food-dedup.js (#80 D2)
  * and loaded in its order: mb-feed-match.js, mb-looks.js, mb-twins.js, mb-observations.js,
  * mb-motion-conf.js, mb-food-store.js, mb-food-frame.js, mb-food-dedup.js (last: its
@@ -541,22 +541,6 @@ function lmMbLookName(c, src, gen, raw) {
     if (!e || !e.n || !raw || e.ks !== src || e.kg !== gen || e.kr !== raw || e.kn !== e.n)
         return '';
     return e.ep === _lmMbLooksEp || _lmMbLooks.get(e.k) === e ? e.n : '';
-}
-/* the shared colour ({c: colour, t: when it was first shown}) of a cell made with this server
- * colour and name on this connection (number and socket generation), or null. A look read
- * goes to the young end too (only when a cell is made): a player still seen keeps it. */
-/** @param {ConnectionId} src
- * @param {ConnectionGeneration | 0 | undefined} gen
- * @param {string | null | undefined} raw
- * @param {string | null | undefined} name
- * @returns {LmMbLook | null} */
-function lmMbLookOf(src, gen, raw, name) {
-    var k = _lmMbLookKey(src, gen, raw, name);
-    var e = k ? /* a look's key */ (_lmMbLooks.get(k)) : undefined;
-    if (!e)
-        return null;
-    _lmMbLookTouch(/* e found: k is set */ (k), e);
-    return e;
 }
 /* The look of a player cell's record with a colour, for both parsers (updateCells, spect.js): the
  * player's look on this connection when it has one, else the colour the parser chose (team, nick

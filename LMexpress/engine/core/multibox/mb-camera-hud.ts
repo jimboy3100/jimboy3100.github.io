@@ -383,20 +383,6 @@ function lmSmoothstep(edge0: number, edge1: number, x: number): number {
     var t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
     return t * t * (3 - 2 * t);
 }
-/** One multibox player for the camera: its centre (cx, cy), size, and the box
- * around its cells (x +- radius), from where they are drawn. out: a box to fill,
- * else a new one. World frame (the frame cell.x / cell.y are drawn in).
- * @param {ArrayLike<LmCell | null | undefined> | null | undefined} cells
- * @param {number} cx
- * @param {number} cy
- * @param {number} size
- * @param {LmMbBox} [out]
- * @returns {LmMbBox} */
-function lmMultiboxPlayerBox(cells: ArrayLike<LmCell | null | undefined> | null | undefined, cx: number, cy: number, size: number, out?: LmMbBox): LmMbBox {
-    var box = out || { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 };
-    box.x = cx; box.y = cy; box.size = size;
-    return lmMbBoxCells(cells, box);
-}
 /** the box around the cells into box, from its centre box.x / box.y. The camera fills its
  * reused boxes this way: numbers passed as arguments to a call that is not inlined are
  * allocated each time, fields are not

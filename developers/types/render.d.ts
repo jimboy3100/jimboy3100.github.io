@@ -1597,7 +1597,7 @@ interface LmJellySkinResult {
     anim: boolean;
 }
 /* ---- the multibox camera (render-frame.js getMultiboxFrame, multibox/mb-camera-hud.js) ---- */
-/* one player's box (lmMultiboxPlayerBox): its centre (world frame), size and the box around its cells */
+/* one player's box (lmMbBoxCells): its centre (world frame), size and the box around its cells */
 interface LmMbBox {
     x: number; y: number; size: number; minX: number; maxX: number; minY: number; maxY: number;
 }
