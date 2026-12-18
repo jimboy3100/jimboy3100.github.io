@@ -237,6 +237,15 @@
      * shared settings file must not change them silently (the cloud download asks the same,
      * cloud-settings.js) */
 
+    /** whether an import changes a non-empty value its user has not already confirmed */
+    function needsConfirm(changed: string[], ls: Record<string, unknown>): boolean {
+        var confirmed = window._lmCloudConfirmedScripts || {};
+        return changed.some(function (k) {
+            var v = String(ls[k]);
+            return v !== '' && v !== 'null' && confirmed[k] !== v;
+        });
+    }
+
     /** @param {Record<string, unknown>} ls the legendSettings of an imported settings file (JSON) */
     function importWebhooks(ls: Record<string, unknown>) {
         var changed = window.lmStoreRules.webhooks.filter(function (k) {
@@ -246,11 +255,7 @@
             return String(v) !== (cur === null ? '' : String(cur));
         });
         if (!changed.length) return;
-        var confirmed = window._lmCloudConfirmedScripts || {};
-        var ask = changed.some(function (k) {
-            var v = String(ls[k]);
-            return v !== '' && v !== 'null' && confirmed[k] !== v;
-        });
+        var ask = needsConfirm(changed, ls);
         var askMsg = typeof window._lmxT === 'function'
             ? window._lmxT('lmx.ex.importWebhooksAsk', [changed.join(', ')])
             : 'Import Discord webhooks: ' + changed.join(', ') + '?';
@@ -272,11 +277,7 @@
             });
         }
         if (changed.length) {
-            var confirmed = window._lmCloudConfirmedScripts || {};
-            var ask = changed.some(function (k) {
-                var v = String(ls[k]);
-                return v !== '' && v !== 'null' && confirmed[k] !== v;
-            });
+            var ask = needsConfirm(changed, ls);
             var askMsg = typeof window._lmxT === 'function'
                 ? window._lmxT('lmx.ex.importScriptsAsk', [changed.join(', ')])
                 : 'Import user scripts: ' + changed.join(', ') + '?';
@@ -483,6 +484,19 @@
         if (a === b) return true;
         if (typeof a !== typeof b) return false;
         try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; }
+    }
+
+    /** the live settings bags and their pre-apply copies, for the revert and the live-effects pass of a pulled apply */
+    function snapshotLive() {
+        var liveG = window.defaultmapsettings as LmSettingsByName | undefined;
+        var liveT = window.defaultSettings as Record<string, unknown> | undefined;
+        return {
+            liveG: liveG,
+            prevG: liveG ? snapshotHistBag(liveG) : null,
+            prevView: liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null,
+            liveT: liveT,
+            prevT: liveT ? snapshotHistBag(liveT) : null
+        };
     }
 
     /** @param {object} src */
@@ -1593,11 +1607,7 @@
             if (tw && typeof tw.settle === 'function' && (changedKeys['ogarioThemeSettings'] || changedKeys['ogarioSettings'])) {
                 try { tw.settle(!!changedKeys['ogarioSettings']); } catch (eTw) { }
             }
-            var liveG = window.defaultmapsettings as LmSettingsByName | undefined;
-            var prevG = liveG ? snapshotHistBag(liveG) : null;
-            var prevView = liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null;
-            var liveT = window.defaultSettings as Record<string, unknown> | undefined;
-            var prevT = liveT ? snapshotHistBag(liveT) : null;
+            var snap = snapshotLive();
             /* bindings of a peer that sent no command list (an older version): this device's list
              * does not describe them, so none is kept and the next load binds nothing new, as an
              * import without the list does (app-menu.js importSettings) */
@@ -1630,7 +1640,7 @@
                 try { if (window.toastr) window.toastr.warning(window._lmxT('lmx.sync.profileRetry')); } catch (eWarn) { }
             }
             if (changed) {
-                applyPulledLiveEffects(changedKeys, srcOrigin, !!(pairedProfiles && profilesAccepted && changedKeys['ogarioSettings']), !!changedKeys['ogarioPlayerProfiles'], liveG, prevG, prevView, liveT, prevT, false);
+                applyPulledLiveEffects(changedKeys, srcOrigin, !!(pairedProfiles && profilesAccepted && changedKeys['ogarioSettings']), !!changedKeys['ogarioPlayerProfiles'], snap.liveG, snap.prevG, snap.prevView, snap.liveT, snap.prevT, false);
             }
         } finally {
             _histPaused = false;
@@ -1784,11 +1794,7 @@
     function applyPulledSyncV2(remoteMeta: unknown, remoteSections: Record<string, string> | null, remoteAt: number, srcOrigin: string): boolean {
         if (!syncV2Ready()) return false;
         if (!remoteMeta && !remoteSections) return true;
-        var liveG = window.defaultmapsettings as LmSettingsByName | undefined;
-        var prevG = liveG ? snapshotHistBag(liveG) : null;
-        var prevView = liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null;
-        var liveT = window.defaultSettings as Record<string, unknown> | undefined;
-        var prevT = liveT ? snapshotHistBag(liveT) : null;
+        var snap = snapshotLive();
         var stored = false;
         _syncReceiving = true;
         _histPaused = true;
@@ -1823,7 +1829,7 @@
                 if (tw && typeof tw.settle === 'function' && (changedKeys['ogarioThemeSettings'] || changedKeys['ogarioSettings'])) {
                     try { tw.settle(!!changedKeys['ogarioSettings']); } catch (eTw) { }
                 }
-                applyPulledLiveEffects(changedKeys, srcOrigin, false, !!changedKeys['ogarioPlayerProfiles'], liveG, prevG, prevView, liveT, prevT, true);
+                applyPulledLiveEffects(changedKeys, srcOrigin, false, !!changedKeys['ogarioPlayerProfiles'], snap.liveG, snap.prevG, snap.prevView, snap.liveT, snap.prevT, true);
             }
         } finally {
             _histPaused = false;

@@ -592,17 +592,21 @@
         window.lmUtil.lsSetJson(STORAGE_KEY, map);
     }
 
+    function dropCineEditState(): void {
+        undoStack = [];
+        redoStack = [];
+        localAudioBuf = null;
+        localAudioMeta = null;
+        audioImportGen++;
+        jsonImportGen++;
+    }
+
     function ensureProject(): RsCineProject | null {
         if (!core.REC) {
             var hadRec = curProj !== null;
             curProj = null;
             selKey = null;
-            undoStack = [];
-            redoStack = [];
-            localAudioBuf = null;
-            localAudioMeta = null;
-            audioImportGen++;
-            jsonImportGen++;
+            dropCineEditState();
             if (hadRec) {
                 stopPreview(false);
                 if (activeExport) cancelExport(T('cineCancelled'), true);
@@ -617,12 +621,7 @@
         selKey = null;
         tlZoom = 1;
         tlPanStartMs = 0;
-        undoStack = [];
-        redoStack = [];
-        localAudioBuf = null;
-        localAudioMeta = null;
-        audioImportGen++;
-        jsonImportGen++;
+        dropCineEditState();
         if (switchedRec) {
             stopPreview(false);
             if (activeExport) cancelExport(T('cineCancelled'), true);

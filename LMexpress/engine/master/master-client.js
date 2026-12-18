@@ -762,6 +762,17 @@
             /* This join supersedes any pending findServer reply or backoff, and a newer
              * region/mode choice must win over a late getToken reply. */
             var joinGeneration = ++this.connectionGeneration;
+            /* a failed join: party state "6", then stop realm recovery or go back to the previous mode */
+            function partyJoinFailed(toasted) {
+                scopeHeaderOverrides.setPartyState("6");
+                if (joinOptions._lmRealmRecovery) {
+                    if (toasted)
+                        scopeHeaderOverrides._lmRealmToasted = true;
+                    scopeHeaderOverrides._lmRealmStop();
+                    return;
+                }
+                scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
+            }
             clearTimeout(this.findServerTimer);
             this.findServerTimer = null;
             ++this.curValidFindServer;
@@ -782,13 +793,7 @@
                                 ? _lmG1e(_lmMT("partyFull", "This party is full."))
                                 : _lmG1e(_lmMT("misc.login.partyJoinFailed", "Could not join the party ({0}).", [String(joinStatus).replace(/[^\w-]/g, "")]))));
                     }
-                    scopeHeaderOverrides.setPartyState("6");
-                    if (joinOptions._lmRealmRecovery) {
-                        scopeHeaderOverrides._lmRealmToasted = true; /* the refusal's toast above is the one */
-                        scopeHeaderOverrides._lmRealmStop();
-                        return;
-                    }
-                    scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
+                    partyJoinFailed(true); /* the refusal's toast above is the one */
                     return;
                 }
                 var endpoint = moduleParams &&
@@ -797,13 +802,7 @@
                 if (!endpoint ||
                     typeof endpoint !== "string") {
                     console.warn("[Master] Party token response has no valid endpoint:", moduleParams);
-                    scopeHeaderOverrides
-                        .setPartyState("6");
-                    if (joinOptions._lmRealmRecovery) {
-                        scopeHeaderOverrides._lmRealmStop();
-                        return;
-                    }
-                    scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
+                    partyJoinFailed(false);
                     return;
                 }
                 scopeHeaderOverrides.endpoint =
@@ -835,13 +834,7 @@
                     return;
                 }
                 scopeHeaderOverrides._lmPartyRejoinTries = 0;
-                scopeHeaderOverrides
-                    .setPartyState("6");
-                if (joinOptions._lmRealmRecovery) {
-                    scopeHeaderOverrides._lmRealmStop();
-                    return;
-                }
-                scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
+                partyJoinFailed(false);
             });
             return true;
         },
