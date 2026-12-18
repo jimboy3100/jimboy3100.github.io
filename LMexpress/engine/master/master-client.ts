@@ -1427,24 +1427,32 @@
         },
         /* expiresIn: the token's lifetime in seconds (Facebook's authResponse.expiresIn), when known;
          * userID: the account's Facebook user id (the saved multibox accounts never give it to a unit) */
-        doLoginWithFB(session: string, expiresIn?: number, userID?: string, deferLogin?: boolean) {
+        /* the shared head of doLoginWithFB/doLoginWithGPlus: the new provider context and token (returns the previous context) */
+        _lmBeginSocialLogin(context: string, token: string, deferLogin?: boolean) {
             var prevContext = this._lmEndDiscordLogin(this.context);
-            if (this.context !== "facebook" || this.accessToken !== session) this._lmMonitorProfile = null;
-            this.context = "facebook";
+            if (this.context !== context || this.accessToken !== token) this._lmMonitorProfile = null;
+            this.context = context;
             /* A new token may be sent while this connection is not logged in yet
              * (an earlier attempt got no login response). */
             if (!deferLogin && window.legendmod && !window.legendmod.loginConfirmed) window.legendmod.accessTokenSent = false;
-            this.accessToken = session;
+            this.accessToken = token;
+            return prevContext;
+        },
+        /* the shared tail: the token goes out now on an open connection with its client key (sendAccessToken checks
+         * both, once per connection), not only at the next Play; otherwise the 241 packet's login() sends it */
+        _lmFinishSocialLogin(prevContext: string | null, deferLogin?: boolean) {
+            if (deferLogin) return;
+            this._reloginOnProviderSwitch(prevContext);
+            if (window.legendmod && !window.legendmod.loginConfirmed) this.login();
+        },
+        doLoginWithFB(session: string, expiresIn?: number, userID?: string, deferLogin?: boolean) {
+            var prevContext = this._lmBeginSocialLogin("facebook", session, deferLogin);
             this._lmFbUserId = userID || "";
             this._tokenTime = Date.now();
             this._startTokenRefresh();
             this._lmFbRenewAsked = false;
             this._lmFbScheduleRefresh(expiresIn);
-            if (deferLogin) return;
-            this._reloginOnProviderSwitch(prevContext);
-            /* the token goes out now on an open connection with its client key (sendAccessToken checks both, once
-             * per connection), not only at the next Play; otherwise the 241 packet's login() sends it */
-            if (window.legendmod && !window.legendmod.loginConfirmed) this.login();
+            this._lmFinishSocialLogin(prevContext, deferLogin);
         },
         /* Facebook: the refresh runs 60 s before the token's own expiry (expiresIn, as agar.io's client),
          * not on the 5-minute check of _startTokenRefresh (which leaves such a token alone) */
@@ -1469,20 +1477,10 @@
                 { timeOut: 0, extendedTimeOut: 0, onclick: function () { self.facebookLogin(); } });
         },
         doLoginWithGPlus(value: string, deferLogin?: boolean) {
-            var prevContext = this._lmEndDiscordLogin(this.context);
-            if (this.context !== "google" || this.accessToken !== value) this._lmMonitorProfile = null;
-            this.context = "google";
-            /* A new token may be sent while this connection is not logged in yet
-             * (an earlier attempt got no login response). */
-            if (!deferLogin && window.legendmod && !window.legendmod.loginConfirmed) window.legendmod.accessTokenSent = false;
-            this.accessToken = value;
+            var prevContext = this._lmBeginSocialLogin("google", value, deferLogin);
             this._tokenTime = Date.now();
             this._startTokenRefresh();
-            if (deferLogin) return;
-            this._reloginOnProviderSwitch(prevContext);
-            /* as doLoginWithFB: the token goes out now on an open connection with its client key, not only
-             * at the next Play (the account panel stayed a guest's until then) */
-            if (window.legendmod && !window.legendmod.loginConfirmed) this.login();
+            this._lmFinishSocialLogin(prevContext, deferLogin);
         },
         /*
          * Provider switch (Facebook <-> Google) on a connection that is already logged in:

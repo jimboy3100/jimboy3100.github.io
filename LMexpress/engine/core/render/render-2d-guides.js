@@ -156,14 +156,10 @@
                         if (LM.playerCells && LM.playerCells.length)
                             this.drawSplitVectorGuide(ctx, LM.playerCells);
                         if (typeof spects !== 'undefined' && spects) {
-                            var _mcCells = this._lmOwnCells || (this._lmOwnCells = []);
                             for (var _mc = 0; _mc < spects.length; _mc++) {
-                                var _mcSp = spects[_mc];
-                                if (_mcSp && lmMbAlive(_mcSp) && lmMbUnitValid(_mcSp) && _mcSp.playerCellIDs && _mcSp.playerCellIDs.length) {
-                                    var _uCells = lmUnitCellsInto(_mcSp.number, _mcCells);
-                                    if (_uCells.length)
-                                        this.drawSplitVectorGuide(ctx, _uCells);
-                                }
+                                var _uCells = this._lmLivingUnitCells(spects[_mc]);
+                                if (_uCells)
+                                    this.drawSplitVectorGuide(ctx, _uCells);
                             }
                         }
                     }
@@ -224,6 +220,14 @@
                 else
                     c._lmNoSplit = true;
             }
+        },
+        /* a living Multibox unit's own cells for the per-unit guides (the shared _lmOwnCells list, refilled per call),
+         * or null when the unit is gone, invalid or has no cells */
+        _lmLivingUnitCells(sp) {
+            if (!(sp && lmMbAlive(sp) && lmMbUnitValid(sp) && sp.playerCellIDs && sp.playerCellIDs.length))
+                return null;
+            var cells = lmUnitCellsInto(sp.number, this._lmOwnCells || (this._lmOwnCells = []));
+            return cells.length ? cells : null;
         },
         drawSplitVectorGuide(ctx, playerCells) {
             if (!playerCells || !playerCells.length || isNaN(LM.cursorX) || isNaN(LM.cursorY))
@@ -335,14 +339,10 @@
                             this.drawBCursorTracking(_bCtx, LM.playerCells, LM.cursorX, LM.cursorY);
                         }
                         if (typeof spects !== 'undefined' && spects) {
-                            var _bcOwn = this._lmOwnCells || (this._lmOwnCells = []);
                             for (var _bc = 0; _bc < spects.length; _bc++) {
-                                var _bcSp = spects[_bc];
-                                if (_bcSp && lmMbAlive(_bcSp) && lmMbUnitValid(_bcSp) && _bcSp.playerCellIDs && _bcSp.playerCellIDs.length) {
-                                    var _bcCells = lmUnitCellsInto(_bcSp.number, _bcOwn);
-                                    if (_bcCells.length)
-                                        this.drawBCursorTracking(_bCtx, _bcCells, LM.cursorX, LM.cursorY);
-                                }
+                                var _bcCells = this._lmLivingUnitCells(spects[_bc]);
+                                if (_bcCells)
+                                    this.drawBCursorTracking(_bCtx, _bcCells, LM.cursorX, LM.cursorY);
                             }
                         }
                     }

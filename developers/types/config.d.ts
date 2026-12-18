@@ -582,6 +582,8 @@ interface LmMaster {
     _lmFbScheduleRefresh(expiresIn?: number): void;
     _lmFbRenewFailed(): void;
     doLoginWithGPlus(token: string, deferLogin?: boolean): void;
+    _lmBeginSocialLogin(context: string, token: string, deferLogin?: boolean): string | null;
+    _lmFinishSocialLogin(prevContext: string | null, deferLogin?: boolean): void;
     _lmEndDiscordLogin(prevContext: string | null): string | null;
     _reloginOnProviderSwitch(prevContext: string | null): void;
     _startTokenRefresh(): void;

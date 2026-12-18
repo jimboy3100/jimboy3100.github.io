@@ -3049,6 +3049,7 @@ interface DrawRender {
     _lmGhostSlot: Int32Array;
     _lmOneCellList: (LmCell | null)[];
     _lmOwnCells: LmCell[];
+    _lmLivingUnitCells(sp: LmMbUnit | null | undefined): LmCell[] | null;
     /* #257 FB-R02: a living Multibox unit's cells for the Facebook arrow (kept, filled again per frame) */
     _lmFbCells?: LmCell[];
     _lmRmbSentAt: number;
