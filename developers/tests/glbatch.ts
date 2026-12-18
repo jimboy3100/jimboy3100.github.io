@@ -8481,11 +8481,26 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     jd[4 * 11 + 2] = 0.5; jd[4 * 11 + 3] = 0.5; jd[5 * 11 + 2] = 1; jd[5 * 11 + 3] = 0.5; jd[6 * 11 + 2] = 0.5; jd[6 * 11 + 3] = 1.1;
     R._lm3dJellyPut(jv, 2, 4, 7, c12, true, false, jd, 11, 100);
     const near = (x: number, y: number): boolean => Math.abs(x - y) < 1e-5;
-    check('#222 orientations: a virus is a lit dome (w 2) with no turn and no state; an animated skin carries its turn as any ball (L3D-R12: varied, not forced upright); a ball carries its turn; a jelly body\'s contour ring is unlit, its fill vertices carry the turn and 1 + 1 / s (s: the distance from the centre in skin radii; the centre the outline\'s mean)',
-        cv._lm3d === undefined && o.slice(0, 4).join() === '0,0,0,2' && o.slice(4, 8).join() === o.slice(8, 12).join() && o[5]! < 0 && o[9]! < 0 && o[11] === 1 &&
+    check('#222 orientations: a virus is a lit dome (w 2) with zero initial phase; an animated skin carries its turn as any ball (L3D-R12: varied, not forced upright); a ball carries its turn; a jelly body\'s contour ring is unlit, its fill vertices carry the turn and 1 + 1 / s (s: the distance from the centre in skin radii; the centre the outline\'s mean)',
+        cv._lm3d !== undefined && o.slice(0, 4).join() === '0,0,0,2' && o.slice(4, 8).join() === o.slice(8, 12).join() && o[5]! < 0 && o[9]! < 0 && o[11] === 1 &&
         jv.slice(8, 16).join() === '0,0,0,0,0,0,0,0' && jv.slice(16, 19).join() === o.slice(8, 11).join() && jv.slice(24, 27).join() === o.slice(8, 11).join() &&
         near(jv[23]!, 2) && near(jv[27]!, 1 + 1 / 1.2) && near(jv[19]!, 1 + (1 + 1 / 1.2) / 2) &&
         jv[28] === 9 && jv[7] === 9, Array.from(o).join() + ' / ' + Array.from(jv).join());
+    {
+        const virus = mk(7012, 100), spin = new Float32Array(4);
+        virus.isVirus = true;
+        const sample = () => { R._lm3dPut4(spin, 0, virus, false, false); return spin[0]!; };
+        const initial = sample();
+        frame(); virus.x += 10;
+        const moved = sample(), duplicate = sample();
+        frame(); const held = sample();
+        frame(); virus.y += 10000;
+        const jump = sample();
+        frame(); virus.y += 10;
+        check('#252 virus spikes turn with travel, once per frame, holding at rest and over jumps',
+            initial === 0 && near(moved, 0.1) && duplicate === moved && held === moved && jump === held &&
+            near(sample(), 0.2) && spin[3] === 2, Array.from(spin).join());
+    }
     /* split inheritance (mergetimer.js rollInherit, one parent): a piece not drawn yet or born within 2 frames takes the
      * parent's turn, then rolls on its own from its place; an older piece keeps its own; off: nothing */
     const par = mk(41, 120);
@@ -8927,7 +8942,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
             readable && !back && !upsideDown && !edge && !ordered && !displaced && R._lm3dNickN === 1,
             JSON.stringify({ readable, back, upsideDown, edge, ordered, displaced, queued: R._lm3dNickN }));
     }
-    /* #252 3D-02: a jelly virus's fill carries -w and its spike height, count and pixel radius; no state */
+    /* #252 3D-02: a jelly virus's fill carries -w and its spike height, count and pixel radius and phase */
     {
         const oldDs = sb['defaultSettings'], oldSp = ms['virusSpikes'];
         sb['defaultSettings'] = { textAlpha: 1, virusSpikesSize: 6, virusSpikesRatio: 0.46 };
@@ -8939,13 +8954,16 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
         const pxR = 100 * (dr.scale || 1);
         const okV = [0, 1, 2, 3].every((v) => vo[v * 4 + 3] === (v === 0 ? -1 : -2) && Math.abs(vo[v * 4]! - 0.06) < 1e-6 && vo[v * 4 + 1] === 45 && Math.abs(vo[v * 4 + 2]! - pxR) < 1e-3);
+        frame(); vj.x += 10;
+        R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
+        const spun = [1,5,9,13].every(i => Math.round(vo[i]!) === 45 && Math.abs((vo[i]! - 45) * 8 * Math.PI - 0.1) < 0.0001);
         ms['virusSpikes'] = false;
         R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
         const offV = vo[0] === 0 && vo[3] === -1 && vo[7] === -2;
         sb['defaultSettings'] = oldDs;
         if (oldSp === undefined) delete ms['virusSpikes']; else ms['virusSpikes'] = oldSp;
-        check('#252 3D-02 jelly virus: its fill vertices carry -(1 + original membrane fraction) with the spike height in radii, the outline\'s spike count and the radius in device pixels; spikes off: height 0; no roll state',
-            okV && offV && vj._lm3d === undefined, Array.from(vo).join());
+        check('#252 3D-02 jelly virus: its fill vertices carry -(1 + original membrane fraction) with the spike height in radii, the outline\'s spike count and the radius in device pixels; spikes off: height 0; phase follows travel',
+            okV && offV && spun, Array.from(vo).join());
         // Use the real perimeter/fill/band writers; all three render-only paths consume
         // the same sampled points, without mutating the world-owned perimeter.
         {
@@ -10673,7 +10691,7 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
                 deleteTexture: (): void => { directDeletes++; },
                 deleteFramebuffer: (): void => { directDeletes++; } };
             const directAtlas: Record<string, unknown> = { gl: directGl, upTex: null, upFb: null };
-            const directOwner = { _lmUpPremul: true, _textCanvas: { width: 30, height: 20 } };
+            const directOwner = { _lmRawGlRestore: R['_lmRawGlRestore'], _lmUpPremul: true, _textCanvas: { width: 30, height: 20 } };
             const directBank = { tex: {}, start: 0 }, directSlot = { x: 0, y: 0, page: 0 };
             const badDirect = rawAtlasPut.call(directOwner, directGl, directAtlas, directBank, directSlot, 30, 20);
             const directClean = directAtlas['upTex'] === null && directAtlas['upFb'] === null && directDeletes === 2;

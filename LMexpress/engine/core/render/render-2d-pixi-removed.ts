@@ -688,6 +688,7 @@
                         u_virusStrokeWidth: { value: 0, type: 'f32' },
                         u_virusSpikesEnabled: { value: 0, type: 'f32' },
                         u_virusSpikesRatio: { value: 0.46, type: 'f32' },
+                        u_virusPhase: { value: 0, type: 'f32' },
                         u_virusSpikesSize: { value: 0, type: 'f32' },
                         u_virusGlowEnabled: { value: 0, type: 'f32' },
                         u_virusGlowSize: { value: 0, type: 'f32' },

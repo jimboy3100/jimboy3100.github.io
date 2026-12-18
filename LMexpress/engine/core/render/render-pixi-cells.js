@@ -5195,7 +5195,10 @@
                 st.qx = st.qy = st.qz = 0;
                 st.qw = 1;
                 st.b = f;
-                this._lm3dSeed(st, cell.id);
+                if (cell.isVirus)
+                    st.virusPhase = 0;
+                else
+                    this._lm3dSeed(st, cell.id);
             }
             else if (st.f === f - 1 && st.rev === rev && st.vnr === vnr && st.ep === ep && rk > 0 && st.rk === rk && dt > 0 && dt <= LM3D_GAP &&
                 Number.isFinite(x) && Number.isFinite(y) && r > 0 && st.r > 0) {
@@ -5206,17 +5209,24 @@
                     var a = d / ((st.r + r) * 0.5);
                     if (a > LM3D_SPIN * rollDt)
                         a = LM3D_SPIN * rollDt;
-                    var h = a * 0.5, sn = Math.sin(h) / d, c = Math.cos(h), ax = dy * sn, ay = -dx * sn;
-                    var qx = st.qx, qy = st.qy, qz = st.qz, qw = st.qw;
-                    var nw = c * qw - ax * qx - ay * qy, nx = c * qx + ax * qw + ay * qz, ny = c * qy + ay * qw - ax * qz, nz = c * qz + ax * qy - ay * qx;
-                    var l = Math.sqrt(nw * nw + nx * nx + ny * ny + nz * nz);
-                    if (l > 0 && Number.isFinite(l)) {
-                        if (nw < 0)
-                            l = -l;
-                        st.qx = nx / l;
-                        st.qy = ny / l;
-                        st.qz = nz / l;
-                        st.qw = nw / l;
+                    // Spike rings spin about the viewing axis. Reuse the same movement,
+                    // replay, teleport and frame guards as a rolling cell.
+                    if (cell.isVirus) {
+                        st.virusPhase = ((st.virusPhase || 0) + a) % (2 * Math.PI);
+                    }
+                    else {
+                        var h = a * 0.5, sn = Math.sin(h) / d, c = Math.cos(h), ax = dy * sn, ay = -dx * sn;
+                        var qx = st.qx, qy = st.qy, qz = st.qz, qw = st.qw;
+                        var nw = c * qw - ax * qx - ay * qy, nx = c * qx + ax * qw + ay * qz, ny = c * qy + ay * qw - ax * qz, nz = c * qz + ax * qy - ay * qx;
+                        var l = Math.sqrt(nw * nw + nx * nx + ny * ny + nz * nz);
+                        if (l > 0 && Number.isFinite(l)) {
+                            if (nw < 0)
+                                l = -l;
+                            st.qx = nx / l;
+                            st.qy = ny / l;
+                            st.qz = nz / l;
+                            st.qw = nw / l;
+                        }
                     }
                 }
             }
@@ -5232,7 +5242,8 @@
             st.vnr = vnr;
             st.ep = ep;
             st.rk = rk;
-            this._lm3dShow(st);
+            if (!cell.isVirus)
+                this._lm3dShow(st);
             return st;
         },
         /* #252 3D-01: the starting turn of a life (st.a*) from its cell id and its world: three uniform
@@ -5380,13 +5391,14 @@
             return o;
         },
         /* one body instance's orientation at o[k..k+3] (the cell rolled first): w 1 for a ball (its shown
-         * turn, _lm3dShow), 2 for a virus (the spiked ball of _lmGlsl3dVirus, no turn and no state);
+         * turn, _lm3dShow), 2 for a virus (spike phase in x);
          * still: an animated skin (GIF, video, camera). #252 L3D-R12: it shows its varied, stable turn
          * and rolls like any skin (the requested default); only its nick stays upright on it (st.s,
          * render-pixi-text.js), so the name stays readable */
         _lm3dPut4(o, k, cell, lit, still) {
             if (!lit) {
-                o[k] = o[k + 1] = o[k + 2] = 0;
+                o[k] = this._lm3dRoll(cell).virusPhase || 0;
+                o[k + 1] = o[k + 2] = 0;
                 o[k + 3] = 2;
                 return;
             }
@@ -5404,7 +5416,7 @@
             o[k + 3] = 1;
         },
         /* a jelly body's vertices v0 .. v1 - 1: those before fill (its contour ring) unlit (0), the fill's
-         * (the centre at fill, then the outline) with the cell's turn (_lm3dPut4; a virus none) and w
+         * (the centre at fill, then the outline) with the cell's turn (_lm3dPut4) and w
          * 1 + 1 / s, s the vertex's distance from the centre in skin radii (its uv in the fill's vertex
          * data d, stride floats each, at 2 and 3; at least 0.05): the fill program divides by s, so
          * the outline is the ball's rim wherever the membrane bulges or dents and the light and
@@ -5424,10 +5436,13 @@
                 /* #252: a virus: -w, and x, y, z its spike height in radii (the Virus spikes size, 0
                  * with them off), the outline's spike count and its radius in device pixels (the
                  * detail level of _lmGlsl3dVirus); negative w is -(1 + original membrane
-                 * fraction) for the projected fan, -1 at the centre; no turn and no state */
+                 * fraction) for the projected fan, -1 at the centre */
                 var ds = defaultSettings, rr = cell.size > 0 ? cell.size : 1;
                 qx = defaultmapsettings.virusSpikes ? Math.max(0, +ds.virusSpikesSize || 0) / rr : 0;
                 qy = Math.floor(Math.max(rr - 2, 0) * Math.max(0.001, +ds.virusSpikesRatio || 0.46));
+                // Store phase in the fractional part of the integer count. Leave
+                // rounding headroom. The shader clamps counts above 28 anyway.
+                qy = Math.min(qy, 1024) + o[fill * 4] / (8 * Math.PI);
                 qz = rr * this._lmJellyGlowPx();
             }
             /* (the outline's points in skin radii from the centre; the edge from the last to the first closes it) */

@@ -62,6 +62,7 @@
                 u.u_radius = wr;
                 u.u_virusSpikesEnabled = ms.virusSpikes ? 1 : 0;
                 u.u_virusSpikesRatio = Math.max(0.001, +ds.virusSpikesRatio || 0.46) / k;
+                u.u_virusPhase = cell._lm3d?.virusPhase || 0;
                 u.u_virusSpikesSize = Math.max(0, +ds.virusSpikesSize || 0) * k;
                 var px = (R.scale || 1) * (((P.canvas && P.canvas.width) || R.canvasWidth || 1) / (R.canvasWidth || 1));
                 if (!stroke) {

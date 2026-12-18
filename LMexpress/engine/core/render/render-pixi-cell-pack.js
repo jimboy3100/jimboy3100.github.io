@@ -361,6 +361,7 @@
 ${add(`                    if (lm3dVir) {
                         // The spiked surface follows the original membrane coordinates.
                         // The shared projected fan and bands already own the silhouette.
+                        lm3dVirusPhase = fract(v_orient.y) * 25.132741228718345;
                         float lm3dEdge;
                         vec4 lm3dV = lm3dVirusSurface(lm3dLocalLen > 0.000001 ? lm3dLocal * (lm3dRho / lm3dLocalLen) : vec2(0.0),
                             v_orient.x, v_orient.y, v_orient.z, 0.0, true, lm3dEdge);

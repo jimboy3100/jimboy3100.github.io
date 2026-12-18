@@ -778,6 +778,7 @@
          * Its exact all-cones reference: developers/audit/legend-3d (Agent 2, 72,000 rays, 0 misses) */
         _lmGlsl3dVirus(physicalDepth?: boolean) {
             return `${physicalDepth === true ? '\n                float lm3dVirusNearest;\n' : ''}
+                float lm3dVirusPhase;
                 void lm3dVirusConeRoot(vec3 o, vec3 axis, float root, float c, float t, inout float nearest, inout vec3 n) {
                     if (t <= 0.0 || t >= nearest) return;
                     vec3 v = o + vec3(0.0, 0.0, t);
@@ -916,7 +917,8 @@
                         bool behind = baseDisc >= 0.0 && root * ct > width;
                         if ((!shade || behind) && edge >= reach) continue;
                         float stagger = mod(float(i), 2.0) * 0.5;
-                        float angle = (floor(phi / sector - stagger + 0.5) + stagger) * sector;
+                        // Select the nearest cone in the rotating frame, then light its world-space axis.
+                        float angle = (floor((phi - lm3dVirusPhase) / sector - stagger + 0.5) + stagger) * sector + lm3dVirusPhase;
                         vec3 axis = vec3(st * cos(angle), st * sin(angle), ct);
                         if (edge < reach)
                             edge = max(edge, lm3dVirusConeRim(ray, axis, root, width) - radial);
@@ -1164,6 +1166,7 @@
                 uniform float u_virusStrokeWidth;
                 uniform float u_virusSpikesEnabled;
                 uniform float u_virusSpikesRatio;
+                uniform float u_virusPhase;
                 uniform float u_virusSpikesSize;
                 uniform float u_virusGlowEnabled;
                 uniform float u_virusGlowSize;
@@ -1179,6 +1182,7 @@
                     float radial = length(v_off);
                     float aa = max(fwidth(radial), 0.0001);
                     float lm3dR = max(u_radius, 0.0001);
+                    lm3dVirusPhase = u_virusPhase;
                     float lm3dPx = u_radius * u_px;
                     float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;
                     float lm3dCount = floor(max(u_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));
@@ -1589,6 +1593,7 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus(physicalDepth === true))}
 
 ${add(`
                         vec4 lm3dV = vec4(lm3dN, 1.0);
+                        lm3dVirusPhase = v_orient.x;
                         float lm3dR = max(v_radius, 0.0001);
                         float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;
                         float lm3dCount = floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));

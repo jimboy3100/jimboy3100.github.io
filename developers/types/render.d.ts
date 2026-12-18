@@ -356,6 +356,7 @@ interface LmRemovedSphereOwner extends LmGlLinkSet {
     polled: number;
 }
 interface LmRemovedVirusUniforms {
+    u_virusPhase: number;
     u_center: Float32Array;
     u_radius: number;
     u_fill: Float32Array;
@@ -1145,6 +1146,7 @@ interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: num
  * and radius, the coordinate revision (Rotate Map), the orientation quaternion (w >= 0) and whether
  * the frame drew it still (an animated skin keeps the upright mapping) */
 interface LmRoll3d {
+    virusPhase?: number;
     id: CellId | number; f: number; b: number; t: number; x: number; y: number; r: number; rev: number; vnr: number; ep: number; rk: number;
     qx: number; qy: number; qz: number; qw: number; s: boolean;
     /* #252 3D-01: q is the roll since the life began; a the life's starting turn (_lm3dSeed); p the shown turn (q * a, w >= 0 rebuilt: _lm3dShow) */
