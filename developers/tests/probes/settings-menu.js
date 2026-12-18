@@ -944,5 +944,75 @@
     catch (e) {
         fail.push('#314 browser probe: ' + e);
     }
+    // #301: verify live production v2 sync owners and settings-sync.html bridge frame load cleanly in Chrome.
+    try {
+        const syncApis = window.LM && window.LM.settings;
+        const reqSync = ['syncV2CommitHistory', 'syncV2SaveLanguage', 'syncV2ResetStored', 'syncV2SaveProfilePlan',
+            'syncV2SaveScale', 'syncV2SaveBindings', 'syncV2ImportCommands', 'syncV2ImportBundle',
+            'syncV2SaveCommands', 'syncV2SaveGameplay', 'syncV2SaveTheme', 'syncV2ExportRemote',
+            'syncV2CommitRemote', 'syncV2CommitLegacyPull'];
+        const missingSync = reqSync.filter((k) => !syncApis || typeof syncApis[k] !== 'function');
+        if (missingSync.length)
+            fail.push('#301 missing live LM.settings APIs: ' + missingSync.join(', '));
+        else if (window.lmStore) {
+            const origDoc = localStorage.getItem('lmStore');
+            const origFps = defaultmapsettings.fpsLimit;
+            try {
+                const nextFps = origFps === 120 ? 140 : 120;
+                application.setSettings('fpsLimit', nextFps);
+                application.saveSettings(defaultmapsettings, 'ogarioSettings');
+                const pkg = syncApis.syncV2ExportRemote();
+                const exSet = pkg ? JSON.parse(pkg.sections['ogarioSettings'] || '{}') : null;
+                if (!pkg || pkg.meta.v !== 2 || !exSet || exSet['fpsLimit'] !== nextFps || exSet['settingsAutoSync'] !== undefined ||
+                    pkg.meta.state.rows['settings.fpsLimit']?.value !== String(nextFps)) {
+                    fail.push('#301 live browser syncV2ExportRemote check failed');
+                }
+                info['sync301'] = { replica: pkg ? pkg.meta.replica.slice(0, 8) : null, rows: pkg ? Object.keys(pkg.meta.state.rows).length : 0 };
+            }
+            finally {
+                application.setSettings('fpsLimit', origFps);
+                application.saveSettings(defaultmapsettings, 'ogarioSettings');
+                if (origDoc === null)
+                    localStorage.removeItem('lmStore');
+                else
+                    localStorage.setItem('lmStore', origDoc);
+            }
+        }
+        const syncFrameOk = await new Promise((resolve) => {
+            const f = document.createElement('iframe');
+            const t = setTimeout(() => { try {
+                f.remove();
+            }
+            catch (e) { } resolve(false); }, 1500);
+            f.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0;';
+            f.onload = () => {
+                clearTimeout(t);
+                let ok = false;
+                try {
+                    const fw = f.contentWindow;
+                    ok = !!(fw && fw.lmStoreRules && typeof fw.lmStoreRules.syncV2 === 'object');
+                }
+                catch (e) {
+                    ok = false;
+                }
+                try {
+                    f.remove();
+                }
+                catch (e) { }
+                resolve(ok);
+            };
+            f.onerror = () => { clearTimeout(t); try {
+                f.remove();
+            }
+            catch (e) { } resolve(false); };
+            f.src = '/LMexpress/settings-sync.html';
+            document.body.appendChild(f);
+        });
+        if (!syncFrameOk)
+            fail.push('#301 settings-sync.html failed to initialize lmStoreRules.syncV2 in Chrome');
+    }
+    catch (e) {
+        fail.push('#301 browser probe: ' + e);
+    }
     return { fail, info };
 })();
