@@ -1185,17 +1185,23 @@
         /* slider handlers — M6: save on 'change' (slider release) not every 'input' tick */
         /* the panel's inputs, made by sp.innerHTML above (one that is missing or of another kind throws) */
         var ctl = function (sel) { return mmNeed(mmAsType(sp.querySelector(sel), window.HTMLInputElement)); };
+        /* a percent slider: input stores the 0-1 pref, shows the percent and applies it; change saves (plus onChange) */
+        function bindPctSlider(id, prefKey, onInput, onChange) {
+            ctl('#' + id).addEventListener('input', function () {
+                prefs[prefKey] = parseInt(this.value, 10) / 100;
+                mmNeed(sp.querySelector('#' + id + '-v')).textContent = this.value + '%';
+                if (onInput)
+                    onInput();
+            });
+            mmNeed(sp.querySelector('#' + id)).addEventListener('change', function () { savePrefs(); if (onChange)
+                onChange(); });
+        }
         ctl('#lm-js').addEventListener('input', function () {
             prefs.jsSensitivity = parseInt(this.value, 10);
             mmNeed(sp.querySelector('#lm-js-v')).textContent = this.value;
         });
         mmNeed(sp.querySelector('#lm-js')).addEventListener('change', function () { savePrefs(); });
-        ctl('#lm-op').addEventListener('input', function () {
-            prefs.btnOpacity = parseInt(this.value, 10) / 100;
-            mmNeed(sp.querySelector('#lm-op-v')).textContent = this.value + '%';
-            applyPrefs();
-        });
-        mmNeed(sp.querySelector('#lm-op')).addEventListener('change', function () { savePrefs(); });
+        bindPctSlider('lm-op', 'btnOpacity', applyPrefs);
         /* #198 review UI198-R15: an editor asked for in Settings opens only while that request is the newest one and
          * the menu is still open (back in the game while it loads: nothing opens over the play); a failed download is
          * told and the next tap tries again. The triple tap of the menu button (gameplay) keeps its own route */
@@ -1647,18 +1653,9 @@
             savePrefs();
             syncPowerSaver();
         });
-        ctl('#lm-bs').addEventListener('input', function () {
-            prefs.btnScale = parseInt(this.value, 10) / 100;
-            mmNeed(sp.querySelector('#lm-bs-v')).textContent = this.value + '%';
-            applyPrefs();
-        });
         /* the left row's room is in screen pixels: refit it for the new size */
-        mmNeed(sp.querySelector('#lm-bs')).addEventListener('change', function () { savePrefs(); repositionButtons(); });
-        ctl('#lm-hf').addEventListener('input', function () {
-            prefs.hudFade = parseInt(this.value, 10) / 100;
-            mmNeed(sp.querySelector('#lm-hf-v')).textContent = this.value + '%';
-        });
-        mmNeed(sp.querySelector('#lm-hf')).addEventListener('change', function () { savePrefs(); });
+        bindPctSlider('lm-bs', 'btnScale', applyPrefs, repositionButtons);
+        bindPctSlider('lm-hf', 'hudFade');
         ctl('#lm-sw').addEventListener('change', function () {
             prefs.swipeSplit = this.checked;
             savePrefs();
@@ -1766,18 +1763,8 @@
                 savePrefs();
             });
         ctl('#lm-fixjs').addEventListener('change', function () { prefs.fixedJoystick = this.checked; savePrefs(); });
-        ctl('#lm-jss').addEventListener('input', function () {
-            prefs.jsSize = parseInt(this.value, 10) / 100;
-            mmNeed(sp.querySelector('#lm-jss-v')).textContent = this.value + '%';
-            joystickLook();
-        });
-        mmNeed(sp.querySelector('#lm-jss')).addEventListener('change', function () { savePrefs(); });
-        ctl('#lm-jso').addEventListener('input', function () {
-            prefs.jsOpacity = parseInt(this.value, 10) / 100;
-            mmNeed(sp.querySelector('#lm-jso-v')).textContent = this.value + '%';
-            joystickLook();
-        });
-        mmNeed(sp.querySelector('#lm-jso')).addEventListener('change', function () { savePrefs(); });
+        bindPctSlider('lm-jss', 'jsSize', joystickLook);
+        bindPctSlider('lm-jso', 'jsOpacity', joystickLook);
         ctl('#lm-lbc').addEventListener('change', function () {
             prefs.lbCompact = this.checked;
             savePrefs();
@@ -2532,50 +2519,32 @@
         /* ═══════════════════════════════════════════════════════
          *  SPLIT — application.split (the Space command)
          * ═══════════════════════════════════════════════════════ */
-        bSplit.addEventListener('touchstart', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (isMenuVisible())
-                return; /* B6: no combat while menu is up */
-            if (!browserFeedback && prefs.tapHaptic)
-                laptopVibrate(10);
-            /* call the split command directly: Space follows the player's hotkey map, which
-             * imported desktop settings may have changed */
-            debounced(function () {
-                if (typeof application !== 'undefined' && application.split)
-                    application.split();
-            }, 'split', 40);
-        }, { passive: false });
+        /* a combat button: calls application[method] on touch, debounced under key (B6: nothing while the menu is up) */
+        function bindCombatTap(btn, method, key, delay) {
+            btn.addEventListener('touchstart', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (isMenuVisible())
+                    return;
+                if (!browserFeedback && prefs.tapHaptic)
+                    laptopVibrate(10);
+                debounced(function () {
+                    if (typeof application !== 'undefined' && application[method])
+                        application[method]();
+                }, key, delay);
+            }, { passive: false });
+        }
+        /* call the split command directly: Space follows the player's hotkey map, which
+         * imported desktop settings may have changed */
+        bindCombatTap(bSplit, 'split', 'split', 40);
         /* ═══════════════════════════════════════════════════════
          *  DOUBLE SPLIT — calls application.doubleSplit()
          * ═══════════════════════════════════════════════════════ */
-        bDbl.addEventListener('touchstart', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (isMenuVisible())
-                return; /* B6 */
-            if (!browserFeedback && prefs.tapHaptic)
-                laptopVibrate(10);
-            debounced(function () {
-                if (typeof application !== 'undefined' && application.doubleSplit)
-                    application.doubleSplit();
-            }, 'dbl');
-        }, { passive: false });
+        bindCombatTap(bDbl, 'doubleSplit', 'dbl');
         /* ═══════════════════════════════════════════════════════
          *  SPLIT 16 — calls application.split16()
          * ═══════════════════════════════════════════════════════ */
-        b16.addEventListener('touchstart', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (isMenuVisible())
-                return; /* B6 */
-            if (!browserFeedback && prefs.tapHaptic)
-                laptopVibrate(10);
-            debounced(function () {
-                if (typeof application !== 'undefined' && application.split16)
-                    application.split16();
-            }, 's16');
-        }, { passive: false });
+        bindCombatTap(b16, 'split16', 's16');
         /* ═══════════════════════════════════════════════════════
          *  AUTOPLAY — calls application.setAutoPlay()
          * ═══════════════════════════════════════════════════════ */
@@ -3181,29 +3150,28 @@
                 legacyUnit: hasReg ? 0 : (+(window.multiboxPlayerEnabled || 0))
             };
         }
+        /** The shared tail of the stamp checks: same session, then the snapshot is still valid and has the same life (registry) or the legacy unit is unchanged.
+         *  @param {*} session @param {*} snap @param {number} life @param {number} legacyUnit @returns {boolean} */
+        function mbStampAlive(session, snap, life, legacyUnit) {
+            if (typeof mbSameSession === 'function' && !mbSameSession(session))
+                return false;
+            if (typeof mbRegistry === 'function' && mbRegistry()) {
+                return !!snap && typeof mbSnapshotValid === 'function' && mbSnapshotValid(snap) &&
+                    (typeof mbLife === 'function' ? mbLife(snap.p) : 0) === life;
+            }
+            return (+(window.multiboxPlayerEnabled || 0)) === legacyUnit;
+        }
         /** @param {LmMbInputStamp | null | undefined} k @returns {boolean} */
         function mbInputValid(k) {
             if (!k || k.joy !== mbJoySeq || k.seq !== mbFocusSeq())
                 return false;
-            if (typeof mbSameSession === 'function' && !mbSameSession(k.session))
-                return false;
-            if (typeof mbRegistry === 'function' && mbRegistry()) {
-                return !!k.slot && typeof mbSnapshotValid === 'function' && mbSnapshotValid(k.slot) &&
-                    (typeof mbLife === 'function' ? mbLife(k.slot.p) : 0) === k.life;
-            }
-            return (+(window.multiboxPlayerEnabled || 0)) === k.legacyUnit;
+            return mbStampAlive(k.session, k.slot, k.life, k.legacyUnit);
         }
         /** @param {LmMbSwipe | null} s @returns {boolean} */
         function mbSwipeFocusValid(s) {
             if (!s || s.focus !== mbFocusSeq())
                 return false;
-            if (typeof mbSameSession === 'function' && !mbSameSession(s.session))
-                return false;
-            if (typeof mbRegistry === 'function' && mbRegistry()) {
-                return !!s.snap && typeof mbSnapshotValid === 'function' && mbSnapshotValid(s.snap) &&
-                    (typeof mbLife === 'function' ? mbLife(s.snap.p) : 0) === s.life;
-            }
-            return (+(window.multiboxPlayerEnabled || 0)) === s.legacyUnit;
+            return mbStampAlive(s.session, s.snap, s.life, s.legacyUnit);
         }
         /** @param {number} dx @param {number} dy */
         function mbAimAt(dx, dy) {
