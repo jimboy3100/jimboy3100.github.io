@@ -379,6 +379,7 @@ interface Window {
     _lmCore_app_skins?: boolean;              /* engine/core/app/app-skins.js */
     _lmCore_boot_lib_guard?: boolean;         /* engine/core/boot/lib-guard.js */
     _lmCore_core_init?: boolean;              /* engine/core/boot/core-init.js */
+    _lmCore_replay_recorder?: boolean;           /* engine/core/replay/replay-recorder.js */
     _lmCore_runtime_globals?: boolean;        /* engine/core/boot/runtime-globals.js */
     _lmCore_hotkeys_setup?: boolean;          /* engine/core/input/hotkeys-setup.js */
     _lmCore_input_handlers?: boolean;         /* engine/core/input/input-handlers.js */

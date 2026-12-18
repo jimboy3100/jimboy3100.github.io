@@ -1051,6 +1051,10 @@
       "output": "LMexpress/engine/core/boot/runtime-globals.js"
     },
     {
+      "source": "LMexpress/engine/core/replay/replay-recorder.ts",
+      "output": "LMexpress/engine/core/replay/replay-recorder.js"
+    },
+    {
       "source": "LMexpress/engine/core/input/input-handlers.ts",
       "output": "LMexpress/engine/core/input/input-handlers.js"
     },

@@ -31,6 +31,7 @@
         ['_lmCore_agar_identity', 'agar-config/agar-identity.js'],
         ['_lmCore_agar_auth', 'agar-config/agar-auth.js'],
         ['_lmCore_runtime_globals', 'boot/runtime-globals.js'],
+        ['_lmCore_replay_recorder', 'replay/replay-recorder.js'],
         ['_lmCore_agar_actions', 'agar-config/agar-actions.js'],
         ['_lmCore_byte_reader', 'world/byte-reader.js'],
         ['_lmCore_native_proto', 'world/native-proto.js'],

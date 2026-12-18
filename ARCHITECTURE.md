@@ -90,7 +90,7 @@ All tags are parser-blocking classic scripts, in this order:
    the Canvas2D painters 2d-guides .. 2d-areas, 2d-overlays, pixi-deathfx; pixi-gl holds every raw GL
    call, pixi-glsl .. pixi-cell-pack the shared GLSL, packers and uploads the PixiJS meshes take, none
    of them a renderer of its own; PixiJS itself loads lazily through `L.load('pixi')`, started by
-   `setCanvas`), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
+   `setCanvas`), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-recorder.js`, `replay/replay-runtime.js`,
    `loader/feature-loaders.js` (starts the `L.load` features). On `play.html` the modules before `feature-loaders.js` load as the
    few comment-free files of `LMexpress/engine/bundle/` (`developers/tools/build-core-bundle.js`, the `lm-core-bundle` region, #233),
    in the same order; when none of them ran, `core-bundle-fallback.js` writes the modules' own tags. Every module keeps its own URL.

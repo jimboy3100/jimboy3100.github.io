@@ -1100,7 +1100,7 @@ groups.on() && (() => {
     check('a replay joined is not recorded', n() === 16, n());
     box.value = 'wss://live-arena-x.agar.io'; rec();
     check('a live box write while _lmRecLive=false does not resume recording', n() === 16, n());
-    /* the memory budget (runtime-globals.js, the real check, keep-latest and drop) and a connection that
+    /* the memory budget (replay-recorder.js, the real check, keep-latest and drop) and a connection that
      * got 10 packets or fewer (a failed reconnect): the last game, which reached the budget, stays in
      * memory until the new one is a game (its 11th packet); the new recording is not stopped */
     const budgetSrc = ['lmRecPacketBytes', 'lmRecArrBytes', 'lmRecBudgetPlan', 'lmRecCanEvict', 'lmRecDrop', 'window._lmRecBudgetCheck', 'window._lmRecKeepLatest']

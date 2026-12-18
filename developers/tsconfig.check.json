@@ -86,6 +86,7 @@
     "../LMexpress/engine/core/boot/core-init.ts",
     "../LMexpress/engine/core/boot/lib-guard.ts",
     "../LMexpress/engine/core/boot/runtime-globals.ts",
+    "../LMexpress/engine/core/replay/replay-recorder.ts",
     "../LMexpress/engine/core/economy/boosts.ts",
     "../LMexpress/engine/core/economy/potions.ts",
     "../LMexpress/engine/core/economy/quests.ts",

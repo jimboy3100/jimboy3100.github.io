@@ -671,7 +671,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     dyingLight: { owner: 'dying light (modules/dyinglight)', from: ['dyinglight1load'], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
     dyingLightIntensity: { owner: 'dying light (modules/dyinglight)', choices: ['competitive', 'immersive', 'nightmare'], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
     dyingLightVolume: { owner: 'dying light (modules/dyinglight)', range: [0, 1, 0.05], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
-    dyingLightCycle: { owner: 'dying light (modules/dyinglight)', consumers: ['runtime-globals', 'modules/dyinglight/dyinglight', 'utils/dyinglight'] },
+    dyingLightCycle: { owner: 'dying light (modules/dyinglight)', consumers: ['replay-recorder', 'modules/dyinglight/dyinglight', 'utils/dyinglight'] },
     dyingLightScares: { owner: 'dying light (modules/dyinglight)', consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
     /* the field list is checked by obs-stats.js itself (known fields only, each once) */
     obsStatsFields: { owner: 'OBS statistics output (modules/obs-stats)', consumers: ['obs-stats'] },

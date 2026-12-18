@@ -2630,7 +2630,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.advance(2000);
             const before = Object.keys(e.l.indexedCells).length;
             e.g.lmIdxFilter = (a, _key, f) => (a || []).filter(f); e.g.lmIdxClear = () => [];
-            if (gateSrc) (vm.runInContext('(function () {' + gateSrc + '})', e.g) as (this: { ws: string }) => void).call({ ws: e.l.ws }); /* what onPlay does before this.play() */
+            if (gateSrc) (vm.runInContext('(function () {' + gateSrc + '})', e.g) as (this: { ws: string }) => void).call({ ws: e.l.ws, _lmClearSpawnDispatch() { } }); /* what onPlay does before this.play() */
             check('RP-3: Play in an Expanding Land replay leaves the replayed world alone and opens no spawn gate',
                 !!gateSrc && e.st().driving && !e.l.play && before === 30 && Object.keys(e.l.indexedCells).length === before && !e.l._spawnTransitGate);
         }
@@ -3262,7 +3262,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         })());
     }
     /* #264 DCE-09d: the rendered controls. The library's "in memory" Save row of a game the memory budget freed after the
-     * row was drawn (the real lmRecDrop and lmRecCanEvict, boot/runtime-globals.js): the click said nothing and did
+     * row was drawn (the real lmRecDrop and lmRecCanEvict, replay/replay-recorder.js): the click said nothing and did
      * nothing; now it says the game is gone and draws the rows again without it. The live game's row is kept. */
     {
         const keyA = 'wss://old.example:8080', keyB = 'wss://live2.example:8080';
@@ -3273,7 +3273,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             RecordedProtocolArenas: [keyA, keyB], temporaryRecordedProtocol: keyB, _lmRecLive: true,
             toastr: { info() { }, success() { }, error() { }, warning: (m: string) => { said.push(m); } }
         });
-        const rg = sourceAst.symbols(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8'), 'runtime-globals.js');
+        const rg = sourceAst.symbols(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'replay', 'replay-recorder.js'), 'utf8'), 'replay-recorder.js');
         s.e.run(rg.symbol('lmRecCanEvict') + '\n' + rg.symbol('lmRecDrop') + '\nwindow.lmRecDrop = lmRecDrop;');
         s.RS.run('open', keyA);
         s.RS.run('view', 'library');
@@ -3343,7 +3343,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         })());
     }
     /* #229 R1: cf (cursor in server coordinates) is kept through Save (makeSidecar), a file read (readSidecar),
-     * the stored form (sideOut) and a clip (cutSide); an older file has none; the recorder (boot/runtime-globals.js
+     * the stored form (sideOut) and a clip (cutSide); an older file has none; the recorder (replay/replay-recorder.js
      * _lmRecCur) keeps the cursor in server coordinates (the flipped axis translated back) when cf is 1 */
     {
         type Cf = { cf?: number };
@@ -3356,7 +3356,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const kept = stored.cf === 1 && read.cf === 1 && LC.sideOut(read, 2).cf === 1 && LC.cutSide(read, 0, 0, 10).cf === 1;
         const legacy = LC.readSidecar({ lmrs: 1, c: [0, 5, 6] }, 2).cf === undefined && LC.readSidecar({ lmrs: 1, cf: 'x' }, 2).cf === undefined &&
             LC.makeSidecar({ t: [0, 10], s: [], e: [], c: [] }, 2).cf === undefined;
-        const rg = sourceAst.symbols(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8'), 'runtime-globals.js');
+        const rg = sourceAst.symbols(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'replay', 'replay-recorder.js'), 'utf8'), 'replay-recorder.js');
         const m = { cf: 1, c: [] as number[], ct: 0, t0: 0 };
         const rctx = vm.createContext({ Date: { now: () => 1000 }, Math, isFinite, legendmod: { vector: [[0, 0], [1, 0], [1, 1], [0, 1]], vnr: 1, translateX: (x: number) => 400 - x, translateY: (y: number) => 600 - y } }) as vm.Context & Record<string, unknown>;
         rctx['window'] = rctx;
@@ -4038,7 +4038,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     c.RS = { ui: { hide: () => c.hide!(), isOpen: () => c.isShown!() } };
     c.C = { get tab() { return c.tab; }, get selGen() { return c.selectionGeneration || 0; } };
     vm.createContext(c);
-    const evictionSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js').replace(/\r\n/g, '\n');
+    const evictionSrc = _lmReadSource('LMexpress/engine/core/replay/replay-recorder.js').replace(/\r\n/g, '\n');
     vm.runInContext(evictionSrc.slice(evictionSrc.indexOf('function lmRecCanEvict('), evictionSrc.indexOf('/* called every MiB of recorded packets')), c);
     vm.runInContext([
         withNeed(lmRsSrc, lmRsAst.span('addMemory', 'memoryFile')),
@@ -4890,7 +4890,7 @@ const directLmStore = (ls: AnStorage) => ({
     const protoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'proto-account.ts'), 'utf8');
     const oneWriter = writers.join() === 'proto-account.ts' && /_lmProtoLogin\(u\)[\s\S]{0,900}_lwAuth\.state = 'logged_in'/.test(protoSrc);
     const authSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.ts'), 'utf8');
-    const logoutOrder = /setUint8\(0, 207\)[\s\S]{0,200}sendMessage\(logoutView\);\s*\}\s*window\._lwResetAuthState\(\);/.test(authSrc);
+    const logoutOrder = /setUint8\(0, 207\)[\s\S]{0,200}sendMessage\(logoutView\);\s*\}\s*_lwResetLoginState\(\);/.test(authSrc);
     const gate = /function _lmMhServerAvailable\(\)[\s\S]{0,200}_lwAuth\.state === 'logged_in'/.test(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'));
     check('#205 review P2 match history across an account switch: A asks, logs out, B logs in; B cannot ask before the server confirms its login (type 11, after A\'s answer on the ordered socket), A\'s answer finds no request and is dropped, B gets only its own games; one writer of logged_in, 207 sent before the reset',
         askedA && !bEarly && order === '1081,11' && afterA && bOwn && oneWriter && logoutOrder && gate);
