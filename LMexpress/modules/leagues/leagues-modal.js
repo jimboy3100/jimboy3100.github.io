@@ -633,19 +633,23 @@
         if (a.official)
             a.official.hidden = false;
     }
-    function showLegendTab() {
-        var root = document.getElementById('lm-leagues-modal'), a = legendAreas();
-        if (!root || !a.legend)
-            return;
-        var t = getTheme();
+    /** Paints the tab buttons of the Leagues window: the one with activeId pressed, the rest idle. */
+    function styleTabs(root, t, activeId) {
         Array.prototype.forEach.call(root.querySelectorAll('.lm-tab-btn'), function (button) {
-            var active = button.id === 'lm-tab-5';
+            var active = button.id === activeId;
             button.classList.toggle('active', active);
             button.setAttribute('aria-pressed', active ? 'true' : 'false');
             button.style.background = active ? t.b1 : 'rgba(255,255,255,0.06)';
             button.style.color = active ? t.btc : t.tc2;
             button.style.border = '1px solid ' + (active ? t.mc : 'rgba(255,255,255,0.1)');
         });
+    }
+    function showLegendTab() {
+        var root = document.getElementById('lm-leagues-modal'), a = legendAreas();
+        if (!root || !a.legend)
+            return;
+        var t = getTheme();
+        styleTabs(root, t, 'lm-tab-5');
         if (a.official)
             a.official.hidden = true;
         var area = a.legend, g = ++legendGen;
@@ -739,14 +743,7 @@
          * other windows' tabs), with their pressed state */
         var root = document.getElementById('lm-leagues-modal');
         if (root) {
-            Array.prototype.forEach.call(root.querySelectorAll('.lm-tab-btn'), function (button) {
-                var active = button.id === 'lm-tab-' + normalizedTab;
-                button.classList.toggle('active', active);
-                button.setAttribute('aria-pressed', active ? 'true' : 'false');
-                button.style.background = active ? t.b1 : 'rgba(255,255,255,0.06)';
-                button.style.color = active ? t.btc : t.tc2;
-                button.style.border = '1px solid ' + (active ? t.mc : 'rgba(255,255,255,0.1)');
-            });
+            styleTabs(root, t, 'lm-tab-' + normalizedTab);
         }
         /*
          * All four tabs belong to the same opcode-131 response. Reuse the exact accepted response of this

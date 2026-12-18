@@ -94,15 +94,20 @@
             boot.initError = String(error && typeof error === 'object' && 'message' in error && error.message ? error.message : error);
         console.error('[LM boot] initialization failed', error);
     }
-    if (boot.requiredFailed) {
-        failInitState(new Error('Required module failed to load: ' + boot.requiredFailed));
+    /** Fails the init state when a required module or the engine failed; true when it did. */
+    function failIfBroken() {
+        if (boot.requiredFailed) {
+            failInitState(new Error('Required module failed to load: ' + boot.requiredFailed));
+            return true;
+        }
+        if (engineFailed()) {
+            failInitState(new Error(boot.initError || 'Engine initialization failed'));
+            return true;
+        }
+        return false;
     }
-    else if (engineFailed()) {
-        failInitState(new Error(boot.initError || 'Engine initialization failed'));
-    }
-    else {
+    if (!failIfBroken())
         publishInitState('idle');
-    }
     var xT = window._lmxT || String;
     function triggerLMbtns() {
         window.PanelImageSrc = $('#menuBg').val();
@@ -222,14 +227,8 @@
     function startLM(modVersion, loaderName) {
         if (initState === 'running' || initState === 'ready' || initState === 'failed')
             return;
-        if (boot.requiredFailed) {
-            failInitState(new Error('Required module failed to load: ' + boot.requiredFailed));
+        if (failIfBroken())
             return;
-        }
-        if (engineFailed()) {
-            failInitState(new Error(boot.initError || 'Engine initialization failed'));
-            return;
-        }
         if (window._lmStaticInitPending) {
             if (initState === 'idle')
                 init(modVersion, loaderName);
@@ -277,14 +276,8 @@
     }
     /** @param {string} modVersion @param {string} [loaderName] */
     function init(modVersion, loaderName) {
-        if (boot.requiredFailed) {
-            failInitState(new Error('Required module failed to load: ' + boot.requiredFailed));
+        if (failIfBroken())
             return;
-        }
-        if (engineFailed()) {
-            failInitState(new Error(boot.initError || 'Engine initialization failed'));
-            return;
-        }
         if (initState !== 'idle')
             return;
         if (document.getElementById('message-box') && !window._lmStaticInitPending) {
@@ -305,14 +298,8 @@
                 cancelServerStartupWork();
                 return;
             }
-            if (boot.requiredFailed) {
-                failInitState(new Error('Required module failed to load: ' + boot.requiredFailed));
+            if (failIfBroken())
                 return;
-            }
-            if (engineFailed()) {
-                failInitState(new Error(boot.initError || 'Engine initialization failed'));
-                return;
-            }
             if (document.getElementById('message-box') && !window._lmStaticInitPending) {
                 startLM(modVersion, loaderName);
             }
