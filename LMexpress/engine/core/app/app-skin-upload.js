@@ -137,16 +137,27 @@
             }
         },
         /* ─── §4.20c Protocol Automation Helpers ─── */
+        /* The account socket context an account request is scoped to (socket, connect sequence, response epoch
+         * and owner check); null while there is no socket. claimGifts and openPotion read it. */
+        _lmAcctCtx() {
+            var lm = window.legendmod;
+            var sock = lm ? lm.socket : null;
+            if (!sock)
+                return null;
+            return {
+                sock: sock,
+                seq: lm ? (lm._connectSeq || 0) : 0,
+                epoch: lm ? (lm._lmAccountResponseEpoch || 0) : 0,
+                owner: lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null
+            };
+        },
         claimGifts(giftIds, meta) {
             if (!giftIds || !giftIds.length)
                 return false;
-            var lm = window.legendmod;
-            var curSock = lm ? lm.socket : null;
-            if (!curSock)
+            var ctx = this._lmAcctCtx();
+            if (!ctx)
                 return false;
-            var curSeq = lm ? (lm._connectSeq || 0) : 0;
-            var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
-            var curOwner = lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null;
+            var curSock = ctx.sock, curSeq = ctx.seq, curEpoch = ctx.epoch, curOwner = ctx.owner;
             var prevPend = window._lmGiftClaimPending || null;
             if (prevPend) {
                 /* #229 E1: a claim the server has not answered in 30 s (or a clock that went back) counts as
@@ -193,13 +204,10 @@
                 return this.sendProto(124, { openPotionForSlotRequestField: { slot: n } }, target);
             /* #146 RA-17-02: bound queue to <=3 unique slots, socket+epoch+owner scoped; reserve before send and refuse behind expired/stale head. */
             var now = Date.now();
-            var lm = window.legendmod;
-            var curSock = lm ? lm.socket : null;
-            if (!curSock)
+            var ctx = this._lmAcctCtx();
+            if (!ctx)
                 return false;
-            var curSeq = lm ? (lm._connectSeq || 0) : 0;
-            var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
-            var curOwner = lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null;
+            var curSock = ctx.sock, curSeq = ctx.seq, curEpoch = ctx.epoch, curOwner = ctx.owner;
             var q = (window._lmPotionOpens || []).filter(function (o) {
                 return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq));
             });

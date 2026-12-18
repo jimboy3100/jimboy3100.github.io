@@ -4654,7 +4654,7 @@ async function runRest(): Promise<void> {
             const pctx = vm.createContext({ console: { log() { }, warn() { } }, Date, Math, Number, Array, Object, legendmod: { socket: {}, _connectSeq: 1 }, lmT: (k: string) => k, _lmG2Tag: () => '' }) as vm.Context & Record<string, unknown>;
             pctx['window'] = pctx;
             let i = 0;
-            const o = vm.runInContext('({' + appAst.symbol('openPotion') + ',' + ecoAst.symbol('_lmProtoOpenPotion') + '})', pctx) as Record<string, unknown>;
+            const o = vm.runInContext('({' + appAst.symbol('openPotion') + ',' + appAst.symbol('_lmAcctCtx') + ',' + ecoAst.symbol('_lmProtoOpenPotion') + '})', pctx) as Record<string, unknown>;
             Object.assign(o, {
                 sendProto: () => sendOk[i++] === true,
                 user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 }, ...(slots.includes(3) ? { potion3: { slot: 3, status: 3 } } : {}) } },
@@ -7408,7 +7408,7 @@ async function runRest(): Promise<void> {
             legendmod: { socket: sockA, _connectSeq: 1, _lmAccountResponseEpoch: 1, _lmAccountResponseContext: () => { const ep = gEpoch; return () => gEpoch === ep; } }
         }) as vm.Context & Record<string, unknown>;
         gCtx['window'] = gCtx;
-        const gObj = vm.runInContext('({' + appAstClaim.symbol('claimGifts') + ',' + ecoAstClaim.symbol('_lmProtoClaimGifts') + '})', gCtx) as {
+        const gObj = vm.runInContext('({' + appAstClaim.symbol('claimGifts') + ',' + appAstClaim.symbol('_lmAcctCtx') + ',' + ecoAstClaim.symbol('_lmProtoClaimGifts') + '})', gCtx) as {
             claimGifts(ids: string[], m?: unknown): boolean; _lmProtoClaimGifts(u: unknown): void; sendProto(): boolean; updateProducts(): void; _lmUiNotice(): void;
         };
         Object.assign(gObj, {

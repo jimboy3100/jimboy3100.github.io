@@ -1030,28 +1030,7 @@
                 return false;
             }
             finally {
-                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
-                    if (preSet && typeof gl.pixelStorei === 'function') {
-                        try {
-                            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
-                        }
-                        catch (e) { }
-                    }
-                    try {
-                        gl.bindTexture(gl.TEXTURE_2D, null);
-                    }
-                    catch (e) { }
-                    try {
-                        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-                    }
-                    catch (e) { }
-                    try {
-                        gl.activeTexture(gl.TEXTURE0);
-                    }
-                    catch (e) { }
-                    if (typeof this._lmGlStReset === 'function')
-                        this._lmGlStReset(gl);
-                }
+                this._lmRawGlRestore(gl, a, preSet, prevPre);
             }
         },
         /* The staged labels of atlas a (_lmTextStageFlush): the part of the stage st in use goes up
@@ -1168,28 +1147,33 @@
                 throw err;
             }
             finally {
-                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
-                    if (preSet && typeof gl.pixelStorei === 'function') {
-                        try {
-                            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
-                        }
-                        catch (e) { }
-                    }
+                this._lmRawGlRestore(gl, a, preSet, prevPre);
+            }
+        },
+        /* After a raw GL upload into atlas a (_lmRawGlAtlasPut, _lmRawGlStageCopy): hand the context back as the
+         * renderer left it (the premultiply flag if preSet, unbound texture and read framebuffer, unit 0). */
+        _lmRawGlRestore(gl, a, preSet, prevPre) {
+            if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                if (preSet && typeof gl.pixelStorei === 'function') {
                     try {
-                        gl.bindTexture(gl.TEXTURE_2D, null);
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
                     }
                     catch (e) { }
-                    try {
-                        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-                    }
-                    catch (e) { }
-                    try {
-                        gl.activeTexture(gl.TEXTURE0);
-                    }
-                    catch (e) { }
-                    if (typeof this._lmGlStReset === 'function')
-                        this._lmGlStReset(gl);
                 }
+                try {
+                    gl.bindTexture(gl.TEXTURE_2D, null);
+                }
+                catch (e) { }
+                try {
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+                }
+                catch (e) { }
+                try {
+                    gl.activeTexture(gl.TEXTURE0);
+                }
+                catch (e) { }
+                if (typeof this._lmGlStReset === 'function')
+                    this._lmGlStReset(gl);
             }
         },
         /* the scratch textures and framebuffers of an emptied atlas (_lmTextIdle; its banks are

@@ -1998,6 +1998,8 @@ interface DrawRender {
     _lmRawGlUnpremulToTex(gl: WebGL2RenderingContext, holder: { preTex?: WebGLTexture | null | undefined; preW?: number | undefined; preH?: number | undefined; unpremulOk?: boolean | undefined; unpremulFb?: WebGLFramebuffer | null | undefined; unpremulTex?: WebGLTexture | null | undefined }, fb: WebGLFramebuffer, dstTex: WebGLTexture, src: HTMLCanvasElement, w: number, h: number, fullW: number, fullH: number): boolean;
     /* the stage up once and its labels copied into their slots; throws on a failure */
     _lmRawGlStageCopy(gl: WebGL2RenderingContext, a: LmTextAtlas, st: LmTextStage, list: LmTextStage['list']): void;
+    /* the context handed back after a raw GL upload into a (_lmRawGlAtlasPut, _lmRawGlStageCopy) */
+    _lmRawGlRestore(gl: WebGL2RenderingContext, a: LmTextAtlas, preSet: boolean, prevPre: number | boolean): void;
     _lmRawGlAtlasFree(gl: WebGL2RenderingContext, atl: LmTextAtlas): void;
     /* a label's own texture written (tex null: make() gives it); the texture, or null */
     _lmRawGlOwnPut(gl: WebGL2RenderingContext, tex: WebGLTexture | null, make: () => WebGLTexture | null | undefined, stage: LmTextStage | null | undefined, at: number[] | null | undefined, w: number, h: number, defer?: boolean): WebGLTexture | null;

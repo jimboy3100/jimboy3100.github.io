@@ -228,16 +228,20 @@
                     _impBackup[key] = (window.lmStore || window.localStorage).getItem(key);
                     _impTouched.push(key);
                 };
-                /** @param {string} key @param {string} text */
-                var _impSet = function (key: string, text: string) {
-                    _impKeep(key);
-                    _impUnitNote(key);
+                /** @param {string} key */
+                var _impAssertOwned = function (key: string) {
                     if (Object.prototype.hasOwnProperty.call(_impWrittenValues, key) || _impWritten.indexOf(key) !== -1) {
                         if (!_impHasOwner[key]) throw new Error('Missing import ownership for ' + key);
                         if ((window.lmStore || window.localStorage).getItem(key) !== _impWrittenValues[key]) {
                             throw new Error('Peer modified ' + key + ' during import');
                         }
                     }
+                };
+                /** @param {string} key @param {string} text */
+                var _impSet = function (key: string, text: string) {
+                    _impKeep(key);
+                    _impUnitNote(key);
+                    _impAssertOwned(key);
                     (window.lmStore || window.localStorage).setItem(key, text);
                     if (_impWritten.indexOf(key) === -1) _impWritten.push(key);
                     _impWrittenValues[key] = text;
@@ -247,12 +251,7 @@
                 var _impRemove = function (key: string) {
                     _impKeep(key);
                     _impUnitNote(key);
-                    if (Object.prototype.hasOwnProperty.call(_impWrittenValues, key) || _impWritten.indexOf(key) !== -1) {
-                        if (!_impHasOwner[key]) throw new Error('Missing import ownership for ' + key);
-                        if ((window.lmStore || window.localStorage).getItem(key) !== _impWrittenValues[key]) {
-                            throw new Error('Peer modified ' + key + ' during import');
-                        }
-                    }
+                    _impAssertOwned(key);
                     (window.lmStore || window.localStorage).removeItem(key);
                     if (_impWritten.indexOf(key) === -1) _impWritten.push(key);
                     _impWrittenValues[key] = null;

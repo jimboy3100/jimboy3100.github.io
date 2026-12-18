@@ -476,6 +476,8 @@ interface LmApplication {
     /* opcode 70 (DNA buy); false: not sent */
     /* target (#236): a Multibox account's own socket instead of P1's */
     softPurchase(purchaseId: string, target?: LmMbUnit | null): boolean;
+    /* the account socket context of claimGifts and openPotion; null while there is no socket */
+    _lmAcctCtx(): { sock: WebSocket; seq: number; epoch: number; owner: ((loginResponse?: boolean) => boolean) | null } | null;
     /* the account requests (sendProto): false when not sent */
     claimGifts(giftIds: string[], meta?: LmGiftClaimMeta): boolean;
     /* slot: the potion slot (a number or its text) */

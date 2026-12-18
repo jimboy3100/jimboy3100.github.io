@@ -4010,7 +4010,7 @@ async function runRest() {
             const pctx = vm.createContext({ console: { log() { }, warn() { } }, Date, Math, Number, Array, Object, legendmod: { socket: {}, _connectSeq: 1 }, lmT: (k) => k, _lmG2Tag: () => '' });
             pctx['window'] = pctx;
             let i = 0;
-            const o = vm.runInContext('({' + appAst.symbol('openPotion') + ',' + ecoAst.symbol('_lmProtoOpenPotion') + '})', pctx);
+            const o = vm.runInContext('({' + appAst.symbol('openPotion') + ',' + appAst.symbol('_lmAcctCtx') + ',' + ecoAst.symbol('_lmProtoOpenPotion') + '})', pctx);
             Object.assign(o, {
                 sendProto: () => sendOk[i++] === true,
                 user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 }, ...(slots.includes(3) ? { potion3: { slot: 3, status: 3 } } : {}) } },
@@ -6919,7 +6919,7 @@ async function runRest() {
             legendmod: { socket: sockA, _connectSeq: 1, _lmAccountResponseEpoch: 1, _lmAccountResponseContext: () => { const ep = gEpoch; return () => gEpoch === ep; } }
         });
         gCtx['window'] = gCtx;
-        const gObj = vm.runInContext('({' + appAstClaim.symbol('claimGifts') + ',' + ecoAstClaim.symbol('_lmProtoClaimGifts') + '})', gCtx);
+        const gObj = vm.runInContext('({' + appAstClaim.symbol('claimGifts') + ',' + appAstClaim.symbol('_lmAcctCtx') + ',' + ecoAstClaim.symbol('_lmProtoClaimGifts') + '})', gCtx);
         Object.assign(gObj, {
             sendProto: () => { gSendCount++; return gTransport; },
             updateProducts: () => { gProdUpdates++; },
