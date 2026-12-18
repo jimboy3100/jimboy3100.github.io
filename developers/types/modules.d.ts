@@ -320,7 +320,7 @@ declare function getSNEZ(server: string, username: string, password: string, cal
 /* Normalized search result (parseSnezPlayerRecord) and search client of getSNEZServers (window.client2), owned by modules/server/snez-relay.ts. */
 type LmSnezRecord = { nickname: string, token: string, region: string, mode: string, country: string };
 type LmSnezClient = { server: string, ws: WebSocket | null, isOpen: boolean, generation: number, onOpenCallback: (() => void) | null, onCloseCallback: (() => void) | null, onDataReady: ((count: number, results: LmSnezRecord[]) => void) | null, isCurrent(): boolean, connect(): void, disconnect(): void, onMessage(event: MessageEvent): void, updatePlayers(rawData: unknown): LmSnezClient, finish(results: LmSnezRecord[]): void, send(data: unknown): void };
-declare var bannedUserUIDs: string[];                /* modules/admin/ban-system.js, ui/hud-fixes.js */
+declare var bannedUserUIDs: string[];                /* modules/admin/ban-system.js */
 declare var AdminRights: number;                     /* modules/boot/boot-state.js (0), admin/admin.js (1: the server accepted the admin key), admin/ban-system.js (0: the server rejected it) */
 /* admin/ban-system.js verifyBanAdminKey: none = no key given or stored (no request), ok = accepted, rejected = 401/403, unavailable = no clear answer */
 type LmBanKeyState = 'none' | 'ok' | 'rejected' | 'unavailable';

@@ -1,10 +1,8 @@
 // @ts-check
-/* hud-fixes.js — Early DOM CSS / visibility fixes extracted from LMexpress.sniff2.js.
- *
- * - Clears inline vertical-align on .agario-profile-name when mounted.
+/* hud-fixes.js — Clears the inline vertical-align the game puts on .agario-profile-name once it is mounted.
  * (#266 FX-UI-03: the hiding of command rows 15-30 for a command stored as "undefined" is gone: such a command keeps its
- *  default where the commands are read, hotkeys-setup.js _lmCommandsMerge.)
- * - Ensures window.bannedUserUIDs array exists.
+ *  default where the commands are read, hotkeys-setup.js _lmCommandsMerge. The window.bannedUserUIDs array is created by
+ *  its only owner, admin/ban-system.js.)
  */
 (function () {
     'use strict';
@@ -14,8 +12,6 @@
     /** @type {LmModules} */
     var LM: LmModules = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
-
-    window.bannedUserUIDs = window.bannedUserUIDs || [];
 
     function fixProfileNameAlignment() {
         var el = /** @type {HTMLElement | null} */ ((document.querySelector('.agario-profile-name')) as HTMLElement | null);

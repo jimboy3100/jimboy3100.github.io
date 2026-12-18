@@ -15761,7 +15761,7 @@ if (groups.on()) {
     cbs.forEach((cb) => cb());
     const hidden = hlog.filter((l) => l.indexOf('hide #comm') === 0).map((l) => +l.slice(10));
     check('HUD fixes: wait on an observer until mounted, then clear the profile name alignment and stop observing; no command row hidden',
-        waiting && disconnected === 1 && hlog[0] === 'css vertical-align=' && hidden.length === 0 && Array.isArray(hc['bannedUserUIDs']),
+        waiting && disconnected === 1 && hlog[0] === 'css vertical-align=' && hidden.length === 0,
         J({ observing, disconnected, hlog }));
     /* #266 FX-UI-03: a chat command stored as the text "undefined" (old saves) keeps its default where the commands are read
      * (load and import, hotkeys-setup.js _lmCommandsMerge); other stored texts replace theirs, unknown ids and non-texts do not */
