@@ -185,7 +185,7 @@ function CaptchaRouter(arg?: unknown) {
         _captchaV3Busy = true;
         var net = _captchaNet(), x0 = -1;
         if (net) {
-            if (at >= 0) net.captchaWait(_captchaPrio(owner), at);
+            if (at >= 0) { try { net.captchaWait(_captchaPrio(owner), at); } catch (eN) { } }
             x0 = performance.now();
         }
 
@@ -196,7 +196,7 @@ function CaptchaRouter(arg?: unknown) {
             clearTimeout(hangTimer);
             _captchaV3Busy = false;
             var xn = x0 >= 0 ? _captchaNet() : null;
-            if (xn) xn.captchaExec(x0);
+            if (xn) { try { xn.captchaExec(x0); } catch (eN) { } }
             var queued = _captchaTake();
             if (queued) requestCaptchaV3(queued.t, queued.e, 0, queued.retried, queued.owner, queued.at);
         }

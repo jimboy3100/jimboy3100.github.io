@@ -242,7 +242,7 @@
              * quarantined tile's (#116) counted apart */
             socket.onmessage = /** @param {MessageEvent} message */ (message: MessageEvent) => {
                 if (this.socket !== socket || this.connectionGeneration !== generation) return;
-                if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.receive(this, this._lmTileQuarantined());
+                if (window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.receive(this, this._lmTileQuarantined()); } catch (eN) { } }
                 if (!(this._lmPassiveView() && this._lmTQPut(message))) this.onmessage(message);
             };
             socket.onerror = () => {
@@ -347,7 +347,7 @@
                         if (pk && pk.byteLength >= 1) this._lmLastRxOp = pk[0];
                         this.handleMessage(new DataView(pk.buffer, pk.byteOffset, pk.byteLength));
                     }
-                    if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.packet(this, t0, null);
+                    if (t0 >= 0) { try { /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.packet(this, t0, null); } catch (eN) { } }
                     return;
                 }
                 message = new DataView(/** @type {MessageEvent} the socket event */ ((message) as MessageEvent).data);
@@ -356,7 +356,7 @@
                 if (this.protocolKey) {
                     message = this.shiftMessage(message, this.protocolKey ^ /** @type {number} set at the open (onopen), before any message */ ((this.clientVersion) as number));
                     /* its stage split: the view + shift (clientProfiler.net.stage) */
-                    if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.stage(this, 0, t0);
+                    if (t0 >= 0) { try { /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.stage(this, 0, t0); } catch (eN) { } }
                 }
                 if (message && message.byteLength >= 1) this._lmLastRxOp = message.getUint8(0);
                 dispatched = true;
@@ -368,7 +368,7 @@
                 try { if (fz && fz.leaveScope) fz.leaveScope(scope); } catch (e) { }
             }
             /* its bytes; a payload that was no binary buffer (message still the event): timed with none */
-            if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.packet(this, t0, message instanceof DataView ? message : null);
+            if (t0 >= 0) { try { /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.packet(this, t0, message instanceof DataView ? message : null); } catch (eN) { } }
         },
 
         /** @param {unknown} e what was thrown, or a text */
@@ -377,7 +377,7 @@
          * Any other error is a fault in the handler: logged with its stack, once per message. */
         _lmDecodeError(e: unknown) {
             this._lmDecodeErrors = (this._lmDecodeErrors || 0) + 1;
-            if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.error(this);
+            if (window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.error(this); } catch (eN) { } }
             if (e && typeof e === 'object' && !(e instanceof RangeError)) {
                 const seen = this._lmFaultsSeen || (this._lmFaultsSeen = new Set()), key = String(/** @type {{ message?: unknown }} an object thrown */ ((e) as { message?: unknown }).message);
                 if (seen.has(key) || seen.size >= 32) return;

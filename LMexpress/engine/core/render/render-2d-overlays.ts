@@ -996,7 +996,7 @@
              * This ensures the first frame after return starts from correct positions. */
             document.addEventListener('visibilitychange', function () {
                 /* the RAF chain breaks here (the role timing's rafDiscontinuity) */
-                if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.rafBreak();
+                if (window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.rafBreak(); } catch (eN) { } }
                 if (document.hidden) {
                     /* Track when the tab was hidden */
                     window._tabHiddenAt = Date.now();

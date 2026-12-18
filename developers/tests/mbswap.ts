@@ -510,9 +510,17 @@ if (groups.on()) {
          * outcomes: Garix, agar.io and the unit each say whether it was queued (1; #125 NET-03: Garix was
          * unverified, 2) */
         {
-            const diff = (on: boolean): string[] => {
+            const diff = (on: boolean, throwing = false): string[] => {
                 const { c, sent } = mk('move'), aims: string[] = [], lm = c.legendmod;
-                if (on) c['clientProfiler'] = { netOn: true, net: { tick: () => 0, sent: () => { }, aim: (s: { number?: number }, o: number) => { aims.push((s.number ? 'P' + (s.number + 1) : 'P1') + ':' + o); } } };
+                if (throwing) {
+                    c['clientProfiler'] = { netOn: true, net: {
+                        tick: () => { throw new Error('diag tick'); },
+                        sent: () => { throw new Error('diag sent'); },
+                        aim: () => { throw new Error('diag aim'); }
+                    } };
+                } else if (on) {
+                    c['clientProfiler'] = { netOn: true, net: { tick: () => 0, sent: () => { }, aim: (s: { number?: number }, o: number) => { aims.push((s.number ? 'P' + (s.number + 1) : 'P1') + ':' + o); } } };
+                }
                 const u = c.spects[0];
                 u.sendCursor(); c.tick!(); lm.sendPosition();
                 lm.serverType = 'agario'; lm.protocolKey = 0;
@@ -521,8 +529,9 @@ if (groups.on()) {
                 c.application.multiboxchange(); c.tick!();
                 return [sent.join(), JSON.stringify([lm.distX, lm.distY, lm._lmAimPt || null]), aims.join()];
             };
-            const off = diff(false), on = diff(true);
+            const off = diff(false), on = diff(true), bad = diff(true, true);
             check('115 P07: diagnostics on: the same sends and aim state as off (' + on[0] + '); aim outcomes ' + on[2], off[0] === on[0] && off[1] === on[1] && on[2] === 'P1:1,P1:1,P1:1,P2:1' && !off[2], off.join(' | '));
+            check('#309 B-DIAG-05: throwing net.tick/sent/aim preserves exact P1 and P2 sends and aim state', off[0] === bad[0] && off[1] === bad[1], bad.join(' | '));
         }
         check('Keep moving: after the swap to P2, P1 runs on toward its cursor point (+3000, 0)', mv[0] === 'P1 4000,1000' && mv[2] === '1<0,0<1', mv.join(' | '));
         check('Keep moving: after the swap back, P2 runs on by its offset (+500, +300)', mv[1] === 'P2 2500,2300', mv[1]);
@@ -2998,6 +3007,22 @@ if (groups.on()) {
     const c0 = reads; tick();
     const noClock = reads === c0 + 1 && prof.net.runs === 2;
     NT.remove(idTile);
+    /* #309 B-DIAG-05: throwing tickEntry/tickRun never stops remaining entries in the same tick */
+    {
+        const hits: string[] = [];
+        const idA = NT.add(() => hits.push('A'), 40, NT.RANK_MAIN);
+        const idB = NT.add(() => hits.push('B'), 40, NT.RANK_SPECT);
+        nctx['clientProfiler'] = {
+            netOn: true,
+            net: {
+                tickEntry: () => { throw new Error('diag entry'); },
+                tickRun: () => { throw new Error('diag run'); }
+            }
+        };
+        log.length = 0; tick();
+        NT.remove(idA); NT.remove(idB);
+        check('#309 B-DIAG-05: throwing tickEntry/tickRun still runs all scheduled tick entries (' + hits.join() + ')', hits.join() === 'A,B');
+    }
     check('#136 net tick: rank order (main, units by slot, spectators, tiles); added during a run runs next, removed does not run; a throw is isolated and rethrown after the run; tile every 80/120 ms; profiler times run and entries only while on',
         run1 === 'main,P2,spect,threw:x' && run2 === 'main,P2,late,spect,threw:x' && tileRuns.join() === '3,5,8,10' && timed && noClock,
         JSON.stringify({ run1, run2, tileRuns, runs: prof.net.runs, entries: prof.net.entries, noClock }));

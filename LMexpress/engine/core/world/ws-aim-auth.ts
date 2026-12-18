@@ -268,7 +268,7 @@
                     _lmCommitAim = this.sendMessage(view) === true;
                 }
                 /* the committed-aim token of the role timing (profiler-net.js): queued (1) or not (0) */
-                if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.aim(this, _lmCommitAim ? 1 : 0);
+                if (window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.aim(this, _lmCommitAim ? 1 : 0); } catch (e) { } }
                 if (_lmCommitAim && (this._lmAimCommitSeq || 0) < _lmAimAttempt && this.socket === _lmAimSock && (this._connectSeq || 0) === _lmAimGen &&
                     (this._lmLife || 0) === _lmAimLife && this.protocolKey === _lmAimKey) {
                     this._lmAimCommitSeq = _lmAimAttempt;

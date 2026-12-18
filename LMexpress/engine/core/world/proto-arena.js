@@ -157,11 +157,18 @@
                     if (this._lmND)
                         this._lmWuRx();
                     this.countPps();
-                    if (window.clientProfiler)
-                        window.clientProfiler.recordPacket(performance.now() - _tPkt);
+                    try {
+                        if (window.clientProfiler)
+                            window.clientProfiler.recordPacket(performance.now() - _tPkt);
+                    }
+                    catch (e) { }
                     /* the main role's world update in the role timing (profiler.js clientProfiler.net) */
-                    if (window.clientProfiler && window.clientProfiler.netOn)
-                        window.clientProfiler.net.apply(this, _tPkt);
+                    if (window.clientProfiler && window.clientProfiler.netOn) {
+                        try {
+                            window.clientProfiler.net.apply(this, _tPkt);
+                        }
+                        catch (e) { }
+                    }
                     break;
                 case 64:
                     /* a cut-short or invalid border is rejected whole instead of half-stored (#146 RA-04-03) */

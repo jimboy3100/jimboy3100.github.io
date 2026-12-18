@@ -232,7 +232,7 @@
             /* Copy instead of aliasing: the map-rotation handler flips ghostCells and
              * predictedGhostCells separately, so shared objects were flipped twice. */
             this._lmRefreshPredictedGhosts();
-            if (window.clientProfiler) window.clientProfiler.recordLeaderboard(performance.now() - _tLb);
+            try { if (window.clientProfiler) window.clientProfiler.recordLeaderboard(performance.now() - _tLb); } catch (e) { }
         },
         /* Build the ghost-dependent mass/sector text for the leaderboard data column.
          * Separated from handleLeaderboard so opcode 69 can refresh it independently.

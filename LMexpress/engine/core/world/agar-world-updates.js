@@ -381,8 +381,12 @@
             }
             if (!this._lmWuSame(_lmTxSock, _lmTxSeq, _lmTxWorld))
                 return false;
-            if (window.clientProfiler && window.clientProfiler.netOn)
-                window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
+            if (window.clientProfiler && window.clientProfiler.netOn) {
+                try {
+                    window.clientProfiler.net.commit(this);
+                }
+                catch (e) { }
+            } /* an accepted world update in the role timing (profiler-net.js) */
             if (!this._lmWuSame(_lmTxSock, _lmTxSeq, _lmTxWorld))
                 return false;
             if (window._lmHooks && window._lmHooks.has('worldCommitted'))

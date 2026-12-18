@@ -88,13 +88,13 @@ var lmNetTick: LmNetTick = (function (): LmNetTick {
                 }
                 if (P) te = performance.now();
                 try { e.fn(); } catch (x) { if (!failed) { failed = true; err = x; } }
-                if (P) P.tickEntry(performance.now() - te, e.rank, te - t0);
+                if (P) { try { P.tickEntry(performance.now() - te, e.rank, te - t0); } catch (xP) { } }
             }
         } finally {
             running = false;
             try { if (_ntFz && _ntFz.leaveScope) _ntFz.leaveScope(_ntTok, failed); } catch (e) { }
         }
-        if (P) P.tickRun(performance.now() - t0);
+        if (P) { try { P.tickRun(performance.now() - t0); } catch (xP) { } }
         if (failed) throw err;
     }
     return {

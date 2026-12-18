@@ -130,8 +130,12 @@
                         e.clientY;
                     app.getCursorPosition();
                     /* input delay and the start of input-to-send */
-                    if (_lmNi)
-                        _lmNi.input(e, _lmTi);
+                    if (_lmNi) {
+                        try {
+                            _lmNi.input(e, _lmTi);
+                        }
+                        catch (eN) { }
+                    }
                 }, true);
                 window.addEventListener('mousedown', function (e) {
                     /* #186 (B): emulated mobile touch taps on HUD/leaderboard/minimap must not move the cursor away from joystick */
@@ -208,12 +212,22 @@
                      * delay and, P1 in control, its input-to-send (a cursor went out: sendPosition
                      * stamped _lmLastCursorAt) */
                     var net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, at = net ? app._lmLastCursorAt : 0;
-                    if (net)
-                        net.tick(app, !window.multiboxPlayerEnabled);
+                    if (net) {
+                        try {
+                            net.tick(app, !window.multiboxPlayerEnabled);
+                        }
+                        catch (eN) {
+                            net = null;
+                        }
+                    }
                     /* runs also while the window has no focus: the cell keeps moving (#186 NO FOCUS is the HUD only) */
                     app.sendPosition(undefined, undefined, undefined, true);
-                    if (net && !window.multiboxPlayerEnabled)
-                        net.sent(app._lmLastCursorAt !== at);
+                    if (net && !window.multiboxPlayerEnabled) {
+                        try {
+                            net.sent(app._lmLastCursorAt !== at);
+                        }
+                        catch (eN) { }
+                    }
                 }, 40, lmNetTick.RANK_MAIN);
                 window.master && window.master.clientVersion && this.setClientVersion(window.master.clientVersion, window.master.clientVersionString);
                 this._lmCursorInitState = 'bound';

@@ -93,12 +93,12 @@
             this.positionController = lmNetTick.add(() => {
                 /* role timing (clientProfiler.net; off: this one check): this run's delay and, for the
                  * unit in control, the input-to-send of its cursor */
-                const net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
-                if (net) net.tick(this, window.multiboxPlayerEnabled === this.number);
+                let net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
+                if (net) { try { net.tick(this, window.multiboxPlayerEnabled === this.number); } catch (eN) { net = null; } }
                 /* #125 NET-01: the browser still holds 16 KiB or more for this socket: this run's aim or
                  * hold waits for the next run (computed again then); splits and feeds send their own */
                 if (lmAimBackpressure(this.socket)) {
-                    if (net && window.multiboxPlayerEnabled === this.number) net.sent(false);
+                    if (net && window.multiboxPlayerEnabled === this.number) { try { net.sent(false); } catch (eN) { } }
                     return;
                 }
                 /* a playing unit without the centre of this life (_lmCentreOk: its first own cell came
@@ -127,7 +127,7 @@
                      * its crazy double split holds the position, Pause. The keep-moving offset
                      * is the aim that went out (_lmAimSend, _lmKeepAim), not the raw cursor. */
                     const went = this._lmAimSend();
-                    if (net && me) { net.sent(went === true); net.aim(this, went === true ? 1 : 0); }
+                    if (net && me) { try { net.sent(went === true); net.aim(this, went === true ? 1 : 0); } catch (eN) { } }
                 } else {
                     /* "Inactive players" (lmMbInactiveMode, the rule of the inactive main player in
                      * LM.sendPosition): Stay still holds it at its own centre, Keep moving runs on by

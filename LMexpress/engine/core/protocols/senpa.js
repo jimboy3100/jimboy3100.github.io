@@ -709,8 +709,12 @@
                                 self._lmAbortPkt();
                             return;
                         }
-                        if (window.clientProfiler && window.clientProfiler.netOn)
-                            window.clientProfiler.net.commit(self); /* an accepted world update in the role timing (profiler-net.js) */
+                        if (window.clientProfiler && window.clientProfiler.netOn) {
+                            try {
+                                window.clientProfiler.net.commit(self);
+                            }
+                            catch (e) { }
+                        } /* an accepted world update in the role timing (profiler-net.js) */
                         if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld)) {
                             if (self._lmWuSame(_rxSock, _rxSeq) && self._lmAbortPkt)
                                 self._lmAbortPkt();

@@ -595,6 +595,18 @@ groups.on() && (() => {
     check("state: after the real onOpen and the first packet, _lmConnIs('live') equals connectionOpened with the socket open", live1 && liveSame() && L._lmConnIs('live'));
     const pn = pnet();
     check('115 P07: the real onMessage reports receipt then cb (bytes) to the role timing, also when the reading throws (which still throws); off, nothing (' + pn + ')', pn === 'rx,pk:7:5,rx,read,pk:7:6,threw');
+    /* #309 B-DIAG-05: throwing receive/packet never prevents onMessage dispatch or corrupts return */
+    {
+        const seen = [], ad0 = w.win['lmProtocolAdapterFor'], sk0 = L.socket;
+        w.win['lmProtocolAdapterFor'] = () => ({ onMessage: (_c, m) => { seen.push(m && m.data ? m.data.byteLength : -1); } });
+        w.win['clientProfiler'] = { netOn: true, net: { receive: () => { throw new Error('diag rx'); }, packet: () => { throw new Error('diag pk'); } } };
+        sk0.onmessage({ data: new ArrayBuffer(7) });
+        w.win['clientProfiler'] = { netOn: true, net: { receive: () => 1, packet: () => { throw new Error('diag pk2'); } } };
+        sk0.onmessage({ data: new ArrayBuffer(9) });
+        w.win['clientProfiler'] = undefined;
+        w.win['lmProtocolAdapterFor'] = ad0;
+        check('#309 B-DIAG-05: throwing net.receive/net.packet still dispatches main onMessage (' + seen.join() + ')', seen.join() === '7,9');
+    }
     w.now = 10000;
     s.readyState = 3;
     s.onclose({ code: 1006 });
@@ -8110,6 +8122,21 @@ groups.on() && (() => {
     clk.t = 150;
     runs5[2].then.ok('b');
     check('#136 DEP-01 captcha: with the role timing on, each check\'s wait from its request to its execute() (by class) and each execute() to its end are timed; off, none', calls.join() === 'wait 2 0,exec 100,wait 0 90,exec 30,wait 2 110' && runs5.map((r) => r.action).join() === 'A,P1,B', JSON.stringify({ calls, runs: runs5.map((r) => r.action) }));
+    /* #309 B-DIAG-05: throwing captchaWait/captchaExec never wedges _captchaV3Busy or blocks queued execute() */
+    runs5.length = 0;
+    const tokBad = [];
+    Object.assign(ctx5['clientProfiler'], {
+        netOn: true,
+        net: {
+            captchaWait: () => { throw new Error('diag capWait'); },
+            captchaExec: () => { throw new Error('diag capExec'); }
+        }
+    });
+    r5.requestCaptchaV3('C1', (t) => tokBad.push(String(t)), 0, false, { ...live5, quiet: true, prio: () => 1 });
+    r5.requestCaptchaV3('C2', (t) => tokBad.push(String(t)), 0, false, { ...live5, quiet: true, prio: () => 0 });
+    runs5[0].then.ok('tok1');
+    runs5[1].then.ok('tok2');
+    check('#309 B-DIAG-05: throwing captchaWait/captchaExec still completes both reCAPTCHA requests (' + tokBad.join() + ')', runs5.map((r) => r.action).join() === 'C1,C2' && tokBad.join() === 'tok1,tok2');
 })();
 /* a captcha request (opcodes 85 and 87, packet-dispatcher.js _lmOp85 / _lmOp87, the real methods) played
  * back in a replay asks for no captcha: the v2 window opened over the replay (its token went to no server)

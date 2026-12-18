@@ -58,8 +58,12 @@ var lmNetTick = (function () {
                         err = x;
                     }
                 }
-                if (P)
-                    P.tickEntry(performance.now() - te, e.rank, te - t0);
+                if (P) {
+                    try {
+                        P.tickEntry(performance.now() - te, e.rank, te - t0);
+                    }
+                    catch (xP) { }
+                }
             }
         }
         finally {
@@ -70,8 +74,12 @@ var lmNetTick = (function () {
             }
             catch (e) { }
         }
-        if (P)
-            P.tickRun(performance.now() - t0);
+        if (P) {
+            try {
+                P.tickRun(performance.now() - t0);
+            }
+            catch (xP) { }
+        }
         if (failed)
             throw err;
     }

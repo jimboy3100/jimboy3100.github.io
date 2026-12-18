@@ -20,7 +20,8 @@
             }
             /* the main connection's receive and cb in the role timing (core/world/profiler-net.js; off:
              * this one check); the finally reports it also when the family's reading throws */
-            var _lmNp = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmRxT = _lmNp ? _lmNp.receive(this) : -1;
+            var _lmNp = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmRxT = -1;
+            if (_lmNp) { try { _lmRxT = _lmNp.receive(this); } catch (eN) { _lmNp = null; } }
             var _lmFz = window.clientProfiler && window.clientProfiler.freeze;
             var _lmFs = 0;
             try { if (_lmFz && _lmFz.diagnosticOnly && _lmFz.enterScope) _lmFs = _lmFz.enterScope(0, 0); } catch (e) { }
@@ -52,7 +53,7 @@
                     try { _lmPhysicsTrace.afterReceive(this); }
                     catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
                 }
-                if (_lmNp) _lmNp.packet(this, _lmRxT, message instanceof DataView ? message : message && message.data);
+                if (_lmNp) { try { _lmNp.packet(this, _lmRxT, message instanceof DataView ? message : message && message.data); } catch (eN) { } }
             }
         },
         /* The one walk over a Senpa world update (onMessage opcode 20, raw: the whole packet with

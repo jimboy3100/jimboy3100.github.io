@@ -349,8 +349,12 @@ class Spect {
                 /* #116 A2: not a message of a socket quarantined since it was queued (a lost world
                  * delta, _lmQuarantineTileDelta, or the shed rule): its close is on the way */
                 if (sp.socket === sock && sp.connectionGeneration === gen && !(sp.socket && sp._lmTQShut === sp.socket)) {
-                    if (P)
-                        P.tileQWait(w, at);
+                    if (P) {
+                        try {
+                            P.tileQWait(w, at);
+                        }
+                        catch (eN) { }
+                    }
                     /* its receive time (GQ-R02): when it was queued, on the performance.now() clock
                      * of the stamps (#125 NET-10) */
                     sp._lmMsgRx = at;
@@ -391,8 +395,12 @@ class Spect {
                 }
             }
             finally {
-                if (P)
-                    P.tileQSlice(depth, performance.now() - t0, late);
+                if (P) {
+                    try {
+                        P.tileQSlice(depth, performance.now() - t0, late);
+                    }
+                    catch (eN) { }
+                }
             }
         }
     }
@@ -2126,8 +2134,12 @@ class Spect {
             this._lmBadWorldUpdate('compressed packet decode failed');
             return false;
         }
-        if (tz >= 0) /** @type {LmClientProfiler} on: tz was taken */
-            (window.clientProfiler).net.stage(this, 1, tz);
+        if (tz >= 0) {
+            try { /** @type {LmClientProfiler} on: tz was taken */
+                (window.clientProfiler).net.stage(this, 1, tz);
+            }
+            catch (eN) { }
+        }
         if (!message || message.length < 1) {
             this._lmDecodeError('empty decompressed packet');
             this._lmBadWorldUpdate('empty compressed delta');
@@ -2274,8 +2286,12 @@ class Spect {
             }
         }
         /* its stage split: the check pass (clientProfiler.net.stage) */
-        if (tApply >= 0) /** @type {LmClientProfiler} on: tApply was taken */
-            (window.clientProfiler).net.stage(this, 2, tApply);
+        if (tApply >= 0) {
+            try { /** @type {LmClientProfiler} on: tApply was taken */
+                (window.clientProfiler).net.stage(this, 2, tApply);
+            }
+            catch (eN) { }
+        }
         /* a world packet applied: the multibox search index kept is checked again before it is
          * searched (mb-food-dedup.js _lmMbGridFor) */
         if (typeof lmMbWorldPacket === 'function')
@@ -2850,8 +2866,12 @@ class Spect {
             if (mobileKill)
                 window._lmMobileBrowserFeedback('kill');
         }
-        if (tApply >= 0) /** @type {LmClientProfiler} on: tApply was taken */
-            (window.clientProfiler).net.apply(this, tApply);
+        if (tApply >= 0) {
+            try { /** @type {LmClientProfiler} on: tApply was taken */
+                (window.clientProfiler).net.apply(this, tApply);
+            }
+            catch (eN) { }
+        }
         return true;
     }
     /** @param {LmWuBuffer} view @param {number} at @returns {string} */

@@ -443,6 +443,14 @@ const run = (kind: string, pkts: number[][]) => { reset(L, kind); const out: str
     reset(L, 'private'); feed(LEG[0]); out.push(seq.splice(0).join('.'));
     delete L.g['clientProfiler']; delete L.g['_lmHooks'];
     check('115 P07: an accepted world update reports net.commit before worldCommitted (agar.io, legacy); a refused one nothing (' + out.join('|') + ')', out.join('|') === 'net.mt||net.mt');
+    /* #309 B-DIAG-05: throwing net.commit never aborts worldCommitted or world acceptance */
+    L.g['clientProfiler'] = { netOn: true, net: { commit: () => { throw new Error('diag commit boom'); } } };
+    L.g['_lmHooks'] = { has: (n: string) => n === 'worldCommitted', emit: (n: string, d: { conn: unknown; cells: unknown; pop: unknown }) => { seq.push(n === 'worldCommitted' && d.conn === L ? 'mt' : 'mt?'); } };
+    const throwOut: string[] = [];
+    reset(L, 'agario'); feed(AG[0]); throwOut.push(seq.splice(0).join('.'));
+    reset(L, 'private'); feed(LEG[0]); throwOut.push(seq.splice(0).join('.'));
+    delete L.g['clientProfiler']; delete L.g['_lmHooks'];
+    check('#309 B-DIAG-05: throwing net.commit still completes worldCommitted (agar.io, legacy) (' + throwOut.join('|') + ')', throwOut.join('|') === 'mt|mt');
 }
 
 /* ---- 1. golden packets: the same world as the parser before these checks ---- */
@@ -2340,6 +2348,27 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
             check('#125 NET-06: tile queue backstop by bytes and by count (' + res.join(' ') + '; handled ' + handled.join() + ')',
                 byBytes && huge && thrown && byCount && Q.renewed - r0 === 4 && res.every((x) => /ok$/.test(x)) && Q.bytes === 0 &&
                 res.join(' ').replace(/:\d+\//g, ':') === 'below:850/ok bytes:50/ok huge:50/ok throw:50/ok count:0/ok drain:0/ok' && handled.join() === 'f0,f1');
+        }
+        /* #309 B-DIAG-05: throwing tile-queue diagnostics never drop receipt queueing or slice handling */
+        {
+            const ctxObj = ctx as unknown as { clientProfiler?: unknown };
+            const prevProf = ctxObj.clientProfiler;
+            const h = mk(ctx, { tile: 10 });
+            handled.length = 0;
+            h.onmessage = (m) => { handled.push(String(m.data)); clock += 1; };
+            ctxObj.clientProfiler = {
+                netOn: true,
+                net: {
+                    receive: () => { throw new Error('diag tile rx'); },
+                    tileQWait: () => { throw new Error('diag tile wait'); },
+                    tileQSlice: () => { throw new Error('diag tile slice'); }
+                }
+            };
+            send(h, 'd0', 'd1');
+            pump();
+            ctxObj.clientProfiler = prevProf;
+            check('#309 B-DIAG-05: throwing receive/tileQWait/tileQSlice still queues and drains tile messages',
+                handled.join() === 'd0,d1' && Q.head === 0 && Q.q.length === 0);
         }
     }
     /* 115 P16 L1: the tile queue over rounds through its MessageChannel (a slice runs when its posted
