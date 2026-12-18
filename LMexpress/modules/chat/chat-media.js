@@ -135,18 +135,22 @@
         }
         window.lmUtil.lsSet(key, val);
     }
+    /** Shared body of setPicData/setYtData; winKey is the (differing) lmWinSet key. */
+    function syncDataSlot(n, prefix, winKey, sendPrefix) {
+        var $ = window.jQuery || window.$;
+        if ($ && typeof document !== 'undefined' && document && typeof document.getElementById === 'function' && !document.getElementById(prefix + n + 'data') && !$('#' + prefix + n + 'data').length)
+            return;
+        var raw = $ ? $('#' + prefix + n + 'data').val() : '';
+        var val = raw != null ? String(raw) : '';
+        window.lmWinSet(winKey, val);
+        saveSlot(prefix + n + 'data', prefix + n + 'dataimg', val);
+        if ($ && $('#' + sendPrefix + n).length) {
+            $('#' + sendPrefix + n).attr('data-original-title', val);
+        }
+    }
     /** @param {number | string} n slot 1-6 */
     function setPicData(n) {
-        var $ = window.jQuery || window.$;
-        if ($ && typeof document !== 'undefined' && document && typeof document.getElementById === 'function' && !document.getElementById('pic' + n + 'data') && !$('#pic' + n + 'data').length)
-            return;
-        var raw = $ ? $('#pic' + n + 'data').val() : '';
-        var val = raw != null ? String(raw) : '';
-        window.lmWinSet('pic' + n + 'dataimg', val);
-        saveSlot('pic' + n + 'data', 'pic' + n + 'dataimg', val);
-        if ($ && $('#sendicon' + n).length) {
-            $('#sendicon' + n).attr('data-original-title', val);
-        }
+        syncDataSlot(n, 'pic', 'pic' + n + 'dataimg', 'sendicon');
     }
     /** @param {number | string} n slot 1-6 */
     function setPicUrl(n) {
@@ -188,16 +192,7 @@
     }
     /** @param {number | string} n slot 1-6 */
     function setYtData(n) {
-        var $ = window.jQuery || window.$;
-        if ($ && typeof document !== 'undefined' && document && typeof document.getElementById === 'function' && !document.getElementById('yt' + n + 'data') && !$('#yt' + n + 'data').length)
-            return;
-        var raw = $ ? $('#yt' + n + 'data').val() : '';
-        var val = raw != null ? String(raw) : '';
-        window.lmWinSet('yt' + n + 'data', val);
-        saveSlot('yt' + n + 'data', 'yt' + n + 'dataimg', val);
-        if ($ && $('#sendyt' + n).length) {
-            $('#sendyt' + n).attr('data-original-title', val);
-        }
+        syncDataSlot(n, 'yt', 'yt' + n + 'data', 'sendyt');
     }
     /** @param {number | string} n slot 1-6 */
     function setYtUrl(n) {

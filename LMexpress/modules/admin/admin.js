@@ -180,28 +180,19 @@
         if (typeof window.BannedUIDS === 'function')
             window.BannedUIDS();
     }
-    function disconnect2min() {
+    function adminRejoin(region, okKey) {
         if (window.AdminRights == 1) {
-            window.commandMsg = 'EU-London';
+            window.commandMsg = region;
             window.otherMsg = '';
             if (dosendadmincommand() && window.toastr)
-                toastr.info(xT('lmx.ex.adminRejoinAsk'));
+                toastr.info(xT(okKey));
         }
         else if (window.toastr) {
             toastr.info(xT('lmx.ex.somethingWrong'));
         }
     }
-    function disconnectnow() {
-        if (window.AdminRights == 1) {
-            window.commandMsg = 'RU-Russia';
-            window.otherMsg = '';
-            if (dosendadmincommand() && window.toastr)
-                toastr.info(xT('lmx.ex.adminRejoinNow'));
-        }
-        else if (window.toastr) {
-            toastr.info(xT('lmx.ex.somethingWrong'));
-        }
-    }
+    function disconnect2min() { adminRejoin('EU-London', 'lmx.ex.adminRejoinAsk'); }
+    function disconnectnow() { adminRejoin('RU-Russia', 'lmx.ex.adminRejoinNow'); }
     function showstatsphp2() {
         var themeUrl = (LM.theme && LM.theme.themeUrl) || window.lmThemeUrl;
         window.open(typeof themeUrl === 'function' ? themeUrl('https://www.legendmod.ml/monitor/') : 'https://www.legendmod.ml/monitor/', '_blank');

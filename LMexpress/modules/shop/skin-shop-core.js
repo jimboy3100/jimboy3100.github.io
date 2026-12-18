@@ -201,6 +201,20 @@
             skinShopFiltered = keyedSkins.map(function (k) { return k.skin; });
             return skinShopFiltered;
         }
+        /** Centred empty-grid message (optional smaller hint line) plus zeroed counters; callers return after. */
+        function showEmptySkinGrid(gridEl, headHtml, hintHtml) {
+            gridEl.innerHTML =
+                '<div style="grid-column:1/-1;text-align:center;padding:30px;color:' +
+                    getShopTheme().tc2 + ';font-size:13px;">' +
+                    headHtml +
+                    (hintHtml === undefined ? '' : '<br>' +
+                        '<span style="font-size:11px;color:' + getShopTheme().tc2 +
+                        ';">' + hintHtml + '</span>') +
+                    '</div>';
+            $('#skinCount').text(0);
+            $('#skinTotal').text(0);
+            $('#skinLoadMore').hide();
+        }
         function _removeSkinLibBox() {
             var stale = document.getElementById('lmSkinLibBox');
             if (stale && stale.parentNode)
@@ -297,27 +311,11 @@
                 });
             }
             if (currentFilter === 'owned' && skinShopFiltered.length === 0) {
-                grid.innerHTML =
-                    '<div style="grid-column:1/-1;text-align:center;padding:30px;color:' +
-                        getShopTheme().tc2 + ';font-size:13px;">' +
-                        _lmsdE('lmx.sd.noOwned') + '<br>' +
-                        '<span style="font-size:11px;color:' + getShopTheme().tc2 +
-                        ';">' + _lmsdT('lmx.sd.noOwnedHint') + '</span></div>';
-                $('#skinCount').text(0);
-                $('#skinTotal').text(0);
-                $('#skinLoadMore').hide();
+                showEmptySkinGrid(grid, _lmsdE('lmx.sd.noOwned'), _lmsdT('lmx.sd.noOwnedHint'));
                 return;
             }
             if (currentFilter === 'new' && skinShopFiltered.length === 0) {
-                grid.innerHTML =
-                    '<div style="grid-column:1/-1;text-align:center;padding:30px;color:' +
-                        getShopTheme().tc2 + ';font-size:13px;">' +
-                        '&#x2705; ' + _lmsdE('lmx.sd.upToDate') + '<br>' +
-                        '<span style="font-size:11px;color:' + getShopTheme().tc2 +
-                        ';">' + _lmsdE('lmx.sd.noNewSkins') + '</span></div>';
-                $('#skinCount').text(0);
-                $('#skinTotal').text(0);
-                $('#skinLoadMore').hide();
+                showEmptySkinGrid(grid, '&#x2705; ' + _lmsdE('lmx.sd.upToDate'), _lmsdE('lmx.sd.noNewSkins'));
                 return;
             }
             /* When viewing All Skins, record the current max gameplayId so the
@@ -329,14 +327,7 @@
             /* a search with no result showed an empty grid */
             if (!skinShopFiltered || skinShopFiltered.length === 0) {
                 var _lmQ = String($('#skinSearchBar').val() || '').trim();
-                grid.innerHTML =
-                    '<div style="grid-column:1/-1;text-align:center;padding:30px;color:' +
-                        getShopTheme().tc2 + ';font-size:13px;">' +
-                        (_lmQ ? _lmsdE('lmx.sd.nomatch', [_lmQ]) : _lmsdE('lmx.sd.none')) +
-                        '</div>';
-                $('#skinCount').text(0);
-                $('#skinTotal').text(0);
-                $('#skinLoadMore').hide();
+                showEmptySkinGrid(grid, _lmQ ? _lmsdE('lmx.sd.nomatch', [_lmQ]) : _lmsdE('lmx.sd.none'));
                 return;
             }
             renderSkinPage(false);

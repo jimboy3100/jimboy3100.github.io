@@ -1575,16 +1575,7 @@ var LmVoiceCoreLib = (function () {
                         await pc.setLocalDescription(answer);
                         if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                             return;
-                        var ld = pc.localDescription;
-                        if (ld) {
-                            if (!self.sendSignalFn({
-                                epoch: roster.epoch,
-                                peer: signal.peer,
-                                description: typeof ld.toJSON === 'function' ? ld.toJSON() : { type: ld.type, sdp: ld.sdp }
-                            })) {
-                                throw new Error(tr('signalFailed'));
-                            }
-                        }
+                        self.sendLocalDescription(pc, roster.epoch, signal.peer);
                     }
                 }
                 else if (signal.candidate) {
@@ -1712,6 +1703,19 @@ var LmVoiceCoreLib = (function () {
                     return !this.isPeerBlockedFn(info);
             }
             return false;
+        }
+        // Sends the connection's local description to a peer; throws when the signal channel refuses it.
+        sendLocalDescription(pc, epoch, peer) {
+            var ld = pc.localDescription;
+            if (!ld)
+                return;
+            if (!this.sendSignalFn({
+                epoch: epoch,
+                peer: peer,
+                description: typeof ld.toJSON === 'function' ? ld.toJSON() : { type: ld.type, sdp: ld.sdp }
+            })) {
+                throw new Error(tr('signalFailed'));
+            }
         }
         // Deferred work must honor the latest admission policy, not the
         // roster snapshot that existed when the work was queued.
@@ -1970,16 +1974,7 @@ var LmVoiceCoreLib = (function () {
                     await pc.setLocalDescription(offer);
                     if (!isCurrent() || !self.peerCurrent(info.id, p))
                         return;
-                    var offerDesc = pc.localDescription;
-                    if (offerDesc) {
-                        if (!self.sendSignalFn({
-                            epoch: roster.epoch,
-                            peer: info.id,
-                            description: typeof offerDesc.toJSON === 'function' ? offerDesc.toJSON() : { type: offerDesc.type, sdp: offerDesc.sdp }
-                        })) {
-                            throw new Error(tr('signalFailed'));
-                        }
-                    }
+                    self.sendLocalDescription(pc, roster.epoch, info.id);
                 }
             }, function () {
                 self.recoverPeer(info.id, p);

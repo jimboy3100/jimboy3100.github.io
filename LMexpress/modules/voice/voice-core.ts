@@ -1763,7 +1763,7 @@ var LmVoiceCoreLib = (function () {
         }
 
         // Sends the connection's local description to a peer; throws when the signal channel refuses it.
-        private sendLocalDescription(pc: RTCPeerConnection, epoch: string, peer: number): void {
+        private sendLocalDescription(pc: RTCPeerConnection, epoch: string, peer: string): void {
             var ld = pc.localDescription;
             if (!ld) return;
             if (!this.sendSignalFn({
