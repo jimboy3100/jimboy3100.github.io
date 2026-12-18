@@ -269,6 +269,7 @@ interface LmApplication {
     _lmQuickValid(r: LmQuickRequest): boolean;
     _lmQuickAlive(r: LmQuickRequest): boolean;
     _lmQuickReady(r: LmQuickRequest): boolean;
+    _lmClearSpawnDispatch(lm?: LmConnection | null): void;
     _lmQuickDispatchPlayOnce(r: LmQuickRequest): 'queued' | 'waiting' | 'refused';
     _lmQuickFinish(r: LmQuickRequest, result: LmQuickResult, why?: string): void;
     _lmQuickCancel(why?: string): void;

@@ -123,9 +123,14 @@
             return !!(lm.isSocketOpen ? lm.isSocketOpen() : (lm.socket && lm.socket.readyState === 1)) &&
                 (!lm.connectionIntegrity || !!lm.clientKey);
         },
+        /* the one clearer of _lmLastSpawnDispatch (read below and by the multibox P1 focus): the next Play sets it afresh */
+        _lmClearSpawnDispatch(lm?: LmConnection | null) {
+            lm = lm || window.legendmod;
+            if (lm) lm._lmLastSpawnDispatch = null;
+        },
         _lmQuickDispatchPlayOnce(r) {
             var lm = r.target;
-            if (lm) lm._lmLastSpawnDispatch = null;
+            this._lmClearSpawnDispatch(lm);
             /* the play gate holds Play while the server connects, is closed or stalls: wait for it,
              * never press past it (master.setNick below would). A world stall alone does not hold the
              * dead player's one Play on a connection that still works, as it does not hold the menu's

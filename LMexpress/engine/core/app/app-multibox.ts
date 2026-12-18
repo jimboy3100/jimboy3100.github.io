@@ -222,7 +222,7 @@
                     if (typeof lmMbPlayers.noteP1Focus === 'function') lmMbPlayers.noteP1Focus();
                     if (!inFlight) {
                         if (selOrigin) lmMbPlayers.noteP1Play();
-                        if (legendmod) legendmod._lmLastSpawnDispatch = null;
+                        this._lmClearSpawnDispatch(legendmod);
                         this._lmBackgroundPlayDispatch = true;
                         this._lmManualPlayDispatch = true;
                         try {

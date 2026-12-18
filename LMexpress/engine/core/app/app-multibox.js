@@ -255,8 +255,7 @@
                     if (!inFlight) {
                         if (selOrigin)
                             lmMbPlayers.noteP1Play();
-                        if (legendmod)
-                            legendmod._lmLastSpawnDispatch = null;
+                        this._lmClearSpawnDispatch(legendmod);
                         this._lmBackgroundPlayDispatch = true;
                         this._lmManualPlayDispatch = true;
                         try {

@@ -2984,6 +2984,7 @@ groups.on() && (() => {
             const app = Object.assign(new Function(...Object.keys(env), wsStyleSrc + '\nreturn ({' + smbSrc + ',\n' + onPlaySrc + ',\n' + sessAddrSrc + '});')(...Object.values(env)), {
                 ws: wsUrl,
                 hideMenu() { hidMenu++; },
+                _lmClearSpawnDispatch() { lm._lmLastSpawnDispatch = null; },
                 play() { played++; },
                 onSpectate() { }, onCreate() { }, joinParty() { }, onJoin() { },
                 hideAll() { }

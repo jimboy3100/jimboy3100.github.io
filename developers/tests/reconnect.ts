@@ -3053,6 +3053,7 @@ groups.on() && (() => {
             const app = Object.assign((new Function(...Object.keys(env), wsStyleSrc + '\nreturn ({' + smbSrc + ',\n' + onPlaySrc + ',\n' + sessAddrSrc + '});') as (...a: unknown[]) => { setMainButtons(): void; onPlay(): void })(...Object.values(env)), {
                 ws: wsUrl,
                 hideMenu() { hidMenu++; },
+                _lmClearSpawnDispatch() { (lm as { _lmLastSpawnDispatch?: unknown })._lmLastSpawnDispatch = null; },
                 play() { played++; },
                 onSpectate() {}, onCreate() {}, joinParty() {}, onJoin() {},
                 hideAll() {}

@@ -108,7 +108,7 @@
              * way: the switch keys press no second one for it before P1 spawns (lmMbPlayers.noteP1Play,
              * #120); not a Play while P1 plays (back to the game) nor in a replay */
             if (!_lmInReplay && !legendmod.play && legendmod.socket && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.noteP1Play === 'function') lmMbPlayers.noteP1Play();
-            if (legendmod) legendmod._lmLastSpawnDispatch = null;
+            this._lmClearSpawnDispatch(legendmod);
             this.play();
             if (!this._lmBackgroundPlayDispatch) this.hideMenu();
             /* agar.io's own key handler is not installed (window.addKeyListeners below spectateBlind) */

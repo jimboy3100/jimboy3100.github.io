@@ -117,8 +117,7 @@
              * #120); not a Play while P1 plays (back to the game) nor in a replay */
             if (!_lmInReplay && !legendmod.play && legendmod.socket && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.noteP1Play === 'function')
                 lmMbPlayers.noteP1Play();
-            if (legendmod)
-                legendmod._lmLastSpawnDispatch = null;
+            this._lmClearSpawnDispatch(legendmod);
             this.play();
             if (!this._lmBackgroundPlayDispatch)
                 this.hideMenu();

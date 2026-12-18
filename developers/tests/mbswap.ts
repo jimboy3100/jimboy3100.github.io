@@ -234,7 +234,7 @@ function env(o?: { focus?: number | null; mainAlive?: boolean; units?: number; s
     vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = 0; this.respawns = 0; this.socket = {}; }\n' +
         'getOwnPlayerCells() { return new Array(this.cells); }\ncalculatePlayerMassAndPosition() { }\nrespawn() { this.respawns++; }\n' +
         spectMethods.join('\n') + '\n}\n' +
-        'var application = window.application = { hideMenu() { }, showMenu() { window.menuShown++; }, cacheCustomSkin() { }, mbSlots: [0, 1, 2], selectedOldProfile: 0,\n' +
+        'var application = window.application = { hideMenu() { }, showMenu() { window.menuShown++; }, _lmClearSpawnDispatch() { legendmod._lmLastSpawnDispatch = null; }, cacheCustomSkin() { }, mbSlots: [0, 1, 2], selectedOldProfile: 0,\n' +
         appMethods.join(',\n') + '};\n' +
         'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: true }, LM = legendmod;\n' +
         'var profiles = [], ogarcopythelb = {}; function play() { legendmod.play = true; }', ctx);
@@ -1563,7 +1563,7 @@ if (groups.on()) {
  * closed every unit. Without units it reconnects as before. */
 if (groups.on()) {
     const fns = ['function getActiveSpect(', 'function lmActiveUnit('].map((m) => block(v4, m));
-    const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {', '        _lmQuickAuthPending(conn) {'].map((m) => block(v4, m));
+    const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmClearSpawnDispatch(lm) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {', '        _lmQuickAuthPending(conn) {'].map((m) => block(v4, m));
     /* the menu: one enabled guest Play button (_lmTriggerMenuPlay presses only a real, enabled one) */
     const playDoc = 'var __playBtn = { disabled: false, closest() { return null; }, classList: { contains() { return false; } }, style: {} };\n' +
         'var document = window.document = { getElementById() { return null; }, querySelectorAll(s) { return s === ".btn-play-guest" ? [__playBtn] : []; } };\n';

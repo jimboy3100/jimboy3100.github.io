@@ -2788,6 +2788,7 @@ if (groups.on()) {
 ctx.legendmod = ctx.ogario = { showFood: true, _lmFoodAutoHid: false, play: true };
 const F = vm.runInContext('({\n' + mainAst.span('setShowFood') + mainAst.span('onPlay', 'join') + '\n})', ctx);
 F.play = F.hideMenu = F.onJoin = F.sendPlayerJoin = function () { };
+F._lmClearSpawnDispatch = function () { };
 /* the food drawn (drawFood): the player's choice showFood unless Auto hide food hides it (#266 FX-RENDER-18) */
 const foodDrawn = () => rd(ctx.ogario, 'showFood') === true && rd(ctx.ogario, '_lmFoodAutoHid') !== true;
 S.autoHideFood = true;
