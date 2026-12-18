@@ -10,7 +10,7 @@
  *    or gameplay waits for it, and a blocked or failed beacon changes nothing. The token is Cloudflare's public
  *    site token for browser HTML, not an API credential. Cookieless: no storage, no identifier of ours.
  * 2. Website measurement (Stage B, WA-04/WA-05), opt-in only: nothing is sent and nothing is stored before the
- *    visitor allows it in the notice (or on privacy.html); the default is no measurement. Allowed, the tab keeps
+ *    visitor allows it on privacy.html (no popup notice is shown on site pages or play.html); the default is no measurement. Allowed, the tab keeps
  *    its session state in sessionStorage (this tab only; no persistent identifier, no fingerprint) and sends, once
  *    per session each, small batches to api.legendmod.ml/wa/v1/collect (server/lm-server/web-events.ts, daily
  *    aggregates only): the entry (landing path, referring host, ?ref= and utm codes captured on entry, before any
@@ -41,7 +41,7 @@
     type Timer = ReturnType<typeof setTimeout>;
     interface Dims { p: string; rh: string; ref?: string; us?: string; um?: string; uc?: string }
     interface Session { s: number; l: number; d: Dims; m: Record<string, number>; vis: number; pl: number }
-    var hostWin = win as Window & { __lmWebAnalytics?: number; lmT?: (key: string) => string };
+    var hostWin = win as Window & { __lmWebAnalytics?: number };
 
     function eligible(): boolean {
         var loc = win.location;
@@ -50,7 +50,7 @@
         if (/^\/(?:monitor|quarantine)\//i.test(loc.pathname)) return false;
         return true;
     }
-    /* Global Privacy Control / Do Not Track: no beacon, no notice and no measurement; the privacy page's controls
+    /* Global Privacy Control / Do Not Track: no beacon and no measurement; the privacy page's controls
      * and its state still work (WA-R09: the state shown says off) */
     function signal(): boolean {
         var nav = win.navigator as Navigator & { globalPrivacyControl?: boolean };
@@ -86,9 +86,6 @@
     var memChoice = '';
     var bus: BroadcastChannel | null = null;
 
-    function tr(key: string, english: string): string {
-        try { var s = typeof hostWin.lmT === 'function' ? hostWin.lmT(key) : ''; return s && s !== key ? s : english; } catch (_) { return english; }
-    }
     function clock(): number { return win.performance && typeof win.performance.now === 'function' ? win.performance.now() : Date.now(); }
     function getChoice(): string {
         try { return win.localStorage.getItem(CHOICE) || ''; } catch (_) { return 'blocked'; }
@@ -251,7 +248,7 @@
         if (hooked || !ev || typeof ev.on !== 'function') return;
         hooked = true;
         ev.on('connectionReady', function (d) { if (d && d.context === 'live') mark('ready'); });
-        ev.on('playerSpawned', function (d) { closeNotice(); if (session && d && d.context === 'live') { mark('play'); playGo(); } });
+        ev.on('playerSpawned', function (d) { if (session && d && d.context === 'live') { mark('play'); playGo(); } });
         ev.on('playerDied', function (d) { if (d && (d.scope === 'all' || !(d.living > 0))) playStop(false); });
         ev.on('disconnect', function () { playStop(false); });
         ev.on('serverChange', function () { playStop(false); });
@@ -292,10 +289,8 @@
         try { if (bus) bus.postMessage({ c: memChoice, s: stored }); } catch (_) { /* the storage event still tells the other tabs */ }
         apply();
     }
-    /* the choice now in force, after a choice here or in another tab of this origin */
+    /* the choice now in force, after a change on privacy.html or in another tab of this origin */
     function apply(): void {
-        var c = getChoice();
-        if (c === '1' || c === '0' || memChoice) closeNotice();
         if (allowed()) start(); else stop();
         showState();
     }
@@ -325,44 +320,6 @@
         } catch (_) { bus = null; }
     }
 
-    /* the opt-in notice: the invitation banner's look, bottom left, small, never over the game while playing */
-    function closeNotice(): void {
-        var n = doc.getElementById('lm-wa-consent');
-        if (n && n.parentNode) n.parentNode.removeChild(n);
-    }
-    function showNotice(): void {
-        if (doc.getElementById('lm-wa-consent') || !doc.body || stillPlaying()) return;
-        var box = doc.createElement('div');
-        box.id = 'lm-wa-consent';
-        box.setAttribute('role', 'region');
-        box.setAttribute('aria-label', tr('site.measureTitle', 'Website measurement'));
-        box.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:999998;max-width:min(380px,calc(100vw - 24px));box-sizing:border-box;' +
-            'background:linear-gradient(135deg,#01d9cc,#7c3aed);color:#fff;border-radius:8px;padding:12px 14px;' +
-            'font-family:"Segoe UI",Arial,sans-serif;font-size:13px;line-height:1.4;box-shadow:0 4px 18px rgba(0,0,0,0.35);';
-        var text = doc.createElement('div');
-        text.textContent = tr('site.measureNotice', 'Help improve Legend Mod? If you allow it, we count without cookies or any identifier which links bring visitors, how long pages stay open and whether a first game starts. Only totals are kept.') + ' ';
-        var link = doc.createElement('a');
-        link.href = '/privacy.html#website-measurement';
-        link.textContent = tr('site.measurePrivacy', 'Privacy notice');
-        link.style.cssText = 'color:#fff;text-decoration:underline;';
-        text.appendChild(link);
-        var row = doc.createElement('div');
-        row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:8px;';
-        var button = function (label: string, allow: boolean): HTMLButtonElement {
-            var b = doc.createElement('button');
-            b.type = 'button';
-            b.textContent = label;
-            b.style.cssText = 'background:' + (allow ? '#fff;color:#4c1d95;' : 'rgba(0,0,0,0.22);color:#fff;') + 'border:1px solid rgba(255,255,255,0.6);border-radius:4px;' +
-                'cursor:pointer;font:inherit;font-weight:600;padding:4px 12px;';
-            b.addEventListener('click', function () { choose(allow); });
-            return b;
-        };
-        row.appendChild(button(tr('site.measureDecline', 'No thanks'), false));
-        row.appendChild(button(tr('site.measureAllow', 'Allow'), true));
-        box.appendChild(text);
-        box.appendChild(row);
-        doc.body.appendChild(box);
-    }
     /* privacy.html: [data-lm-wa-choice="1|0"] buttons change the choice; of the [data-lm-wa-state="on|off"] texts
      * (translated by the page's data-i18n) the one that is true is shown */
     function showState(): void {
@@ -391,7 +348,6 @@
              * is retired, so a later page without the signal does not resume it */
             if (!allowed()) { try { win.sessionStorage.removeItem(SESSION); } catch (_) { /* nothing kept */ } }
             if (c === '1') start();
-            else if (c === '' && !signal() && !doc.querySelector('[data-lm-wa-choice]')) { showNotice(); hook(); }
         } catch (_) { /* measurement never breaks a page */ }
     }
     try {

@@ -6,8 +6,8 @@
  *     cache, coalescing, the upstream budget, stale-while-error, not configured, and no credential in any answer;
  *  3. server.ts serves /history/website only behind the monitor key check;
  *  4. the Monitor Website page: CSV cells are spreadsheet-safe (LMMonitorCommon.csvCell);
- *  5. Stage B in the browser (lib/lm-web-analytics.js, fake DOM, storage, timers and LMEvents): the opt-in notice,
- *     nothing sent or stored before the choice, campaign capture, visible-time marks, sessions and the 30 minute
+ *  5. Stage B in the browser (lib/lm-web-analytics.js, fake DOM, storage, timers and LMEvents): no popup notice shown,
+ *     nothing sent or stored before opt-in via privacy.html, campaign capture, visible-time marks, sessions and the 30 minute
  *     boundary, the funnel from the authoritative lifecycle (live only, once per session), blocked requests;
  *  6. Stage B intake (server/lm-server/web-events.js): strict schema, registry, aggregates without identifiers,
  *     report denominators, rate limits, daily key bound, retention, admin key;
@@ -433,16 +433,18 @@ function measureEnv(opts: { path?: string; search?: string; referrer?: string; g
 }
 const events = (env: MeasureEnv): string[] => env.sent.flatMap((s) => s.body.e);
 {
-    /* no choice yet: the notice, nothing sent, nothing stored in the session */
-    const a = measureEnv({ path: '/', search: '?utm_source=discord&utm_medium=social&utm_campaign=discord-dec&ref=Jimboy&x=1', referrer: 'https://chatgpt.com/c/123?q=secret' });
+    /* no choice yet: no popup notice is shown, nothing sent, nothing stored in the session until opted in on privacy.html */
+    const sharedInit = new Map<string, string>();
+    const a = measureEnv({ path: '/', search: '?utm_source=discord&utm_medium=social&utm_campaign=discord-dec&ref=Jimboy&x=1', referrer: 'https://chatgpt.com/c/123?q=secret', local: sharedInit });
     a.run();
     a.advance(120000);
-    const notice = a.notice();
-    check('consent: an opt-in notice is shown and nothing is sent or stored before the choice',
-        !!notice && notice.attrs['role'] === 'region' && a.sent.length === 0 && a.sessionStore.size === 0 && !a.local.has('lm_wa_measure'), { sent: a.sent, session: [...a.sessionStore] });
-    const buttons = notice ? notice.children[1]?.children || [] : [];
-    buttons[1]?.click();
-    check('consent: Allow keeps the choice and removes the notice', a.local.get('lm_wa_measure') === '1' && !a.notice());
+    check('consent: no popup notice is shown on public pages and nothing is sent or stored before opt-in',
+        !a.notice() && a.sent.length === 0 && a.sessionStore.size === 0 && !a.local.has('lm_wa_measure'), { notice: a.notice(), sent: a.sent, session: [...a.sessionStore] });
+    const privOpt = measureEnv({ path: '/privacy.html', controls: true, local: sharedInit, clock: a.clock });
+    privOpt.run();
+    privOpt.controls[0]?.click();
+    a.fireWin('storage', { key: 'lm_wa_measure', newValue: '1' });
+    check('consent: allowing measurement starts without any popup notice', a.local.get('lm_wa_measure') === '1' && !a.notice());
     a.advance(5000);
     const first = a.sent[0];
     check('campaign: captured on entry (ref and utm codes), only the referring host, no query or path of it',
@@ -478,11 +480,11 @@ const events = (env: MeasureEnv): string[] => env.sent.flatMap((s) => s.body.e);
     check('session: after 30 minutes without activity a new session starts (entry again, no campaign carried)', events(c)[0] === 'entry' && c.sent[0]?.body.d['uc'] === undefined, c.sent[0]);
 }
 {
-    const d = measureEnv({ path: '/' });
+    const d = measureEnv({ path: '/privacy.html', controls: true });
     d.run();
-    d.notice()?.children[1]?.children[0]?.click();
+    d.controls[1]?.click();
     d.advance(3600000);
-    check('consent: No thanks keeps "0", removes the notice, nothing is ever sent', d.local.get('lm_wa_measure') === '0' && !d.notice() && d.sent.length === 0 && d.sessionStore.size === 0);
+    check('consent: Stop measurement keeps "0", no notice shown, nothing is ever sent', d.local.get('lm_wa_measure') === '0' && !d.notice() && d.sent.length === 0 && d.sessionStore.size === 0);
     const again = measureEnv({ path: '/', local: d.local });
     again.run();
     check('consent: a declined visitor is not asked again', !again.notice() && again.sent.length === 0);
@@ -553,7 +555,7 @@ const events = (env: MeasureEnv): string[] => env.sent.flatMap((s) => s.body.e);
     notice.run();
     const shown = !!notice.notice();
     notice.emit('playerSpawned', { role: 'main', living: 1 });
-    check('play.html: the notice closes (no decision) when a game starts, nothing is sent', shown && !notice.notice() && notice.sent.length === 0 && !notice.local.has('lm_wa_measure'));
+    check('play.html: no notice is shown before or during gameplay, and nothing is sent without opt-in', !shown && !notice.notice() && notice.sent.length === 0 && !notice.local.has('lm_wa_measure'));
 }
 {
     /* WA-R01: a stop in another open tab of the same origin ends the collection here too */
