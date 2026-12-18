@@ -67,7 +67,7 @@
         }
         /* the price and purchase id below come from the shown config, the server charges today's price:
          * an older library version or a custom config does not buy (shop-config-validation.js; fail closed) */
-        if (!LM.shop._lmShopLiveConfigOk()) {
+        if (!LM.shop._lmShopLiveConfigOk?.()) {
             toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return false;
         }
@@ -421,7 +421,7 @@
             toastr.error(lmShopMsg('shop', !window.loggedIn ? 'lmx.sd.needLoginSkins' : !window.agarioEncodedUID ? 'lmx.sd.noPaymentUid' : 'lmx.sd.noConnJoin'));
             return false;
         }
-        if (!LM.shop._lmShopLiveConfigOk()) {
+        if (!LM.shop._lmShopLiveConfigOk?.()) {
             toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return false;
         }

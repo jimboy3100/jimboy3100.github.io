@@ -1224,7 +1224,7 @@
         }
         /* the price shown comes from the shown config, the server charges today's price: an older
          * library version or a custom config does not buy (shop-config-validation.js; fail closed) */
-        if (!LM.shop._lmShopLiveConfigOk!()) {
+        if (!LM.shop._lmShopLiveConfigOk?.()) {
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return;
         }
@@ -1266,7 +1266,7 @@
                 toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
                 return;
             }
-            if (!LM.shop._lmShopLiveConfigOk!()) {
+            if (!LM.shop._lmShopLiveConfigOk?.()) {
                 toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
                 return;
             }
