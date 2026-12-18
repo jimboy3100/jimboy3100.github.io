@@ -5765,7 +5765,7 @@ if (groups.on()) {
     /* #301 Stage 10a: actual main import handler, real command owner and durable revisions. */
     const im = open();
     const imAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js');
-    im.run("Object.assign(application,({" + imAst.symbol('importSettings') + "," + imAst.symbol('_lmImportCommandsLive') + "})); LM.settings.syncV2ImportCommands=lmSyncV2ImportCommands");
+    im.run("Object.assign(application,({" + imAst.symbol('importSettings') + "," + imAst.symbol('_lmImportCommandsLive') + "})); delete LM.settings.syncV2ImportBundle; LM.settings.syncV2ImportCommands=lmSyncV2ImportCommands");
     im.run("window._testImport={}; window._testWarnings=[]; window._testDone=[]; window.toastr={warning:function(m){_testWarnings.push(m)},error:function(m){_testWarnings.push(m)}}; window._lmG1tag=function(t,k){return k}; window._lmG1e=String; application._lmImportDone=function(n,f){_testDone.push([n,f])}; window.$=function(x){if(x==='#import-settings')return {blur:function(){},val:function(){return JSON.stringify(_testImport)}}; if(typeof x==='string'&&x.indexOf('#import-')===0)return {prop:function(){return true}}; if(typeof x==='string')return {each:function(fn){for(var k of Object.keys(_testCommandInput))fn.call({id:k,value:_testCommandInput[k]})}};return {attr:function(){return x.id},val:function(v){if(arguments.length)_testCommandInput[x.id]=v;else return _testCommandInput[x.id]}}};");
     const importCmd = (v) => im.run("window._testImport=" + J(v) + "; application.importSettings()");
     const oldImport = im.snap();
@@ -6788,6 +6788,32 @@ if (groups.on()) {
             physical.removeItem('lmMbProfileAcc');
         else
             physical.setItem('lmMbProfileAcc', s12bBeforeAcc);
+    }
+    /* #301 Stage 13: production LM.settings.syncV2* owners auto-wire on module load and language commits trigger syncPushNow on change only. */
+    {
+        const s13Store = physical.getItem('lmStore'), s13Lang = physical.getItem('languagemod');
+        physical._map.clear();
+        const prod = profileOpen();
+        const wiredKeys = ['syncV2CommitHistory', 'syncV2SaveLanguage', 'syncV2ResetStored', 'syncV2SaveProfilePlan',
+            'syncV2SaveScale', 'syncV2SaveBindings', 'syncV2ImportCommands', 'syncV2ImportBundle',
+            'syncV2SaveCommands', 'syncV2SaveGameplay', 'syncV2SaveTheme', 'syncV2ExportRemote',
+            'syncV2CommitRemote', 'syncV2CommitLegacyPull'];
+        const allWired = wiredKeys.every((k) => prod.run("typeof LM.settings." + k) === 'function');
+        prod.run("window._s13Pushes=[]; LM.settings.syncPushNow=function(imm){ window._s13Pushes.push(!!imm); };");
+        const pushFirst = prod.run("LM.settings.syncV2SaveLanguage('4')") === true;
+        const pushDup = prod.run("LM.settings.syncV2SaveLanguage('4')") === true;
+        const pushNext = prod.run("LM.settings.syncV2SaveLanguage('9')") === true;
+        const pushes = prod.run("window._s13Pushes");
+        check('#301 Stage 13 auto-wires all 14 LM.settings.syncV2* owners at boot and schedules syncPushNow on changed language choice only', allWired && pushFirst && pushDup && pushNext && J(pushes) === J([false, false]) &&
+            meta(prod.snap()).rows['locale.language']?.value === '9', J({ allWired, pushFirst, pushDup, pushNext, pushes, langRow: meta(prod.snap()).rows['locale.language'] }));
+        if (s13Store === null)
+            physical.removeItem('lmStore');
+        else
+            physical.setItem('lmStore', s13Store);
+        if (s13Lang === null)
+            physical.removeItem('languagemod');
+        else
+            physical.setItem('languagemod', s13Lang);
     }
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');

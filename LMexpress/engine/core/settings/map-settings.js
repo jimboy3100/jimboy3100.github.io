@@ -2935,7 +2935,15 @@ function lmSyncV2SaveLanguage(raw) {
         return false;
     try {
         var snap = store.syncV2Snapshot();
-        return !!snap && lmSyncV2CommitLocal(snap, { languagemod: raw }, ['locale.language']);
+        if (!snap)
+            return false;
+        var before = snap.sections['languagemod'] ?? null;
+        if (!lmSyncV2CommitLocal(snap, { languagemod: raw }, ['locale.language']))
+            return false;
+        if (before !== raw && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
+            window.LM.settings.syncPushNow(false);
+        }
+        return true;
     }
     catch (e) {
         return false;
@@ -3902,6 +3910,17 @@ function lmSyncV2CommitLegacyPull(remoteSections) {
 (function () {
     var lm = window.LM || (window.LM = {});
     var s = lm.settings || (lm.settings = {});
+    s.syncV2CommitHistory = lmSyncV2CommitHistory;
+    s.syncV2SaveLanguage = lmSyncV2SaveLanguage;
+    s.syncV2ResetStored = lmSyncV2ResetStored;
+    s.syncV2SaveProfilePlan = lmSyncV2SaveProfilePlan;
+    s.syncV2SaveScale = lmSyncV2SaveScale;
+    s.syncV2SaveBindings = lmSyncV2SaveBindings;
+    s.syncV2ImportCommands = lmSyncV2ImportCommands;
+    s.syncV2ImportBundle = lmSyncV2ImportBundle;
+    s.syncV2SaveCommands = lmSyncV2SaveCommands;
+    s.syncV2SaveGameplay = lmSyncV2SaveGameplay;
+    s.syncV2SaveTheme = lmSyncV2SaveTheme;
     s.syncV2ExportRemote = lmSyncV2ExportRemote;
     s.syncV2CommitRemote = lmSyncV2CommitRemote;
     s.syncV2CommitLegacyPull = lmSyncV2CommitLegacyPull;

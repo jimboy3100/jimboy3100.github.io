@@ -233,7 +233,7 @@
             var _lmTs = defaultSettings;
             /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
             if (typeof lmBagText === 'function') {
-                var _lmTsRows = lmBagRows(_lmTs), io = window.LM && window.LM.settings, v2 = io && io.syncV2SaveTheme;
+                var _lmTsRows = lmBagRows(_lmTs), io = window.LM && window.LM.settings, v2 = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && io && io.syncV2SaveTheme;
                 var _lmTsW = v2 ? v2(_lmTs, _lmTsRows, plan => this._lmHudKeep(_lmTs, plan)) :
                     lmBagText('ogarioThemeSettings', (window.lmStore || window.localStorage).getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
                 if (!_lmTsW) throw new Error('[LM] Versioned theme settings save refused.');

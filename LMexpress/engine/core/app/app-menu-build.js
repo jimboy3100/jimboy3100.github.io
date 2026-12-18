@@ -667,7 +667,7 @@
                      * another Undo (the button stays) */
                     /** @type {Record<string, unknown>} */
                     var failed = {}, nFailed = 0;
-                    var v2Atomic = !!(window.LM && window.LM.settings && window.LM.settings.syncV2SaveGameplay && window.lmStore && !application._lmSettingsReadBlocked);
+                    var v2Atomic = !!(window.LM && window.LM.settings && window.LM.settings.syncV2SaveGameplay && window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && !application._lmSettingsReadBlocked);
                     var v2Done = false;
                     if (snap) {
                         /* the snapshot can come from an import: only values that fit their setting

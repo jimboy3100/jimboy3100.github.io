@@ -152,7 +152,7 @@
                         /* #212: another tab's changes stay (lmBagText); a refused read or write notes nothing */
                         if (typeof lmBagText === 'function') {
                             var rows = lmBagRows(view), io = window.LM && window.LM.settings;
-                            var v2Save = io && io.syncV2SaveGameplay;
+                            var v2Save = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && io && io.syncV2SaveGameplay;
                             var w = v2Save ? v2Save(view, rows, this._lmSaveLocal) : lmBagText(name, (window.lmStore || window.localStorage).getItem(name), view, rows);
                             if (!w) throw new Error('[LM] Versioned gameplay settings save refused.');
                             if (!v2Save && w.text !== null) (window.lmStore || window.localStorage).setItem(name, w.text);
@@ -200,7 +200,7 @@
             } else if (_lmSyncTrack) { try { _lmSyncPrev = (window.lmStore || window.localStorage).getItem(name); } catch (eGet) { } }
             try {
                 var _lmSyncNext = JSON.stringify(option);
-                var v2io = window.LM && window.LM.settings;
+                var v2io = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && window.LM && window.LM.settings;
                 if (name === 'ogarioPlayerProfiles' && v2io && v2io.syncV2SaveProfilePlan) {
                     if (!v2io.syncV2SaveProfilePlan([{ key: name, raw: _lmSyncPrev, text: _lmSyncNext }], _lmSyncPrev !== _lmSyncNext)) throw new Error('[LM] Versioned profile save refused.');
                 } else if (name === 'scale_setting' && v2io && v2io.syncV2SaveScale) {

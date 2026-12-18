@@ -94,7 +94,7 @@
                 /* #301: opt-in import rollout. When syncV2ImportBundle is installed,
                  * coordinate all converted domains, local resources and HUD adoption;
                  * otherwise syncV2ImportCommands alone keeps refusing unconverted sections. */
-                if (_impIo?.syncV2ImportBundle) {
+                if (window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && _impIo?.syncV2ImportBundle) {
                     var _impPick = importKeys.filter(function (k) {
                         return Object.prototype.hasOwnProperty.call(importValue, k) && $('#import-' + k).prop('checked') && _impRefused.indexOf(k) < 0;
                     });
@@ -128,7 +128,7 @@
                         this._lmRenderBackendNotice(_impBun.rbNote);
                     return;
                 }
-                if (_impIo?.syncV2ImportCommands) {
+                if (window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && _impIo?.syncV2ImportCommands) {
                     _impAbort();
                     for (var key of importKeys) {
                         if (key !== 'ogarioCommands' && Object.prototype.hasOwnProperty.call(importValue, key) &&
@@ -1117,7 +1117,7 @@
          * @param {() => boolean | void} [removedHook] runs once the keys are removed, before the reload; false (or a
          * throw): its part of the reset was refused (#210 SET-R15), the removed keys come back and nothing reloads */
         _lmResetStoredSettings(keys, removedHook) {
-            var v2 = window.LM && window.LM.settings && window.LM.settings.syncV2ResetStored;
+            var v2 = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && window.LM && window.LM.settings && window.LM.settings.syncV2ResetStored;
             if (v2) {
                 var ok = false;
                 try {

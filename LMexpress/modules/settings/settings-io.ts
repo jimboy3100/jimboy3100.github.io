@@ -692,7 +692,7 @@
             if (bag === 'ogarioSettings' && typeof lmCellPhysicsRollback === 'function') lmCellPhysicsRollback(entry.diff, cur, del);
             /* A legacy history entry describes the old choice, not a new alias
              * mirror of the current canonical setting. Fold it before preview and commit. */
-            if (bag === 'ogarioSettings' && LM.settings?.syncV2CommitHistory) {
+            if (bag === 'ogarioSettings' && window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && LM.settings?.syncV2CommitHistory) {
                 for (var pair of [['virMassShots', 'virMassType'], ['shortMass', 'massFormat']]) {
                     var alias = pair[0]!, canonical = pair[1]!;
                     if (!Object.prototype.hasOwnProperty.call(entry.diff, alias) || Object.prototype.hasOwnProperty.call(entry.diff, canonical)) continue;
@@ -751,7 +751,7 @@
      * @param {string} id @returns {LmSettingsRollbackChange[] | null} */
     function previewRollback(id: string, snap?: LmSyncStorageSnapshot): LmSettingsRollbackChange[] | null {
         if (!snap) flushPendingEdits();
-        if (LM.settings?.syncV2CommitHistory && !snap) {
+        if (window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && LM.settings?.syncV2CommitHistory && !snap) {
             var latest = window.lmStore?.syncV2Snapshot();
             if (!latest) return null;
             snap = latest;
@@ -828,7 +828,7 @@
         if (twH && typeof twH.settle === 'function') { try { twH.settle(); } catch (eTw) { } }
         /* #276 A5-PERSIST-07: the restore the player confirmed, or none: another tab's change since (coalesced into
          * the same entry, or a newer entry) would be restored unseen; refused, the window shows the rows again */
-        var v2History = LM.settings?.syncV2CommitHistory;
+        var v2History = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 ? LM.settings?.syncV2CommitHistory : undefined;
         var v2Snap: LmSyncStorageSnapshot | null = null;
         if (v2History) {
             flushPendingEdits();
@@ -1181,7 +1181,7 @@
                 }
                 _histBaseline.ogarioHotkeys = readStoredBag('ogarioHotkeys');
             }
-            if (!v2Committed) syncPushNow(false);
+            syncPushNow(false);
             return true;
         } catch (e) {
             if (v2Committed) {
@@ -1751,7 +1751,7 @@
     }
 
     function syncV2Ready(): boolean {
-        return !!(LM.settings && LM.settings.syncV2ExportRemote && LM.settings.syncV2CommitRemote && (!window.lmStore || !window.lmStore.blocked));
+        return !!(LM.settings && LM.settings.syncV2ExportRemote && LM.settings.syncV2CommitRemote && window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && !window.lmStore.blocked && window.lmStoreRules && window.lmStoreRules.syncV2);
     }
 
     function syncV2StatesEqual(a: LmSyncState, b: LmSyncState): boolean {
