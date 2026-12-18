@@ -500,7 +500,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   identity and it shows its own seeded starting turn (below); no turn across a frame the cell was not drawn in, over 250 ms between
   frames, a coordinate flip (Rotate Map: `_lmCoordRev`, `vnr`), a Replay Studio start, seek or stop
   (`window._lmReplayEpoch`), time going back or a jump over 10000 units/s. Camera, zoom and map rotation
-  never turn it. #252: `q` is the roll since the life began; each life starts at its own turn (`_lm3dSeed`:
+  never turn it. Replay Studio pause, rebuild, reverse playback and pace changes hold the turn and
+  reanchor the sample; forward playback scales the velocity guard and angular cap by its speed.
+  This is not historical orientation reconstruction on seek. #252: `q` is the roll since the life began; each life starts at its own turn (`_lm3dSeed`:
   a uniform unit quaternion from an integer hash of the cell id XOR the world key `_lm3dWorld`, an FNV-1a hash
   of the server address; no random number, so Multibox copies and Full Map sources of one server agree, and a
   replay uses its own fixed address. Two runs of a server at the same address are one world: the same id
@@ -521,8 +523,21 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   w 2; a jelly virus's fill -w with its spike height, count and pixel radius) is a volumetric spiked ball
   (`_lmGlsl3dVirus`, #252): an overhead ray against a sphere of radius 1 - h and cones rooted inside it on
   staggered latitude rings over both hemispheres, the nearest hit's normal lit, a cavity between the tips;
-  the classic coverage, outline stroke (a third lit), glow, alpha and hazard extent stay, no depth is
-  written. Bounded: 10 rings and one cone per ring at most, pruned before trigonometry, detail only from 22
+  the filled material uses the antialiased projected union of the sphere and cone silhouettes (the
+  convex hull of each cone's projected base ellipse and tip, taking the outer radial intersection
+  rather than outlining the overlapping individual surfaces).
+  At full detail the regular virus stroke (a third lit) and shifted glow follow the same projected
+  exterior distance, blending back to the Classic outline at lower detail. Body opacity remains
+  independent of stroke/glow. The fill is clipped to the original disc or fan; the existing quad
+  bounds, gameplay radius and ground hazard guides are unchanged. Jelly samples the same radial
+  cone exterior at its existing membrane points in one reused scratch array, then packs the fan,
+  stroke and shifted glow from that shared projected perimeter. The fill carries the original
+  membrane radial fraction for lighting; it is not clipped again by a different per-pixel contour.
+  This is a sampled polygon (limited by the original Jelly point count, not the analytic regular
+  silhouette); the physics points, texture radius, Simple fill marker and band ordering stay intact.
+  No extra depth is written.
+  Bounded: 10 rings and one cone per ring at most,
+  pruned before trigonometry, detail only from 22
   device pixels of radius (full at 40) and at most 28 cones round the equator. The jelly fill's normal is
   divided by each vertex's distance from the centre (|w| - 1 = 1 / s, `_lm3dJellyPut`) and follows the fan's
   centre-to-edge fraction, its light normal apart from the print's, so the light and the print follow the
@@ -530,7 +545,40 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   linked with the other variants, its shader made once per food mesh and run pair: `_lm3dFoodProg`) eases from
   flat at 2.5 device pixels of radius into a small lit ball at 5; Expanding Land pellets take the same program
   (a negative `u_px` keeps their own edge), its solid rim and debris three and four lit facets inside their
-  old strips. In a 3D frame a filled body or virus casts a compact ground footprint (`_lmPixiShadowDisc`: away
+  old strips. Ghosts use the same analytic surface normal and light in their existing GPU union mask
+  (`_lmGlslGhostBlur`); the mask stores the lit material in premultiplied RGB, while its alpha, Gaussian
+  halo, configured opacity, observation matching/culling and layer order are unchanged. The final pass
+  restores the surface colour only when this frame's 3D variant is ready; small ghosts ease to flat.
+  The bounded raster fallback remains flat, and Classic disjoint ghosts retain the old analytic path.
+  World death particles on the native 3D stage use an explicit soft-disc instance marker
+  (`_lmDeathParticle3d`): shared sphere lighting and the original radial fade stops, same centre,
+  radius, motion, age and fade. Tiny particles, unsupported transforms and other backends retain
+  the cached blob. The world spawn flash selects a separate lit radial material when that same
+  native 3D stage is ready, preserving its radius, original alpha profile, timing and ring/ray
+  geometry; other backends retain its original gradient. Ground guides, screen-space cinematic
+  and accessory sprites keep their original semantics. Circular removed bodies without separately composed skin/effect
+  pictures use the same material lighting in the existing soft-disc stream when the current
+  GPU generation has a linked 3D variant. Their disc coverage, fade, shrink and shadow order
+  stay the same. Ordinary circular cached, raw and ready video skins can use a bounded,
+  independently linked spherical quad with the last presented turn held during the fade.
+  The reserved shared picture source retains its existing revision/decoded-frame updates;
+  stretch and cover crop happen in spherical material coordinates. The original sprite and
+  stencil are still available if the optional projection is declined. Jelly and Liquid ordinary
+  cells intentionally return to the existing circular fade geometry on removal; their expired
+  perimeter is never reused, but the live fan's last presented material turn is retained.
+  A removed virus with an ordinary circular fill uses the same lit disc, preserving its actual
+  painted radius, body alpha, shadow order and independent circle/spike stroke and glow.
+  When `virusSpikes` is active in Classic physics, an independently linked volumetric virus
+  shader (`P.removedVirus`, sharing `_lmGlsl3d`, `_lmGlsl3dVirus` and `_lmGlslVirusStar`) renders
+  the projected cone silhouettes, outlines, shifted glow and ordinary stroke shadows (`u_virusGlowEnabled == 2`)
+  in two bounded passes (up to 16 slots and 4 MiB two-pass submitted fragment area), preserving body
+  transparency, fade opacity, shadow order, unified planner/painter readiness (`_lmPixiRemovedVirusEligible`),
+  context-restore re-linking, ownership-aware destroyed-slot disposal (disposing only per-slot meshes/shaders/geometry/uniform buffer without touching shared programs, pass uniforms, `fxQuad` or `fxDisc`),
+  and fallback isolation when pending, failed, aborted, over budget, replay-tinted or Dying Light.
+  Jelly/Liquid virus polygon lighting for fades remains unimplemented.
+  Dying Light pictures, replay tint, picture glow, special effects and contours retain the previous route.
+  Historical replay orientation is not reconstructed.
+  In a 3D frame a filled body or virus casts a compact ground footprint (`_lmPixiShadowDisc`: away
   from the light by 0.21 / 0.29 of its radius, 0.87 of it, the theme's colour, blur and alpha; the GPU shadow
   pass and the ordered runs alike) and the map border gets an exterior bevel (`_lmArena3dBorder`, the Battle
   Royale danger edge `_lmArena3dDanger`), all outside the playable area. `lm3dState()` also reports an aborted

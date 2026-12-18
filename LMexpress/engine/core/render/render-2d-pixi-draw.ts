@@ -12,6 +12,92 @@
         _lmPixiInstallDraw(LP: LmFxDrawContext): void {
             const R0 = this;
             function lmPxRgba(c: LmFxPaint | number): number[] | null { return typeof c === "string" ? R0._lmPixiRgba(c) : null; }
+            function lmPxRemovedVolumetricVirus(ctx: LmFxDrawContext, cell: LmCell, look: LmRemovedLook, stroke: boolean,
+                s: LmFxSubpath, c: number[], alpha: number): boolean {
+                var slot = look.virusVolumetric, ms = defaultmapsettings, ds = defaultSettings;
+                if (!slot || slot.fillMesh.destroyed || slot.strokeMesh.destroyed ||
+                    !cell.removed || !cell.isVirus || ctx.into || ctx._clip || ctx._removedTint ||
+                    ctx.globalCompositeOperation !== 'source-over' ||
+                    (ctx.filter && ctx.filter !== 'none')) return false;
+                var k = ctx._lmRemovedK();
+                if (!(k > 0 && Number.isFinite(k))) return false;
+                var R = ctx.R, P = R._lmPixi as (LmPixiState & LmPixiCellState) | null;
+                if (!P || typeof R._lmPixiRemovedVirusEligible !== 'function' || !R._lmPixiRemovedVirusEligible(P)) return false;
+                var wx: number, wy: number, wr: number;
+                if (s.circ && s.only) {
+                    wx = s.circ[0]; wy = s.circ[1]; wr = s.circ[2];
+                } else if (stroke) {
+                    wx = ctx._tx(cell.x, cell.y); wy = ctx._ty(cell.x, cell.y); wr = cell.size * k;
+                } else return false;
+                if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(wr) || wr < 0) return false;
+                if (wr === 0) return true;
+                var lw = 0;
+                if (stroke) {
+                    lw = +ctx.lineWidth;
+                    if (!(lw > 0 && Number.isFinite(lw))) return false;
+                } else {
+                    ctx._lmRemovedShadow(wx, wy, wr, alpha);
+                }
+                var sh = ctx._removedShadow;
+                if (stroke && !ms.virusGlow && (ctx.shadowBlur || ctx.shadowOffsetX || ctx.shadowOffsetY) && !sh) return false;
+                ctx._close();
+                R._lmPixiFxView(P);
+                var u = slot.u.uniforms;
+                u.u_center[0] = wx; u.u_center[1] = wy; u.u_radius = wr;
+                u.u_virusSpikesEnabled = ms.virusSpikes ? 1 : 0;
+                u.u_virusSpikesRatio = Math.max(0.001, +ds.virusSpikesRatio || 0.46) / k;
+                u.u_virusSpikesSize = Math.max(0, +ds.virusSpikesSize || 0) * k;
+                var px = (R.scale || 1) * (((P.canvas && P.canvas.width) || R.canvasWidth || 1) / (R.canvasWidth || 1));
+                if (!stroke) {
+                    u.u_fill[0] = c[0]!; u.u_fill[1] = c[1]!; u.u_fill[2] = c[2]!; u.u_fill[3] = alpha;
+                    u.u_virusStrokeWidth = Math.max(0, +ds.virusStrokeSize || 0) * k;
+                    if (ms.virusGlow) {
+                        u.u_virusGlowEnabled = 1;
+                        u.u_virusGlowSize = Math.max(0, +ds.virusGlowSize || 0) * k;
+                        if (typeof R._lmPixiVirusGlowShift === 'function') R._lmPixiVirusGlowShift(u.u_glowShift, px);
+                        else { u.u_glowShift[0] = 0; u.u_glowShift[1] = 0; }
+                    } else if (sh && sh.color[3]! > 0 && (sh.blur > 0 || sh.ox !== 0 || sh.oy !== 0)) {
+                        u.u_virusGlowEnabled = 2;
+                        u.u_virusGlowSize = sh.blur;
+                        u.u_glowShift[0] = sh.ox / sh.px; u.u_glowShift[1] = sh.oy / sh.px;
+                    } else {
+                        u.u_virusGlowEnabled = 0; u.u_virusGlowSize = 0;
+                        u.u_glowShift[0] = 0; u.u_glowShift[1] = 0;
+                    }
+                    slot.u.update();
+                    slot.fillMesh.visible = true;
+                    R._lmPxAdd(ctx.L.c, slot.fillMesh);
+                    return true;
+                }
+                u.u_stroke[0] = c[0]!; u.u_stroke[1] = c[1]!; u.u_stroke[2] = c[2]!; u.u_stroke[3] = alpha;
+                u.u_virusStrokeWidth = lw * k;
+                if (ms.virusGlow) {
+                    var gc = lmPxRgba(ctx.shadowColor) || (look.glow ? look.glow.color : null);
+                    var gb = Number.isFinite(ctx.shadowBlur) && ctx.shadowBlur >= 0 ? ctx.shadowBlur : (look.glow ? look.glow.blur : 0);
+                    if (gc && gb > 0) {
+                        u.u_virusGlowEnabled = 1; u.u_virusGlowSize = gb * k;
+                        u.u_glow[0] = gc[0]!; u.u_glow[1] = gc[1]!; u.u_glow[2] = gc[2]!; u.u_glow[3] = gc[3]! * ctx.globalAlpha * 0.45;
+                        if (typeof R._lmPixiVirusGlowShift === 'function') R._lmPixiVirusGlowShift(u.u_glowShift, px);
+                        else { u.u_glowShift[0] = 0; u.u_glowShift[1] = 0; }
+                    } else {
+                        u.u_virusGlowEnabled = 0; u.u_virusGlowSize = 0;
+                        u.u_glow[0] = u.u_glow[1] = u.u_glow[2] = u.u_glow[3] = 0;
+                        u.u_glowShift[0] = 0; u.u_glowShift[1] = 0;
+                    }
+                } else if (sh && sh.color[3]! > 0 && (sh.blur > 0 || sh.ox !== 0 || sh.oy !== 0)) {
+                    u.u_virusGlowEnabled = 2; u.u_virusGlowSize = sh.blur;
+                    u.u_glow[0] = sh.color[0]!; u.u_glow[1] = sh.color[1]!; u.u_glow[2] = sh.color[2]!; u.u_glow[3] = sh.color[3]! * ctx.globalAlpha;
+                    u.u_glowShift[0] = sh.ox / sh.px; u.u_glowShift[1] = sh.oy / sh.px;
+                } else {
+                    u.u_virusGlowEnabled = 0; u.u_virusGlowSize = 0;
+                    u.u_glow[0] = u.u_glow[1] = u.u_glow[2] = u.u_glow[3] = 0;
+                    u.u_glowShift[0] = 0; u.u_glowShift[1] = 0;
+                }
+                slot.u.update();
+                slot.strokeMesh.visible = true;
+                R._lmPxAdd(ctx.L.c, slot.strokeMesh);
+                return true;
+            }
             /* ---- drawing ---- */
             LP._color = function (this: LmFxDrawContext, style: LmFxPaint, what: string): number[] | null {
                 var c = lmPxRgba(style);
@@ -296,6 +382,33 @@
                 d[o] = x; d[o + 1] = y; d[o + 2] = r;
                 d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
                 b.n++;
+            };
+            /* #252: explicit world-effect material (death particle or spawn flash), after the cell scene. Only a prepared
+             * 3D frame and the native world-space context may select it; all other cases
+             * retain the original painter. Pack into the existing soft-disc stream. */
+            LP._lmDeathParticle3d = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, spawnFlash = false): boolean {
+                var R = R0, P = R._lmPixi, frame = R._jellyFrameId || 0;
+                if (!defaultmapsettings.graphics3d || !P || !P.gl || P.lost || P.state !== 'ready' || !frame ||
+                    (R._lm3dDrawnF !== frame && R._lm3dFoodF !== frame &&
+                        !((R._lm3dOnF || 0) > 0 && R._lm3dOnF === R._glSkinFrame &&
+                            R._lm3dWhyF === frame && R._lm3dWhy !== 'aborted')) ||
+                    this._clip || this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none') || this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) return false;
+                var k = this._lmRemovedK(), c = lmPxRgba(color);
+                if (!c || !(k > 0) || !(r > 0) || !Number.isFinite(r) || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+                var wx = this._tx(x, y), wy = this._ty(x, y), wr = r * k;
+                var cw = R.canvasWidth || 1, W = P.canvas && P.canvas.width || cw;
+                var px = (R.scale || 1) * W / cw;
+                if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(wr) || !Number.isFinite(px) || wr * px <= 2.5) return false;
+                var a = this.globalAlpha * c[3];
+                if (!(a > 0)) return true;
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                d[o] = wx; d[o + 1] = wy; d[o + 2] = wr;
+                d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
+                d[o + 7] = 0; d[o + 8] = 0; d[o + 9] = 0; d[o + 10] = spawnFlash ? -6 : -4;
+                d[o + 11] = 1; d[o + 12] = -1;
+                b.n++;
+                return true;
             };
             /* a disc with a shadow (blur in canvas pixels) and / or a linear gradient */
             LP._sdisc = function (this: LmFxDrawContext, x: number, y: number, r: number, c: number[], a: number, blur: number, lin: LmFxGradient | null): void {
@@ -730,6 +843,7 @@
                 if (!c) return false;
                 var alpha = c[3] * this.globalAlpha;
                 if (!(alpha > 0)) return true;
+                if (look.virusVolumetric && lmPxRemovedVolumetricVirus(this, cell, look, stroke, s, c, alpha)) return true;
                 if (s.circ && s.only) {
                     var r = s.circ[2], x = s.circ[0], y = s.circ[1];
                     if (stroke) {

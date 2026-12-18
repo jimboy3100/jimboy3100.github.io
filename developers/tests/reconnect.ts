@@ -19149,6 +19149,21 @@ groups.on() && (function spawnBurstClockBack(): void {
     for (let i = 0; i < 3; i++) { try { R.drawSpawnEffect(ctx); } catch { threw++; } clock += 16; }
     const fx = R._spawnEffect;
     const rebased = fx['active'] === true && fx['startTime'] === 100000 - 60000;
+    // Exercise both the native flash and the fallback through the real spawn painter.
+    let gradientCalls = 0, nativeCalls = 0, accept = true, nativeArgsOk = false;
+    const nativeCtx = { ...ctx,
+        createRadialGradient(...args: Parameters<typeof ctx.createRadialGradient>) { gradientCalls++; return ctx.createRadialGradient(...args); },
+        _lmDeathParticle3d(x: number, y: number, r: number, color: string, spawnFlash?: boolean) {
+            nativeCalls++; nativeArgsOk = x === 10 && y === 20 && r > 0 && color === '#ff0000' && spawnFlash === true && this.globalAlpha > 0;
+            return accept;
+        }
+    };
+    R.drawSpawnEffect(nativeCtx);
+    const nativeOnly = nativeCalls === 1 && nativeArgsOk && gradientCalls === 0;
+    accept = false;
+    R.drawSpawnEffect(nativeCtx);
+    check('#252 spawn flash: real spawn painter selects native 3D material only when admitted; fallback gradient and balanced save/restore retained',
+        nativeOnly && nativeCalls === 2 && gradientCalls === 1 && depth === 0);
     clock += 1400; try { R.drawSpawnEffect(ctx); } catch { threw++; }
     const ended = fx['active'] === false;
     R.startSpawnBurst(10, 20); throwAll = true; let leaked = false;
