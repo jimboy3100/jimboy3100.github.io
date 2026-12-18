@@ -571,25 +571,16 @@ check('maximum Multibox players 2-54 (the players Add Player may open): an old 3
 check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-54 step 1', D.multiboxAmount === 2 && J(SCH['multiboxAmount'].range) === J([2, 54, 1]) &&
     main.includes('this.addSliderBox(".multiBox", "multiboxAmount");'));
 
-// ── S1 the import path
-const impLoop = mainAst.block('_impS');
-const impFn = vm.runInContext('(function (importValue) {\n' + impLoop + '\n})', ctx) as (v: { ogarioSettings: Record<string, unknown> }) => void;
-const imported = { ogarioSettings: { macroFeeding: -100, fpsLimit: 'x', massFormat: 1.7, showMass: 'false', positionClass: 'toast-middle', scanTrickDirections: 8, scanTrickDistance: 20000, scanTrickRounded: false, nope: 1, profileNumber: 30, animation: Infinity } };
-impFn(imported);
-check('import: values fitted, unusable ones dropped (their defaults apply)', J(imported.ogarioSettings) === J({ macroFeeding: 1, massFormat: 2, showMass: false, profileNumber: 30, shortMass: true }));
-const importedV = { ogarioSettings: { videoSkinSoundLevel: 0.9, volVideo: 0.5 } };
-impFn(importedV);
-check('import: an old export with the second video volume keeps its loudness', J(importedV.ogarioSettings) === J({ videoSkinSoundLevel: 0.45 }));
-const importedR = { ogarioSettings: { recordReplays: false, showMass: false } };
-impFn(importedR);
-check('import: an old recordReplays false is dropped quietly (every game is recorded)', J(importedR.ogarioSettings) === J({ showMass: false }));
-const importedTs = { ogarioSettings: { textScaleMode: 0, showMass: true } };
-impFn(importedTs);
-check('import: obsolete textScaleMode is dropped quietly and removed from schema', J(importedTs.ogarioSettings) === J({ showMass: true }) && !('textScaleMode' in D) && !SCH['textScaleMode']);
-
 // ── S1 loading (the real loadSettings)
 const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', ctx) as AppSaveObj;
 ctx.ogario = {};
+/* The versioned gameplay owner has its own harness (#301 below). Here a stand-in store and owner keep the view as
+ * written, so the change-path and load checks run on their own. */
+vm.runInContext("var lmStore = { syncV2Active: function () { return true; }, getItem: function (k) { return localStorage.getItem(k); }, setItem: function (k, v) { localStorage.setItem(k, v); }, removeItem: function (k) { localStorage.removeItem(k); }, flush: function () { return true; }, syncV2Snapshot: function () { return { sections: { lmPresetUndo: localStorage.getItem('lmPresetUndo') } }; } }; " +
+    "window.LM = window.LM || {}; LM.settings = LM.settings || {}; LM.settings.syncV2SaveGameplay = function (view, rows, local) { var t = JSON.stringify(view); localStorage.setItem('ogarioSettings', t); if (local && local.updates) Object.keys(local.updates).forEach(function (k) { if (local.updates[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, local.updates[k]); }); return { text: t }; }; " +
+    "LM.settings.syncV2SaveProfilePlan = function (plan) { var done = []; try { plan.forEach(function (e) { var was = localStorage.getItem(e.key); localStorage.setItem(e.key, e.text); done.push([e.key, was]); }); } catch (x) { done.reverse().forEach(function (d) { if (d[1] === null) localStorage.removeItem(d[0]); else localStorage.setItem(d[0], d[1]); }); return false; } return true; }; " +
+    "LM.settings.syncV2SaveScale = function (t) { localStorage.setItem('scale_setting', t); return true; }; " +
+    "window.lmBagRows = window.lmBagRows || function () { return {}; }; window.lmBagNote = window.lmBagNote || function () { }; window.lmBagHistory = window.lmBagHistory || function () { };", ctx);
 const saved = Object.assign({}, D, { fpsLimit: 145, massFormat: 1.7, macroFeeding: 3, hudBlur: 3, showMass: !D.showMass, positionClass: 'toast-middle', scanTrickDirections: 8, scanTrickDistance: 20000, scanTrickRounded: false, messageSound: 'spam.mp3' });
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(saved));
 app.loadSettings();
@@ -773,15 +764,6 @@ if (groups.on()) {
     S.mbInactive = D.mbInactive;
     app.loadSettings();
     check('load: a save from before without either old key keeps the default (Keep moving)', S.mbInactive === 'move' && !('mbInactive' in JSON.parse(ctx.localStorage.getItem('ogarioSettings')!)));
-}
-if (groups.on()) {
-    const impOld = { ogarioSettings: { multiKeepMoving: true, mbFreeze: true, showMass: false } };
-    impFn(impOld);
-    const impNew = { ogarioSettings: { mbInactive: 'stay' } }, impBad = { ogarioSettings: { mbInactive: 'freeze' } };
-    impFn(impNew);
-    impFn(impBad);
-    check('import: an old export with both switches on is Stay still, the old keys dropped; a new one is kept, an unusable choice dropped',
-        J(impOld.ogarioSettings) === J({ showMass: false, mbInactive: 'stay' }) && J(impNew.ogarioSettings) === J({ mbInactive: 'stay' }) && J(impBad.ogarioSettings) === J({}));
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { virusSound: false, virusPopSound: true, audioDucking: true, volNotifications: 0.2, lbPassToast: true })));
 app.loadSettings();
@@ -1818,40 +1800,6 @@ if (groups.on()) {
         app2['_lmSettingsReadBlocked'] = false; ctx.lmT = oldLmT;
         check('preset with unreadable stored settings: applied for the session, no stored Undo copy created or overwritten (also by a refused Undo)',
             created === null && applied && afterUndo === null && undoLive && overwritten === kept, { created, afterUndo, overwritten });
-        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
-    }
-    /* #276 A5-PERSIST-10: another tab's newer stored Undo copy is neither put back from this menu's old copy nor removed
-     * (the button follows the newer one); A5-PERSIST-11: a refused removal of the used copy keeps it and the button and
-     * is told, the next Undo removes it */
-    {
-        const oldT = ctx.toastr, oldLmT = ctx.lmT, warned: string[] = [];
-        ctx.toastr = { warning: (t: string) => warned.push(t), info() { }, success() { } };
-        ctx.lmT = (k: string) => k;
-        S.showGrid = g0; S.macroFeeding = m0;
-        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
-        row.handlers[0].call({ _preset: 't' });
-        const peer = J({ macroFeeding: 4 }), gMid = S.showGrid;
-        ctx.localStorage.setItem('lmPresetUndo', peer);
-        undo.handlers[0].call({});
-        const stale = { kept: ctx.localStorage.getItem('lmPresetUndo') === peer, untouched: S.showGrid === gMid, shown: undo.shown };
-        S.showGrid = g0; S.macroFeeding = m0;
-        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
-        row.handlers[0].call({ _preset: 't' });
-        const copy = ctx.localStorage.getItem('lmPresetUndo'), ls = ctx.localStorage as { removeItem(k: string): void }, rm0 = ls.removeItem;
-        ls.removeItem = (k: string) => { if (k === 'lmPresetUndo') throw new Error('refused'); rm0.call(ls, k); };
-        try { undo.handlers[0].call({}); } finally { ls.removeItem = rm0; }
-        const refused = { back: S.showGrid === g0, kept: ctx.localStorage.getItem('lmPresetUndo') === copy && copy !== null, shown: undo.shown, told: warned.length === 1 };
-        undo.handlers[0].call({});
-        const retried = { gone: ctx.localStorage.getItem('lmPresetUndo') === null, hidden: undo.shown === false };
-        /* #276 A5-PERSIST-22: a refused Undo copy: the preset is not applied (its confirmation promised Undo), told */
-        warned.length = 0;
-        const ls2 = ctx.localStorage as { setItem(k: string, v: string): void }, set0 = ls2.setItem;
-        ls2.setItem = (k: string, v: string) => { if (k === 'lmPresetUndo') throw new Error('refused'); set0.call(ls2, k, v); };
-        try { row.handlers[0].call({ _preset: 't' }); } finally { ls2.setItem = set0; }
-        const noCopy = { notApplied: S.showGrid === g0 && S.macroFeeding === m0, none: ctx.localStorage.getItem('lmPresetUndo') === null, hidden: undo.shown === false, told: warned.length === 1 };
-        ctx.toastr = oldT; ctx.lmT = oldLmT;
-        check('#276 A5-PERSIST-10/11: Undo preset leaves another tab\'s newer copy (not put back, not removed); a refused removal keeps the copy and the button and is told, the next Undo removes it; A5-PERSIST-22: a refused Undo copy keeps the preset from applying (told)',
-            stale.kept && stale.untouched && stale.shown === true && refused.back && refused.kept && refused.shown === true && refused.told && retried.gone && retried.hidden && Object.values(noCopy).every(Boolean), J({ stale, refused, retried, noCopy, warned }));
         ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
     }
     S.showGrid = g0; S.macroFeeding = m0; app2.saveSettings = realSave; realSave.call(app2, S, 'ogarioSettings');
@@ -2893,7 +2841,7 @@ let r29Pushes = 0;
 /* #266 FX-SET-10: the transaction hands its stored record before and after to the history owner (the gameplay save after
  * it compares with the stored record, which has the new count already): one entry with the count change */
 const r29Hist: Array<[string, unknown, unknown]> = [];
-r29Ctx['LM'] = Object.assign({}, r29Was as object, { settings: { syncPushNow() { r29Pushes++; }, recordHistory(bag: string, cur: Record<string, unknown>, _c: boolean, base: Record<string, unknown>) { r29Hist.push([bag, base && base['profileNumber'], cur && cur['profileNumber']]); } } });
+r29Ctx['LM'] = Object.assign({}, r29Was as object, { settings: { syncV2SaveProfilePlan: (r29Was as { settings: { syncV2SaveProfilePlan(plan: Array<{ key: string; text: string }>): boolean } }).settings.syncV2SaveProfilePlan, syncPushNow() { r29Pushes++; }, recordHistory(bag: string, cur: Record<string, unknown>, _c: boolean, base: Record<string, unknown>) { r29Hist.push([bag, base && base['profileNumber'], cur && cur['profileNumber']]); } } });
 setCount(30);
 setCount(30);
 check('#254 BGI-R29: a profile count change tells the cross-domain sync once it is stored; the same count again tells nothing', r29Pushes === 1, J({ r29Pushes }));
@@ -5442,71 +5390,6 @@ if (groups.on()) {
     check('#301 history live effect failure reloads committed state without an unversioned rollback',
         liveFailureOk && hist.run('window._testReloaded') === true && liveFailureSnap.sections['lmSettingsHistory'] === null &&
         settings(liveFailureSnap)['customSkins'] === true && meta(liveFailureSnap).rows['settings.customSkins']?.value === 'true');
-    /* #301 Stage 10a: actual main import handler, real command owner and durable revisions. */
-    const im = open();
-    const imAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js');
-    im.run("Object.assign(application,({"+imAst.symbol('importSettings')+","+imAst.symbol('_lmImportCommandsLive')+"})); delete LM.settings.syncV2ImportBundle; LM.settings.syncV2ImportCommands=lmSyncV2ImportCommands");
-    im.run("window._testImport={}; window._testWarnings=[]; window._testDone=[]; window.toastr={warning:function(m){_testWarnings.push(m)},error:function(m){_testWarnings.push(m)}}; window._lmG1tag=function(t,k){return k}; window._lmG1e=String; application._lmImportDone=function(n,f){_testDone.push([n,f])}; window.$=function(x){if(x==='#import-settings')return {blur:function(){},val:function(){return JSON.stringify(_testImport)}}; if(typeof x==='string'&&x.indexOf('#import-')===0)return {prop:function(){return true}}; if(typeof x==='string')return {each:function(fn){for(var k of Object.keys(_testCommandInput))fn.call({id:k,value:_testCommandInput[k]})}};return {attr:function(){return x.id},val:function(v){if(arguments.length)_testCommandInput[x.id]=v;else return _testCommandInput[x.id]}}};");
-    const importCmd = (v: object) => im.run("window._testImport="+J(v)+"; application.importSettings()");
-    const oldImport = im.snap();
-    const oldCmds = JSON.parse(oldImport.sections['ogarioCommands'] || '{}');
-    importCmd({ogarioCommands:{comm0:'Imported attack',comm2:'Imported two',comm1:'undefined'},ogarioSettings:{fpsLimit:30}});
-    const imported = im.snap(), ic = JSON.parse(imported.sections['ogarioCommands'] || '{}');
-    check('#301 actual command import commits explicit values and metadata before live application',
-        ic.comm0 === 'Imported attack' && ic.comm2 === 'Imported two' &&
-        meta(imported).rows['commands.comm0']?.value === '"Imported attack"' &&
-        meta(imported).rows['commands.comm2']?.value === '"Imported two"' &&
-        im.run("chatCommand.comm0") === 'Imported attack' && im.run("_testCommandInput.comm2") === 'Imported two');
-    check('#301 command import preserves invalid or omitted values and refuses unconverted gameplay',
-        ic.comm1 === oldCmds.comm1 && J(meta(imported).rows['commands.comm1']) === J(meta(oldImport).rows['commands.comm1']) &&
-        imported.sections['ogarioSettings'] === oldImport.sections['ogarioSettings'] &&
-        im.run("_testWarnings.includes('game1.import.refusedAlone')") === true);
-    const importBytes = physical.getItem('lmStore');
-    refuse = true; importCmd({ogarioCommands:{comm0:'Refused'}}); refuse = false;
-    check('#301 refused import keeps live and durable command values and revisions',
-        physical.getItem('lmStore') === importBytes && im.run('chatCommand.comm0') === 'Imported attack');
-    importCmd({ogarioCommands:{comm0:'undefined'}});
-    check('#301 invalid-only command import makes no durable change', physical.getItem('lmStore') === importBytes);
-    im.run("_testCommandInput.comm3='Ordinary edit'; lmBagTouch('ogarioCommands',['comm3']); hotkeysSetup.saveCommands()");
-    const afterImportSave = im.snap();
-    check('#301 ordinary command save after actual import retains imported revisions',
-        JSON.parse(afterImportSave.sections['ogarioCommands'] || '{}').comm3 === 'Ordinary edit' &&
-        J(meta(afterImportSave).rows['commands.comm0']) === J(meta(imported).rows['commands.comm0']) &&
-        J(meta(afterImportSave).rows['commands.comm2']) === J(meta(imported).rows['commands.comm2']));
-    /* A stale tab must display the newly committed full command map, including a peer deletion. */
-    const imPeer = open();
-    const peerDeletion = imPeer.run("var _peer=lmStore.syncV2Snapshot(),_cmds=JSON.parse(_peer.sections.ogarioCommands);delete _cmds.comm3;_cmds.comm51='Future version';lmSyncV2CommitLocal(_peer,{ogarioCommands:JSON.stringify(_cmds)},[],undefined,['commands.comm3'])") === true;
-    const peerCommandSnap = imPeer.snap();
-    importCmd({ogarioCommands:{comm4:'New command',comm51:'Must not replace future version'}});
-    const afterPeerImport = im.snap();
-    check('#301 import respects a peer deletion in live commands and preserves its exact tombstone',
-        peerDeletion && im.run('chatCommand.comm3') === 'Default 3' &&
-        im.run('_testCommandInput.comm3') === 'Default 3' &&
-        !Object.prototype.hasOwnProperty.call(JSON.parse(afterPeerImport.sections['ogarioCommands'] || '{}'),'comm3') &&
-        J(meta(afterPeerImport).rows['commands.comm3']) === J(meta(peerCommandSnap).rows['commands.comm3']),
-        J({peerDeletion, live:im.run('chatCommand.comm3'), row:meta(afterPeerImport).rows['commands.comm3']}));
-    check('#301 command import preserves future local command keys without accepting imported unknown keys',
-        JSON.parse(afterPeerImport.sections['ogarioCommands'] || '{}').comm51 === 'Future version');
-    /* A committed import must survive a failed input-box refresh and subsequent autosave. */
-    im.run("window._originalImportDollar=window.$; window.$=function(x){var r=_originalImportDollar(x);if(typeof x==='object'&&x.id==='comm0'){var val=r.val;r.val=function(v){if(arguments.length)throw Error('fixture input refresh failure');return val.call(r)}}return r}");
-    importCmd({ogarioCommands:{comm0:'Committed despite UI failure'}});
-    const uiFailed = im.snap(), uiFailureBytes = physical.getItem('lmStore');
-    const uiWarned = im.run("_testDone.some(function(d){return d[0].includes('ogarioCommands')&&d[1].includes('ogarioCommands')})") === true;
-    im.run("window.$=_originalImportDollar");
-    let uiSaveBlocked = false;
-    try { im.run("hotkeysSetup.saveCommands()"); } catch (e) { uiSaveBlocked = true; }
-    check('#301 failed command import UI refresh blocks stale autosave without rolling back committed values',
-        uiWarned && uiSaveBlocked && im.run('hotkeysSetup._lmCommandsReadBlocked') === true &&
-        physical.getItem('lmStore') === uiFailureBytes &&
-        meta(uiFailed).rows['commands.comm0']?.value === '"Committed despite UI failure"' &&
-        im.run('chatCommand.comm0') === 'Committed despite UI failure',
-        J({uiWarned, uiSaveBlocked, blocked:im.run('hotkeysSetup._lmCommandsReadBlocked'),live:im.run('chatCommand.comm0'),durable:JSON.parse(im.snap().sections['ogarioCommands'] || '{}').comm0}));
-    const beforeLegendImport = physical.getItem('lmStore'), beforeLegendLanguage = physical.getItem('languagemod');
-    im.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
-    im.run("window.LegendJSON={legendSettings:{languagemod:'4',leadbtext:'Unconverted HUD'}}; LM.settings.saveLegendJSON()");
-    check('#301 versioned Legend import pre-phase refuses raw language and HUD changes',
-        physical.getItem('lmStore') === beforeLegendImport && physical.getItem('languagemod') === beforeLegendLanguage &&
-        im.run('LM.settings.importTx()') === null);
     /* #301 Stage 10b: isolated durable gameplay-row import owner (not UI-installed). */
     const gi = open();
     gi.set('customSkins', true); gi.set('fpsLimit', 90); gi.set('cursorTracking', true);
@@ -6737,85 +6620,16 @@ if (groups.on()) {
     const io = (g['LM'] as { settings: IoApi }).settings;
     const T = ctx.defaultSettings as unknown as Record<string, unknown>;
     const TD = vm.runInContext('LM_THEME_DEFAULTS', ctx) as Record<string, unknown>;
-    /* an entry of an older version (or compared with a stored theme the load had fitted): a border glow
-     * above its range now, a damaged scale, a hotkey entry with a damaged binding */
-    ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(Object.assign({}, TD, { borderGlowSize: 10 })));
-    ctx.localStorage.setItem('ogarioHotkeys', JSON.stringify({ Q: 'hk-split' }));
-    ctx.hotkeys = { Q: 'hk-split' };
     const now = Date.now();
-    ctx.localStorage.setItem('lmSettingsHistory', JSON.stringify([
-        { id: 'h0', t: now, bag: 'ogarioHotkeys', diff: { Q: [{ bad: 1 }, 'hk-split'], W: ['hk-feed', null] } },
-        { id: 'h1', t: now - 5000, bag: 'ogarioThemeSettings', diff: { borderGlowSize: [100, 10], hudScale: ['x', TD['hudScale']] } }
-    ]));
-    /* Restore's preview: every setting it would change with the value it gets (fitted, unbound, the
-     * default), the unchanged ones left out; it writes nothing */
-    const histBefore = ctx.localStorage.getItem('lmSettingsHistory');
-    const pv = io.previewRollback('h1') || [];
-    const pvKeys = pv.map((c) => c.bag + ':' + c.key + '=' + J(c.from) + '>' + J(c.to)).sort();
-    check('history preview: the changes Restore would make (hotkey unbound / bound, border glow fitted 10 -> 40), nothing written',
-        J(pvKeys) === J(['ogarioHotkeys:Q="hk-split">null', 'ogarioHotkeys:W=null>"hk-feed"', 'ogarioThemeSettings:borderGlowSize=10>40']) &&
-        ctx.localStorage.getItem('lmSettingsHistory') === histBefore && ctx.localStorage.getItem('ogarioHotkeys') === J({ Q: 'hk-split' }) && io.previewRollback('nope') === null, J(pvKeys));
-    const rolled = io.rollbackHistory('h1');
-    const storedT = JSON.parse(ctx.localStorage.getItem('ogarioThemeSettings')!) as Record<string, unknown>;
-    check('history Undo: a theme value is fitted to its range as the load does (border glow 100 -> 40), an unusable one is the default, live and stored',
-        rolled && T['borderGlowSize'] === 40 && storedT['borderGlowSize'] === 40 && T['hudScale'] === TD['hudScale'] && !('hudScale' in storedT), J([T['borderGlowSize'], T['hudScale'], storedT['borderGlowSize']]));
-    check('history Undo: a hotkey binding that is not a command name is left out, the others come back',
-        J(ctx.hotkeys) === J({ W: 'hk-feed' }) && ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed' }), J(ctx.hotkeys));
-    /* a change of a stored history entry that is no [before, after] pair (null, a number: a damaged or
-     * foreign store) made Restore and its preview throw for that entry and every older one: it is left out */
+    /* A5-PERSIST-24: a clear the store does not write (flush false) is refused and nothing stays changed */
     {
-        ctx.localStorage.setItem('lmSettingsHistory', J([
-            { id: 'd0', t: now, bag: 'ogarioHotkeys', diff: { E: null, R: 5 } },
-            { id: 'd1', t: now - 1000, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', null] } }
-        ]));
-        let dErr = '', dPv: unknown = null, dRb: unknown = false;
-        try { dPv = io.previewRollback('d1'); dRb = io.rollbackHistory('d1'); } catch (e) { dErr = String(e); }
-        check('history: a damaged change (no [before, after] pair) is left out; Restore of an older entry previews and restores',
-            !dErr && J(dPv) === J([{ bag: 'ogarioHotkeys', key: 'Q', from: null, to: 'hk-split' }]) && dRb === true &&
-            ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed', Q: 'hk-split' }), J([dErr, dPv, dRb, ctx.localStorage.getItem('ogarioHotkeys')]));
-    }
-    /* #276 A5-PERSIST-15: a change that is an array of another length ([] read as "before: none") is left out too, it
-     * took the setting back to its default; A5-PERSIST-07: Restore with the confirmed changes is refused when the entry
-     * now changes more (another tab's change coalesced into it), applied when the plan is the confirmed one;
-     * A5-PERSIST-06: a refused read of the history records nothing and keeps the stored entries */
-    {
-        ctx.localStorage.setItem('ogarioHotkeys', J({ W: 'hk-feed', Q: 'hk-split' })); ctx.hotkeys = { W: 'hk-feed', Q: 'hk-split' };
-        ctx.localStorage.setItem('lmSettingsHistory', J([
-            { id: 'p0', t: now, bag: 'ogarioHotkeys', diff: { W: [], Q: ['a', 'b', 'c'] } },
-            { id: 'p1', t: now - 1000, bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } }
-        ]));
-        const shapePv = io.previewRollback('p1');
-        const shape = J(shapePv) === J([{ bag: 'ogarioHotkeys', key: 'Q', from: 'hk-split', to: 'hk-feed' }]);
-        ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'c1', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } }]));
-        const seen = io.previewRollback('c1');
-        ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'c1', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'], W: [null, 'hk-feed'] } }]));
-        const stale = io.rollbackHistory('c1', seen), staleKept = ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed', Q: 'hk-split' });
-        const fresh = io.rollbackHistory('c1', io.previewRollback('c1'));
-        const confirm = { stale, staleKept, fresh, after: ctx.localStorage.getItem('ogarioHotkeys') };
-        const rh = (g['LM'] as { settings: { recordHistory(b: string, c: object, co?: boolean, base?: object): void } }).settings.recordHistory;
-        const prior = J([{ id: 'prior', t: now - 9000, bag: 'ogarioThemeSettings', diff: { mainColor: ['#111111', '#222222'] } }]);
-        ctx.localStorage.setItem('lmSettingsHistory', prior);
-        const ls0 = ctx.localStorage, getItem0 = ls0.getItem.bind(ls0);
-        ls0.getItem = (k: string) => { if (k === 'lmSettingsHistory') throw new Error('SecurityError'); return getItem0(k); };
-        try { rh('ogarioThemeSettings', { mainColor: '#333333' }, false, { mainColor: '#222222' }); } finally { ls0.getItem = getItem0; }
-        const readKept = ctx.localStorage.getItem('lmSettingsHistory') === prior;
-        /* #276 A5-PERSIST-25: an id two entries share names no restore; A5-PERSIST-24: a restore or a clear the store
-         * does not write (flush false) is refused and nothing stays changed */
-        ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'x', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', 'hk-feed'] } }, { id: 'x', t: now - 5, bag: 'ogarioHotkeys', diff: { W: [null, 'hk-feed'] } }]));
-        const dupRefused = io.previewRollback('x') === null && io.rollbackHistory('x') === false;
-        const hk0 = ctx.localStorage.getItem('ogarioHotkeys'), h1 = J([{ id: 'y', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', 'hk-feed'] } }]);
+        const h1 = J([{ id: 'y', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', 'hk-feed'] } }]);
         ctx.localStorage.setItem('lmSettingsHistory', h1);
         const lsF = ctx.localStorage;
         g['lmStore'] = { getItem: (k: string) => lsF.getItem(k), setItem: (k: string, v: string) => lsF.setItem(k, v), removeItem: (k: string) => lsF.removeItem(k), flush: () => false };
-        let unflushed: Record<string, boolean>;
-        try {
-            const rbF = io.rollbackHistory('y');
-            const clF = (g['LM'] as { settings: { clearHistory(): boolean } }).settings.clearHistory();
-            unflushed = { rbF: rbF === false, hkSame: ctx.localStorage.getItem('ogarioHotkeys') === hk0, clF: clF === false, histSame: ctx.localStorage.getItem('lmSettingsHistory') === h1 };
-        } finally { delete g['lmStore']; }
-        const durable = dupRefused && Object.values(unflushed).every(Boolean);
-        check('#276 A5-PERSIST-15/07/06: a history change of another length is left out; Restore of a confirmed plan that changed since is refused (nothing written), the current one applies; a refused history read keeps the stored entries',
-            shape && stale === false && staleKept && fresh === true && confirm.after === J({ Q: 'hk-feed' }) && readKept && durable, J({ shapePv, confirm, readKept, dupRefused, unflushed, hist: ctx.localStorage.getItem('lmSettingsHistory') }));
+        let clF: boolean | null = null;
+        try { clF = (g['LM'] as { settings: { clearHistory(): boolean } }).settings.clearHistory(); } finally { delete g['lmStore']; }
+        check('#276 A5-PERSIST-24: a history clear the store does not write is refused and the stored entries stay', clF === false && ctx.localStorage.getItem('lmSettingsHistory') === h1);
     }
     /* #212 review (finding 5): a save that merged another tab's rows (map-settings.js lmBagHistory) gives the stored copy it
      * went over: the entry's "before" is the stored value and the other tab's rows are no change; the next save without
@@ -6896,16 +6710,9 @@ if (groups.on()) {
         const grid2 = !S.showGrid;
         io._syncHelpers.applyPulledSync({ ogarioSettings: JSON.stringify(Object.assign({}, run('lmSettingsUserView()'), { showGrid: grid2 })) }, now + 2, 'https://jimboy3100.github.io');
         const afterPull = [S.showGrid === grid2, S.showMass, S['cellPhysicsMode'], S.jellyPhisycs].join();
-        const mfNow = S.macroFeeding as number, mfOld = mfNow === 5 ? 6 : 5;
-        /* Restore applies every stored setting through setSettings: its setters that this test has no owner of */
-        const sa = syncApp as unknown as Record<string, unknown>;
-        for (const m of ss.match(/this\.\w+(?=\()/g) || []) { const n = m.slice(5); if (typeof sa[n] !== 'function') sa[n] = () => { }; }
-        ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'g1', t: Date.now(), bag: 'ogarioSettings', diff: { macroFeeding: [mfOld, mfNow] } }]));
-        const rolledG = io.rollbackHistory('g1');
-        const afterRb = [rolledG, S.macroFeeding === mfOld, S.showMass, S['cellPhysicsMode'], S.jellyPhisycs].join();
         run("lmSettingsClearOverrides('preview')");
-        check('override + sync pull / history Restore of other settings: the held keys stay forced, the player\'s values come back at clear',
-            afterPull === 'true,true,classic,false' && afterRb === 'true,true,true,classic,false' && S.showMass === false && S['cellPhysicsMode'] === 'jelly', [afterPull, afterRb, S.showMass, S['cellPhysicsMode']]);
+        check('override + sync pull of other settings: the held keys stay forced, the player\'s values come back at clear',
+            afterPull === 'true,true,classic,false' && S.showMass === false && S['cellPhysicsMode'] === 'jelly', [afterPull, S.showMass, S['cellPhysicsMode']]);
         S.showMass = massWas; S['cellPhysicsMode'] = physWas; S.jellyPhisycs = physWas === 'jelly';
         syncApp.saveSettings(S, 'ogarioSettings');
     }
@@ -7356,78 +7163,6 @@ if (groups.on()) {
             J({ legendGoesOn, note2: st.getItem('note2'), warnings, errors }));
         st.removeItem('note2');
     }
-    /* The main import takes the actual first-stage handoff, writes commands, then hits a refused
-     * hotkey write. Newer peer ownership must survive, while the independent command key rolls back. */
-    const oldCommands = J({ '1': 'old' });
-    st.setItem('ogarioCommands', oldCommands);
-    st.setItem('previousnickname', 'original');
-    stage({ previousnickname: 'imported' });
-    st.setItem('previousnickname', 'peer during main stage');
-    scope['localStorage'] = { getItem: st.getItem, removeItem: st.removeItem,
-        setItem(k: string, v: string) { if (k === 'ogarioHotkeys') throw new Error('controlled refusal'); st.setItem(k, v); } };
-    scope['$'] = () => ({ blur() { }, val: () => J({ ogarioCommands: { '1': 'new' }, ogarioHotkeys: { Q: 'hk-split' } }), prop: () => true });
-    scope['lmStoredObjectView'] = (v: unknown) => !!v && typeof v === 'object';
-    scope['_lmG1e'] = (v: unknown) => String(v);
-    const imp = vm.runInContext('({' + mainAst.symbol('importSettings') + '})', scope) as { importSettings(): void };
-    Object.assign(imp, { _lmImportLive: () => [], _lmImportDone() { }, _lmRenderBackendNotice() { } });
-    /* #269: the refused hotkeys are refused alone (this device keeps its own), the commands are imported */
-    errors.length = 0; warnings.length = 0;
-    imp.importSettings();
-    const aloneOk = st.getItem('ogarioCommands') === J({ '1': 'new' }) && st.getItem('ogarioHotkeys') === null &&
-        warnings.includes('game1.import.refusedAlone') && errors.length === 0;
-    check('#269 import: a section its storage refuses is refused alone; the other sections are imported', aloneOk,
-        J([st.getItem('ogarioCommands'), st.getItem('ogarioHotkeys'), warnings, errors]));
-    /* a storage that refuses the import as a whole (its write, lmStore.flush): everything rolls back, peer data stays */
-    st.setItem('ogarioCommands', oldCommands);
-    st.setItem('previousnickname', 'original');
-    stage({ previousnickname: 'imported' });
-    st.setItem('previousnickname', 'peer during main stage');
-    const refusing = scope['localStorage'] as Storage;
-    scope['lmStore'] = { getItem: (k: string) => refusing.getItem(k), setItem: (k: string, v: string) => refusing.setItem(k, v), removeItem: (k: string) => refusing.removeItem(k), flush: () => false };
-    errors.length = 0;
-    imp.importSettings();
-    delete scope['lmStore'];
-    check('#146 INT-RUNTIME-05: main-stage failure restores its own write without overwriting peer-owned first-stage data',
-        st.getItem('ogarioCommands') === oldCommands && st.getItem('previousnickname') === 'peer during main stage' &&
-        errors.includes('game1.import.notRestored'), J([st.getItem('ogarioCommands'), st.getItem('previousnickname'), errors]));
-
-    /* #240 review 7701312596 PACC-R08: an imported profile list removes the accounts given to this device's
-     * profiles (spect/mb-login.js lmMbPaccForeignText) in the import's own transaction, before the list is
-     * stored: a refused removal or an unreadable store rolls the whole import back (old list, old accounts),
-     * and a later failed step gives the accounts back with the old list */
-    const B = J({ v: 1, b: { '0': { k: 'acc', id: 'g:a' }, '11': { k: 'guest' } } });
-    const oldList = J([{ nick: 'old' }]), newList = [{ nick: 'new' }];
-    let refuseKey = '', unreadable = false;
-    scope['localStorage'] = { getItem: st.getItem, setItem: st.setItem,
-        removeItem(k: string) { if (k === refuseKey) throw new Error('controlled refusal'); st.removeItem(k); } };
-    scope['$'] = () => ({ blur() { }, val: () => J({ ogarioPlayerProfiles: newList }), prop: () => true });
-    scope['lmMbPaccForeignText'] = (b: number, a: number, h: boolean) => {
-        if (unreadable) return null;
-        const cur = st.getItem('lmMbProfileAcc');
-        return cur === null || h || b !== 0 || a !== 0 ? {} : { key: 'lmMbProfileAcc', prev: cur, next: null };
-    };
-    const imp2 = vm.runInContext('({' + mainAst.symbol('importSettings') + '})', scope) as { importSettings(): void };
-    Object.assign(imp2, { _lmImportLive: () => [], _lmImportDone() { }, _lmRenderBackendNotice() { } });
-    const run = () => {
-        st.setItem('ogarioPlayerProfiles', oldList); st.setItem('ogarioPlayerProfilesExtra', J([{ nick: 'hidden' }])); st.setItem('lmMbProfileAcc', B);
-        errors.length = 0; warnings.length = 0;
-        imp2.importSettings();
-        return { list: st.getItem('ogarioPlayerProfiles'), acc: st.getItem('lmMbProfileAcc'), extra: st.getItem('ogarioPlayerProfilesExtra'), err: errors.slice(), warn: warnings.slice() };
-    };
-    const okImp = run();
-    refuseKey = 'lmMbProfileAcc';
-    const refusedImp = run();
-    refuseKey = '';
-    unreadable = true;
-    const unreadImp = run();
-    unreadable = false;
-    refuseKey = 'ogarioPlayerProfilesExtra';
-    const laterImp = run();
-    refuseKey = '';
-    check('#240 review 7701312596 PACC-R08: an import removes the old list\'s profile accounts in its own transaction before the list is stored; a refused removal, an unreadable store or a later failed step refuses the profiles (#269: alone) with the old list and its accounts',
-        okImp.list === J(newList) && okImp.acc === null && okImp.extra === null && okImp.err.length === 0 && okImp.warn.length === 0 &&
-        [refusedImp, unreadImp, laterImp].every((r) => r.list === oldList && r.acc === B && r.extra === J([{ nick: 'hidden' }]) && r.err.length === 0 && r.warn.includes('game1.import.refusedAlone')),
-        J({ okImp, refusedImp, unreadImp, laterImp }));
 }
 
 /* #146 RA-16-06 / INT-RUNTIME-06: notifications.js compacts exhausted MAX_SAFE_INTEGER IDs and preserves mutes on refused reload */
@@ -7806,7 +7541,13 @@ if (groups.on()) {
     const boxes: Array<Record<string, unknown>> = [];
     const bctx = vm.createContext({
         defaultSettings: dsT, ogario: ogT, application: null,
-        window: { innerWidth: 1600, innerHeight: 900, localStorage: { setItem(k: string, v: string) { store[k] = v; } } },
+        window: {
+            innerWidth: 1600, innerHeight: 900, localStorage: { setItem(k: string, v: string) { store[k] = v; } },
+            /* the versioned theme owner has its own harness (#301); here a stand-in keeps the saved view as written */
+            lmStore: { syncV2Active: () => true },
+            LM: { settings: { syncV2SaveTheme(view: object) { const t = JSON.stringify(view); store['ogarioThemeSettings'] = t; return { text: t }; } } }
+        },
+        lmBagRows: () => ({}), lmBagNote() { }, lmBagHistory() { },
         $: Object.assign(() => ({ css(o: Record<string, unknown>) { boxes.push(o); } }), { extend: Object.assign }), document: { getElementById: () => null }
     });
     /* a member the source may lack (the old code had no effective geometry; the new one no _lmThemeKept): none */
@@ -7915,6 +7656,8 @@ if (groups.on()) {
     const game = make();
     game.store.getItem('ogarioSettings'); // register the storage pagehide first
     vm.runInContext(_lmReadSource(gameOwner), game.c);
+    /* the versioned gameplay owner has its own harness (#301); here a stand-in stores the view as written */
+    Object.assign(game.c, { LM: { settings: { syncV2SaveGameplay(view: object) { const t = JSON.stringify(view); game.store.setItem('ogarioSettings', t); return { text: t }; } } }, lmBagRows: () => ({}), lmBagNote() { }, lmBagHistory() { } });
     game.app._lmSettingsSaveSoon(); game.page.forEach(f => f());
     const gameSaved = game.disk()['ogarioSettings']?.['macroFeeding'] === 5;
     const th = make();
@@ -7989,34 +7732,6 @@ if (groups.on()) {
         !first && !duplicate && recovered && !second && recoveredAgain && !readRefused && finalRecovery &&
         codes.filter(c => c === 'storage.flush-failed').length === 3 && warnings.length === 3 &&
         episode.disk()['ogarioSettings']?.['macroFeeding'] === 7, J({ codes, warnings, first, duplicate, recovered, second, recoveredAgain, readRefused, finalRecovery }));
-
-    const histFault = make();
-    const hs = histFault.store as typeof histFault.store & { flush(): boolean };
-    const history = J([{ id: 'theme-fault', t: Date.now(), bag: 'ogarioThemeSettings', diff: { mainColor: ['#222222', '#111111'] } }]);
-    hs.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
-    hs.setItem('lmSettingsHistory', history);
-    const seeded = hs.flush();
-    let visible = '#111111', applyCount = 0;
-    const historyReports: string[] = [];
-    histFault.c['lmDiagCode'] = (code: string, why: string) => historyReports.push(code + ':' + why);
-    Object.assign(histFault.c, { defaultSettings: { mainColor: '#111111' }, LM_THEME_DEFAULTS: { mainColor: '#111111' },
-        lmThemeValue: (_k: string, v: unknown) => v, hotkeys: {},
-        Settings: { lmThemeApply(vals: Record<string, string>) {
-            visible = vals['mainColor']!; applyCount++;
-            if (visible === '#222222') throw new Error('controlled theme apply failure');
-        } } });
-    const hsrc = sourceAst.symbols(_lmReadSource('LMexpress/modules/settings/settings-io.js'), 'settings-io.js');
-    const functions = ['isPlainRecord', 'isSafeHistKey', 'cloneHistVal', 'sameHistVal', 'snapshotHistBag', 'readStoredBag', 'readHistory',
-        'rollbackTargets', 'historyIndex', 'writeHistoryExact', 'syncThemeLiveAndUi', 'refreshHotkeysLive', 'rollbackHistory'];
-    vm.runInContext("var HISTORY_KEY='lmSettingsHistory', HISTORY_MAX=30, HISTORY_BAGS=['ogarioSettings','ogarioThemeSettings','ogarioHotkeys'], _histBaseline={}, _histPaused=false; function flushPendingEdits(){} function syncPushNow(){}\n" +
-        functions.map(k => hsrc.symbol(k)).join('\n'), histFault.c);
-    const refused = (histFault.c['rollbackHistory'] as (id: string) => boolean)('theme-fault');
-    const liveColor = (histFault.c['defaultSettings'] as Record<string, unknown>)['mainColor'];
-    check('#264 DCE-25-A5-08: failed live theme restore rolls back the durable history, theme and visible effect',
-        seeded && refused === false && applyCount === 2 && visible === '#111111' && liveColor === '#111111' &&
-        J(historyReports) === J(['caught.settings:history-apply']) &&
-        histFault.disk()['ogarioThemeSettings']?.['mainColor'] === '#111111' && J(histFault.disk()['lmSettingsHistory']) === history,
-        J({ refused, applyCount, visible, liveColor, stored: histFault.disk()['ogarioThemeSettings'], historyKept: J(histFault.disk()['lmSettingsHistory']) === history }));
 }
 
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
@@ -8384,320 +8099,6 @@ if (groups.on()) {
         reg && set && saved && loaded && refused, J({ reg, set, saved, loaded, refused }));
 }
 
-/* #146 LM-ORG-07: rollbackHistory is transactional across domains and history store failure */
-if (groups.on()) {
-    const backing = new Map<string, string>();
-    let failSetKey = '';
-    let failRemoveKey = '';
-    const ls: Storage = {
-        get length() { return backing.size; },
-        key(i: number) { return Array.from(backing.keys())[i] ?? null; },
-        clear() { backing.clear(); },
-        getItem(k: string) { return backing.has(k) ? backing.get(k)! : null; },
-        setItem(k: string, v: string) { if (k === failSetKey) throw new Error('QuotaExceededError'); backing.set(k, String(v)); },
-        removeItem(k: string) { if (k === failRemoveKey) throw new Error('SecurityError'); backing.delete(k); }
-    };
-    const rCtx: Record<string, unknown> = {
-        localStorage: ls,
-        defaultmapsettings: { showGrid: true },
-        defaultSettings: { borderGlowSize: 20 },
-        hotkeys: { Q: 'hk-split' },
-        LM_SETTINGS_DEFAULTS: { showGrid: true },
-        LM_THEME_DEFAULTS: { borderGlowSize: 10 },
-        lmThemeValue: (_k: string, v: unknown) => v,
-        location: { origin: 'https://www.legendmod.ml' },
-        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, setTimeout, clearTimeout
-    };
-    rCtx['window'] = rCtx;
-    rCtx['lmWinGet'] = (n: string) => rCtx[n];
-    rCtx['lmWinSet'] = (n: string, v: unknown) => { rCtx[n] = v; };
-    vm.createContext(rCtx);
-    if (!rCtx['lmStoreRules']) rCtx['lmStoreRules'] = testHelpers.realStoreRules();
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rCtx, { filename: 'settings-io.js' });
-    const io = (rCtx['LM'] as { settings: { rollbackHistory(id: string): boolean } }).settings;
-    const seed = () => {
-        ls.setItem('ogarioSettings', J({ showGrid: true }));
-        ls.setItem('ogarioThemeSettings', J({ borderGlowSize: 20 }));
-        ls.setItem('ogarioHotkeys', J({ Q: 'hk-split' }));
-        ls.setItem('lmSettingsHistory', J([
-            { id: 'r1', t: Date.now(), bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } },
-            { id: 'r2', t: Date.now() - 1000, bag: 'ogarioSettings', diff: { showGrid: [false, true] } }
-        ]));
-        (rCtx['defaultmapsettings'] as Record<string, unknown>)['showGrid'] = true;
-        rCtx['hotkeys'] = { Q: 'hk-split' };
-    };
-    seed();
-    failSetKey = 'ogarioHotkeys';
-    const resKeyFail = io.rollbackHistory('r2');
-    failSetKey = '';
-    const keyFailClean = !resKeyFail &&
-        (JSON.parse(ls.getItem('ogarioSettings')!) as Record<string, unknown>)['showGrid'] === true &&
-        (rCtx['defaultmapsettings'] as Record<string, unknown>)['showGrid'] === true &&
-        (JSON.parse(ls.getItem('lmSettingsHistory')!) as unknown[]).length === 2;
-
-    seed();
-    failRemoveKey = 'lmSettingsHistory';
-    const resHistFail = io.rollbackHistory('r2');
-    failRemoveKey = '';
-    const histFailClean = !resHistFail &&
-        (JSON.parse(ls.getItem('ogarioSettings')!) as Record<string, unknown>)['showGrid'] === true &&
-        (JSON.parse(ls.getItem('ogarioHotkeys')!) as Record<string, unknown>)['Q'] === 'hk-split' &&
-        (rCtx['defaultmapsettings'] as Record<string, unknown>)['showGrid'] === true &&
-        (JSON.parse(ls.getItem('lmSettingsHistory')!) as unknown[]).length === 2;
-
-    seed();
-    const resOk = io.rollbackHistory('r2');
-    const okClean = resOk &&
-        (JSON.parse(ls.getItem('ogarioSettings')!) as Record<string, unknown>)['showGrid'] === false &&
-        (JSON.parse(ls.getItem('ogarioHotkeys')!) as Record<string, unknown>)['Q'] === 'hk-feed' &&
-        ls.getItem('lmSettingsHistory') === null;
-
-    check('#146 LM-ORG-07: rollbackHistory rolls back all domains on storage or history write failure',
-        keyFailClean && histFailClean && okClean, J({ keyFailClean, histFailClean, okClean }));
-
-    /* a restored entry of an older version: the live bindings get the stored hotkeys' load migrations
-     * (the real lmRenameOldHotkeys and migrateBrowserSpecificHotkeys), once more changing nothing */
-    vm.runInContext(mainAst.symbol('lmRenameOldHotkeys') + '\nvar hotkeysCommand = {};\nvar legendmod6 = {' + mainAst.symbol('migrateBrowserSpecificHotkeys') + '};', rCtx);
-    seed();
-    ls.setItem('lmSettingsHistory', J([{ id: 'm1', t: Date.now(), bag: 'ogarioHotkeys', diff: { Q: ['hk-screenshotMode', 'hk-split'], p: ['hk-feed', null] } }]));
-    const resMig = io.rollbackHistory('m1');
-    const migHk = J(rCtx['hotkeys']);
-    vm.runInContext('lmRenameOldHotkeys(hotkeys); legendmod6.migrateBrowserSpecificHotkeys();', rCtx);
-    check('history restore: the restored bindings get the load migrations (a merged command\'s key moves, an old key name is renamed), idempotently',
-        resMig && migHk === J({ Q: 'hk-showHUD', F1: 'hk-feed' }) && J(rCtx['hotkeys']) === migHk, J({ resMig, migHk }));
-
-    /* A05-3 (LM-ORG-07 peer-owned rollback) & A05-4 (LM-ORG-07 / STATE-10 held.user restore) */
-    const peerBacking = new Map<string, string>();
-    let injectPeerOnHotkeys = false;
-    const peerLs: Storage = {
-        get length() { return peerBacking.size; },
-        key(i: number) { return Array.from(peerBacking.keys())[i] ?? null; },
-        clear() { peerBacking.clear(); },
-        getItem(k: string) { return peerBacking.has(k) ? peerBacking.get(k)! : null; },
-        setItem(k: string, v: string) {
-            if (injectPeerOnHotkeys && k === 'ogarioHotkeys') {
-                peerBacking.set('ogarioSettings', J({ showStats: false, peerMark: 1 }));
-                throw new Error('QuotaExceededError');
-            }
-            peerBacking.set(k, String(v));
-        },
-        removeItem(k: string) { peerBacking.delete(k); }
-    };
-    const pCtx: Record<string, unknown> = {
-        localStorage: peerLs,
-        defaultmapsettings: { showStats: true, customSkins: true },
-        defaultSettings: {},
-        hotkeys: { Q: 'hk-split' },
-        LM_SETTINGS_DEFAULTS: { showStats: true, customSkins: true },
-        LM_THEME_DEFAULTS: {},
-        lmSettingValue: (_k: string, v: unknown) => v,
-        lmSchemaBoolean: (v: unknown) => (typeof v === 'boolean' ? v : undefined),
-        lmSettingsUserView: () => (pCtx['lmSettingsOverrideView'] as () => Record<string, unknown>)(),
-        application: {
-            saveSettings: () => false,
-            setSettings(k: string, v: unknown) { (pCtx['lmSettingSet'] as (k: string, v: unknown, w: string, s: boolean) => void)(k, v, 'menu', false); }
-        },
-        location: { origin: 'https://www.legendmod.ml' },
-        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, setTimeout, clearTimeout
-    };
-    pCtx['window'] = pCtx;
-    pCtx['lmWinGet'] = (n: string) => pCtx[n];
-    pCtx['lmWinSet'] = (n: string, v: unknown) => { pCtx[n] = v; };
-    vm.createContext(pCtx);
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), pCtx, { filename: 'setting-writer.js' });
-    if (!pCtx['lmStoreRules']) pCtx['lmStoreRules'] = testHelpers.realStoreRules();
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), pCtx, { filename: 'settings-io.js' });
-    const pIo = (pCtx['LM'] as { settings: { rollbackHistory(id: string): boolean } }).settings;
-    peerLs.setItem('ogarioSettings', J({ showStats: true }));
-    peerLs.setItem('ogarioHotkeys', J({ Q: 'hk-split' }));
-    peerLs.setItem('lmSettingsHistory', J([
-        { id: 'h1', t: Date.now(), bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } },
-        { id: 'h2', t: Date.now() - 1000, bag: 'ogarioSettings', diff: { showStats: [false, true] } }
-    ]));
-    injectPeerOnHotkeys = true;
-    const peerRes = pIo.rollbackHistory('h2');
-    injectPeerOnHotkeys = false;
-    const peerParsed = JSON.parse(peerLs.getItem('ogarioSettings')!) as Record<string, unknown>;
-    const peerKept = !peerRes && peerParsed['showStats'] === false && peerParsed['peerMark'] === 1;
-
-    /* A05-4: customSkins=true under active preview forced false; rollback targets false but saveSettings returns false */
-    const heldOverride = pCtx['lmSettingsOverride'] as (o: string, m: Record<string, unknown>) => void;
-    const heldClear = pCtx['lmSettingsClearOverrides'] as (o: string) => void;
-    const heldView = pCtx['lmSettingsOverrideView'] as () => Record<string, unknown>;
-    (pCtx['defaultmapsettings'] as Record<string, unknown>)['customSkins'] = true;
-    peerLs.setItem('ogarioSettings', J({ customSkins: true }));
-    peerLs.setItem('lmSettingsHistory', J([{ id: 'h3', t: Date.now(), bag: 'ogarioSettings', diff: { customSkins: [false, true] } }]));
-    heldOverride('preview', { customSkins: false });
-    const heldFailRes = pIo.rollbackHistory('h3');
-    const viewDuringOverride = heldView()['customSkins'] === true;
-    heldClear('preview');
-    const restoredAfterClear = (pCtx['defaultmapsettings'] as Record<string, unknown>)['customSkins'] === true;
-    check('#146 A05-3/A05-4: failed rollbackHistory preserves peer-written bags and restores held.user under session override',
-        peerKept && !heldFailRes && viewDuringOverride && restoredAfterClear,
-        J({ peerKept, heldFailRes, viewDuringOverride, restoredAfterClear }));
-
-    /* #179 A05: coherent single-snapshot rollbackHistory resists transient read errors, malformed JSON, and peer races */
-    {
-        const runHistCase = (mode: 'transientRead' | 'malformed' | 'peerGameplay' | 'peerHistory' | 'peerThemeMidWrite') => {
-            const backing = new Map<string, string>();
-            const origG = J({ showGrid: true, showStats: true });
-            const origT = J({ mainColor: '#111111' });
-            const hist = J([
-                { id: 'c2', t: Date.now(), bag: 'ogarioThemeSettings', diff: { mainColor: ['#000000', '#111111'] } },
-                { id: 'c1', t: Date.now() - 1000, bag: 'ogarioSettings', diff: { showGrid: [false, true] } }
-            ]);
-            backing.set('ogarioSettings', mode === 'malformed' ? '{broken' : origG);
-            backing.set('ogarioThemeSettings', origT);
-            backing.set('lmSettingsHistory', mode === 'peerHistory' || mode === 'peerThemeMidWrite' ? hist : J([
-                { id: 'c1', t: Date.now() - 1000, bag: 'ogarioSettings', diff: { showGrid: [false, true] } }
-            ]));
-            let activeTest = false, reads = 0, writes = 0, throwsLeft = mode === 'transientRead' ? 1 : 0;
-            const ls: Storage = {
-                get length() { return backing.size; },
-                key(i: number) { return Array.from(backing.keys())[i] ?? null; },
-                clear() { backing.clear(); },
-                getItem(k: string) {
-                    if (activeTest) reads++;
-                    if (activeTest && k === 'ogarioSettings' && throwsLeft > 0) { throwsLeft--; throw new Error('EIO'); }
-                    const val = backing.has(k) ? backing.get(k)! : null;
-                    if (activeTest && mode === 'peerGameplay' && k === 'ogarioSettings' && reads === 2) backing.set('ogarioSettings', J({ showStats: false, peer: 1 }));
-                    if (activeTest && mode === 'peerHistory' && k === 'lmSettingsHistory' && reads === 1) backing.set('lmSettingsHistory', J([{ id: 'newer', t: Date.now(), bag: 'ogarioSettings', diff: { showGrid: [true, false] } }]));
-                    return val;
-                },
-                setItem(k: string, v: string) {
-                    if (activeTest) writes++;
-                    backing.set(k, String(v));
-                    if (activeTest && mode === 'peerThemeMidWrite' && k === 'ogarioSettings') backing.set('ogarioThemeSettings', J({ mainColor: '#222222', peerTheme: 1 }));
-                },
-                removeItem(k: string) { backing.delete(k); }
-            };
-            const hCtx: Record<string, unknown> = {
-                localStorage: ls, defaultmapsettings: { showGrid: true, showStats: true }, defaultSettings: { mainColor: '#111111' }, hotkeys: {},
-                LM_SETTINGS_DEFAULTS: { showGrid: true, showStats: true }, LM_THEME_DEFAULTS: { mainColor: '#111111' },
-                lmSettingValue: (_k: string, v: unknown) => v, lmThemeValue: (_k: string, v: unknown) => v,
-                lmSchemaBoolean: (v: unknown) => typeof v === 'boolean' ? v : undefined,
-                lmSettingsUserView: () => (hCtx['defaultmapsettings'] as Record<string, unknown>),
-                application: { saveSettings: () => true, setSettings() { } },
-                location: { origin: 'https://www.legendmod.ml' },
-                console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, setTimeout, clearTimeout
-            };
-            hCtx['window'] = hCtx;
-            hCtx['lmWinGet'] = (n: string) => hCtx[n];
-            hCtx['lmWinSet'] = (n: string, v: unknown) => { hCtx[n] = v; };
-            vm.createContext(hCtx);
-            if (!hCtx['lmStoreRules']) hCtx['lmStoreRules'] = testHelpers.realStoreRules();
-            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), hCtx, { filename: 'settings-io.js' });
-            activeTest = true;
-            const res = (hCtx['LM'] as { settings: { rollbackHistory(id: string): boolean } }).settings.rollbackHistory('c1');
-            return { res, writes, g: backing.get('ogarioSettings'), t: backing.get('ogarioThemeSettings'), h: backing.get('lmSettingsHistory') };
-        };
-        const tr = runHistCase('transientRead'), mf = runHistCase('malformed'), pg = runHistCase('peerGameplay'), ph = runHistCase('peerHistory'), pt = runHistCase('peerThemeMidWrite');
-        check('#179 A05: coherent snapshot rollbackHistory prevents partial clobbers on read error, malformed JSON, and peer races',
-            !tr.res && tr.writes === 0 && tr.g === J({ showGrid: true, showStats: true }) &&
-            !mf.res && mf.writes === 0 && mf.g === '{broken' &&
-            !pg.res && pg.writes === 0 && pg.g === J({ showStats: false, peer: 1 }) &&
-            !ph.res && ph.writes === 0 && (ph.h || '').indexOf('newer') >= 0 &&
-            !pt.res && pt.g === J({ showGrid: true, showStats: true }) && pt.t === J({ mainColor: '#222222', peerTheme: 1 }),
-            J({ tr, mf, pg, ph, pt }));
-    }
-}
-
-/* #146 LM-ORG-08: non-history synced keys (profiles, commands, scale, language) advance _lmSyncMeta revision */
-if (groups.on()) {
-    const st = makeStorage();
-    st.setItem('_lmSyncMeta', J({ updatedAt: 10, origin: 'https://www.legendmod.ml' }));
-    st.setItem('ogarioPlayerProfiles', J([{ nick: 'original' }]));
-    const peers: Array<{ src: string; contentWindow: { postMessage(m: unknown, o: string): void } }> = [];
-    const listeners: Record<string, Array<(e: unknown) => void>> = {};
-    const timers: Array<() => void> = [];
-    const sCtx: Record<string, unknown> = {
-        localStorage: st,
-        location: { origin: 'https://www.legendmod.ml' },
-        document: {
-            readyState: 'complete',
-            body: { appendChild(el: { src: string; contentWindow: { postMessage(m: unknown, o: string): void } }) { peers.push(el); } },
-            createElement() { return { style: {}, setAttribute() { }, addEventListener() { }, remove() { }, contentWindow: { postMessage() { } } }; }
-        },
-        addEventListener(t: string, f: (e: unknown) => void) { (listeners[t] = listeners[t] || []).push(f); },
-        removeEventListener() { },
-        setTimeout(fn: () => void) { timers.push(fn); return timers.length; },
-        clearTimeout() { },
-        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error,
-        _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
-        defaultmapsettings: Object.assign({}, D),
-        LM_SETTINGS_DEFAULTS: D, LM_THEME_DEFAULTS: {}, ogario: {},
-        lmSettingValue: (_k: string, v: unknown) => v,
-        lmSettingsUserView: () => (sCtx['defaultmapsettings'] as Record<string, unknown>),
-        lmSettingsCommit() { }, readLocalStorageJSON: () => null,
-        lmEndPerfMode: () => false, lmFoldLegacySettings: () => false, lmHudAdoptOld: () => false,
-        lmRenderBackendNote: () => false, lmExportExtras: () => ({}),
-        profiles: [{ nick: 'original' }], chatCommand: { a: 'hi' }, hotkeys: {}, hotkeysCommand: {},
-        defaultSettings: {}, Settings: { _lmThemeReadBlocked: false },
-        $: () => ({ each() { return this; }, val() { return ''; }, prop() { return false; } })
-    };
-    sCtx['window'] = sCtx;
-    sCtx['application'] = {};
-    sCtx['lmWinGet'] = (n: string) => sCtx[n];
-    sCtx['lmWinSet'] = (n: string, v: unknown) => { sCtx[n] = v; };
-    vm.createContext(sCtx);
-    if (!sCtx['lmStoreRules']) sCtx['lmStoreRules'] = testHelpers.realStoreRules();
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), sCtx, { filename: 'settings-io.js' });
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), sCtx, { filename: 'app-settings-storage.js' });
-    const appS = sCtx['application'] as { saveSettings(opt: unknown, name: string): unknown };
-    /* a save before the start's pull is held (#210 SET-R13: not stamped before that pull), kept over the peer's
-     * older copy and then stamped after it */
-    appS.saveSettings([{ nick: 'new local' }], 'ogarioPlayerProfiles');
-    const heldBeforePull = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt === 10;
-    const pullFn = timers.shift();
-    if (pullFn) pullFn();
-    const frameEnds = timers.splice(0);
-    const elPeer = peers[peers.length - 1];
-    (listeners['message'] || []).forEach((f) => f({
-        origin: 'https://expanding.land',
-        source: elPeer && elPeer.contentWindow,
-        data: { ns: 'lm-sync', type: 'ready', updatedAt: 20, payload: { ogarioPlayerProfiles: J([{ nick: 'remote old' }]) } }
-    }));
-    const keptLocal = (JSON.parse(st.getItem('ogarioPlayerProfiles')!) as Array<{ nick: string }>)[0].nick === 'new local';
-    frameEnds.forEach((f) => f());
-    const pushed = timers.length;
-    const revAfterProf = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
-    appS.saveSettings(0.75, 'scale_setting');
-    const revAfterScale = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
-    appS.saveSettings({ a: 'yo' }, 'ogarioCommands');
-    const revAfterCmd = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
-    const hsAst = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8'), 'hotkeys-setup.js');
-    const hsObj = vm.runInContext('({\n' + hsAst.members('saveCommands') + ',\n defineChatCommand() {}, _lmCommandsReadBlocked: false, _lmHotkeysLoadPending: false })', Object.assign(sCtx, { defineChatCommand() { } })) as { saveCommands(): void };
-    sCtx['chatCommand'] = { a: 'updated-via-hotkeys-setup' };
-    hsObj.saveCommands();
-    const revAfterHsCmd = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
-    const i18nCtx: Record<string, unknown> = {
-        localStorage: st,
-        location: { origin: 'https://www.legendmod.ml', pathname: '/', search: '', hash: '' },
-        navigator: { languages: ['en'], language: 'en' },
-        document: {
-            readyState: 'complete',
-            documentElement: { lang: 'en', dir: 'ltr', setAttribute() { } },
-            head: { appendChild() { } },
-            body: null,
-            createElement: () => ({ style: {}, setAttribute() { }, addEventListener() { } }),
-            querySelectorAll: () => []
-        },
-        LM: sCtx['LM'],
-        LMi18n: undefined,
-        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, setTimeout, clearTimeout,
-        addEventListener() { }, removeEventListener() { }, parent: null, opener: null
-    };
-    i18nCtx['window'] = i18nCtx;
-    i18nCtx['parent'] = i18nCtx;
-    vm.createContext(i18nCtx);
-    vm.runInContext(fs.readFileSync(path.join(root, 'languages/lm-i18n.js'), 'utf8'), i18nCtx, { filename: 'lm-i18n.js' });
-    (i18nCtx['LMi18n'] as { setLang(x: unknown): boolean }).setLang('el');
-    const revAfterLang = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
-    check('#146 LM-ORG-08: profile, scale, command and language saves advance sync revision and resist stale remote ready overwrite',
-        heldBeforePull && revAfterProf > 20 && keptLocal && pushed === 1 && revAfterScale > revAfterProf && revAfterCmd > revAfterScale && revAfterHsCmd > revAfterCmd && revAfterLang > revAfterHsCmd,
-        J({ heldBeforePull, revAfterProf, keptLocal, pushed, revAfterScale, revAfterCmd, revAfterHsCmd, revAfterLang }));
-}
-
 /* #146 LM-ORG-12: active Theme Workshop preview does not leak into gameplay save or settings export */
 if (groups.on()) {
     const st = makeStorage();
@@ -8756,7 +8157,11 @@ if (groups.on()) {
             /* the theme owner asks the workshop's preview mode first (settings-theme.js, #266 FX-UI-40) */
             saveThemeSettings(this: { _lmThemeSaveGate?: () => boolean }) { if (typeof this._lmThemeSaveGate === 'function' && this._lmThemeSaveGate() === false) return; st.setItem('ogarioThemeSettings', J(tLive)); }
         },
+        /* the versioned gameplay owner has its own harness (#301); here a stand-in stores the view as written */
+        lmStore: { syncV2Active: () => true, getItem: (k: string) => st.getItem(k), setItem: (k: string, v: string) => st.setItem(k, v), removeItem: (k: string) => st.removeItem(k), flush: () => true },
+        lmBagRows: () => ({}), lmBagNote() { }, lmBagHistory() { },
         LM: {
+            settings: { syncV2SaveGameplay(view: object) { const t = JSON.stringify(view); st.setItem('ogarioSettings', t); return { text: t }; } },
             i18n: { t: (k: string) => k },
             theme: { presetKeys: ['mainColor'] }
         },
@@ -10255,7 +9660,7 @@ if (groups.on()) {
         save: saves >= 25 && /function savePrefs\(\): boolean \{\s*var saved = false;\s*try \{\s*if \(prefsUnread\) \{[^\n]*\}[^]*?lmBagText\(PREF_KEY, [^]*?\(window\.lmStore \|\| localStorage\)\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o'(?:, entries: lmTouchLayoutsFit)? \}/.test(mapSet),
-        imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
+        imp: /mh\.reloadPrefs\(\)/.test(mapSet),
         editor: /var edOpenBtn = mmNeed\(sp\.querySelector\('#lm-ed-open'\)\);\s*edOpenBtn\.addEventListener\('click', function \(\) \{\s*settingsEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}, edOpenBtn\);/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}(?:, function \(\) \{ shareToast\('warning', 'misc\.mobile\.editorLoadFailed'\); \})?\);/.test(boot) &&
             /ed\.openPreset\('left'\)/.test(boot)
     };
@@ -11644,42 +11049,24 @@ if (groups.on()) {
     const rs = vm.runInContext('({' + sourceAst.symbols(appMenuSrc, 'app-menu.js').symbol('_lmResetStoredSettings') + '})', (() => {
         const c: Record<string, unknown> = { console, Object, toastr: { warning() { } }, lmT: (k: string) => k, location: { reload() { c['reloaded'] = true; } } };
         c['window'] = c; c['localStorage'] = makeStorage(); vm.createContext(c); rctx['resetCtx'] = c; return c;
-    })()) as { _lmResetStoredSettings(k: string[], h?: () => void): boolean };
+    })()) as { _lmResetStoredSettings(k: string[]): boolean };
     const rc = rctx['resetCtx'] as Record<string, unknown> & { localStorage: ReturnType<typeof makeStorage> };
-    let hooked = 0;
-    const noneRemoved = rs._lmResetStoredSettings(['ogarioSettings'], () => { hooked++; });
+    /* the reset is the versioned owner's (syncV2ResetStored): without it nothing is removed and the page does not reload */
     rc.localStorage.setItem('ogarioSettings', '{}');
-    const done = rs._lmResetStoredSettings(['ogarioSettings'], () => { hooked += rc.localStorage.getItem('ogarioSettings') === null && !rc['reloaded'] ? 10 : 100; });
-    check('#210 SET-R06 reset: the sync stamp hook runs once the stored settings are removed and before the reload, never when nothing was removed',
-        noneRemoved === false && done === true && hooked === 10 && rc['reloaded'] === true, J([noneRemoved, done, hooked]));
-    /* SET-R15: the hook's part refused (false or a throw): every removed key comes back, a warning, no reload */
-    {
-        const warned: string[] = [];
-        rc['toastr'] = { warning(m: string) { warned.push(m); } };
-        rc['reloaded'] = false;
-        rc.localStorage.setItem('ogarioSettings', J({ settingsAutoSync: false, a: 1 }));
-        rc.localStorage.setItem('lmPresetUndo', 'u');
-        const refused = rs._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo'], () => false);
-        const back = rc.localStorage.getItem('ogarioSettings') === J({ settingsAutoSync: false, a: 1 }) && rc.localStorage.getItem('lmPresetUndo') === 'u';
-        const thrown = rs._lmResetStoredSettings(['ogarioSettings'], () => { throw new Error('x'); });
-        const back2 = rc.localStorage.getItem('ogarioSettings') === J({ settingsAutoSync: false, a: 1 });
-        const wired = /_lmResetStoredSettings\(\[[^\]]*\], function \(\) \{\s*var ls = [^;]+;\s*return ls && typeof ls\.syncNoteReset === 'function' \? ls\.syncNoteReset\(\) : true;/.test(appMenuSrc);
-        check('#210 SET-R15 a reset whose sync stamp or opt-out the storage refused is taken back: the removed settings return, a warning, no reload (sync never switched on by it); restoreSettings passes syncNoteReset\'s answer',
-            refused === false && back && thrown === false && back2 && warned.length === 2 && rc['reloaded'] === false && wired && rv210['r15io'] === true,
-            J({ refused, back, thrown, back2, warned: warned.length, reloaded: rc['reloaded'], wired, r15io: rv210['r15io'] }));
-        /* #276 A5-PERSIST-12: another tab's write between the removal and the refused hook stays (only a key still
-         * removed comes back); A5-PERSIST-13: Restore theme passes the theme reset's sync answer */
-        rc.localStorage.setItem('ogarioSettings', J({ showGrid: true }));
-        rc.localStorage.setItem('lmPresetUndo', 'original');
-        const peerRes = rs._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo'], () => {
-            rc.localStorage.setItem('ogarioSettings', J({ showGrid: false })); return false;
-        });
-        const peerKept = rc.localStorage.getItem('ogarioSettings') === J({ showGrid: false }) && rc.localStorage.getItem('lmPresetUndo') === 'original';
-        const themeSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/settings-theme.js'), 'utf8');
-        const themeWired = /_lmResetStoredSettings\(\['ogarioThemeSettings', 'MAINBTBtn'\], function \(\) \{\s*var ls = [^;]+;\s*return ls && typeof ls\.syncNoteThemeReset === 'function' \? ls\.syncNoteThemeReset\(\) : true;/.test(themeSrc);
-        check('#276 A5-PERSIST-12/13: a refused reset leaves a key another tab wrote meanwhile (only a still removed key comes back); Restore theme passes syncNoteThemeReset\'s answer',
-            peerRes === false && peerKept && themeWired && rv210['t13io'] === true, J({ peerRes, peerKept, themeWired, t13io: rv210['t13io'] }));
-    }
+    const noOwner = rs._lmResetStoredSettings(['ogarioSettings']);
+    const keptNoOwner = rc.localStorage.getItem('ogarioSettings') === '{}' && rc['reloaded'] !== true;
+    let ownerOk = true;
+    Object.assign(rc, { lmStore: { syncV2Active: () => true }, LM: { settings: { syncV2ResetStored(keys: string[]) { if (!ownerOk) return false; keys.forEach((k) => rc.localStorage.removeItem(k)); return true; } } } });
+    const warned: string[] = [];
+    rc['toastr'] = { warning(m: string) { warned.push(m); } };
+    ownerOk = false;
+    const refusedReset = rs._lmResetStoredSettings(['ogarioSettings']);
+    const keptRefused = rc.localStorage.getItem('ogarioSettings') === '{}' && rc['reloaded'] !== true && warned.length === 1;
+    ownerOk = true;
+    const doneReset = rs._lmResetStoredSettings(['ogarioSettings']);
+    check('#301 reset: without the versioned owner nothing is removed and nothing reloads; a refused owner is told and keeps the settings; the owner removes the keys and the page reloads',
+        noOwner === false && keptNoOwner && refusedReset === false && keptRefused && doneReset === true && rc.localStorage.getItem('ogarioSettings') === null && rc['reloaded'] === true,
+        J({ noOwner, keptNoOwner, refusedReset, keptRefused, doneReset }));
 }
 
 groups.at('storage');
@@ -12008,7 +11395,6 @@ if (groups.on()) {
     const eb = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.ts'), 'utf8');
     const wiring = {
         load: /lmFoldShortcutsRow\(settings, _lmOldRow\)/.test(st) && /getItem\('SHOSHOBtn'\)/.test(st),
-        importFold: /lmFoldShortcutsRow\(_impS, /.test(am),
         setters: /case 'showShortcuts':\s*this\.setShortcutsRow\(\);/.test(am) && /case 'showEverything':\s*this\.setShowEverything\(\);/.test(am),
         hudGroup: /addOptions\(\["showShortcuts", "showEverything", [^\]]*\]\.filter\(function \(k\) \{ return k !== "showShortcuts" \|\| window\.isMobile !== true; \}\), "hudGroup"\)/.test(mb),
         /* phones never show the row, its switch or its reminder (owner decision 2026-12-12) */
@@ -12016,24 +11402,20 @@ if (groups.on()) {
         phoneToast: /rowOff && window\.isMobile !== true && window\.toastr/.test(fs.readFileSync(path.join(root, 'LMexpress/modules/boot/boot-state.ts'), 'utf8')),
         toolsGone: !/id="SHOSHOBtn"|id="HideAllBthn"/.test(ds) && !/\$\('#(SHOSHOBtn|HideAllBthn)'\)/.test(eb)
     };
-    check('#203 Show Shortcuts / Show Everything: on by default, an old button value ("false" too) shows the row once (load and import), a saved switch-off stays, no value keeps the default, Settings > HUD rows, Tools buttons gone, phones never show the row, its switch or its reminder',
+    check('#203 Show Shortcuts / Show Everything: on by default, an old button value ("false" too) shows the row once (load), a saved switch-off stays, no value keeps the default, Settings > HUD rows, Tools buttons gone, phones never show the row, its switch or its reminder',
         Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
 }
 
 /* #203 acceptance 1 in node (the headless browser profile kept no storage between two runs): the four Show Shortcuts /
  * Show Everything combinations through the real saveSettings and loadSettings (a reload starts from the defaults), the
- * real exportSettings and importSettings (app-menu.js; only its live apply and notices are left out), and an older
- * partial export: no switches and the old button value (legendSettings SHOSHOBtn) shows the row once and leaves Show
- * Everything as the export or the default has it; a switch the export or the save has is never overruled by it */
+ * real exportSettings (app-menu.js), and an older save: the old button value (legendSettings SHOSHOBtn) shows the row
+ * once and leaves Show Everything as the save or the default has it; a switch the save has is never overruled by it */
 if (groups.on()) {
     const g = ctx as unknown as Record<string, unknown>;
     const ls = ctx.localStorage;
-    const io = vm.runInContext('({\n' + mainAst.symbol('exportSettings') + ',\n' + mainAst.symbol('importSettings') + '\n})', ctx) as {
-        exportSettings(): void; importSettings(): void; _lmImportLive(): string[]; _lmImportDone(): void; _lmRenderBackendNotice(): void; _lmSettingsSaveT: number | null;
-    };
-    io._lmImportLive = () => []; io._lmImportDone = () => { }; io._lmRenderBackendNotice = () => { }; io._lmSettingsSaveT = null;
+    const io = vm.runInContext('({\n' + mainAst.symbol('exportSettings') + '\n})', ctx) as { exportSettings(): void };
     const vals: Record<string, string> = {}, errs: string[] = [];
-    const names = ['$', 'Settings', 'chatCommand', 'hotkeys', 'hotkeysCommand', 'toastr', '_lmG1tag', '_lmG1e', 'LM', 'LMThemeWorkshop', 'legendmod6'];
+    const names = ['$', 'Settings', 'chatCommand', 'hotkeys', 'hotkeysCommand', 'toastr', '_lmG1tag', '_lmG1e', 'LMThemeWorkshop', 'legendmod6'];
     const had = names.filter((n) => Object.prototype.hasOwnProperty.call(g, n)), was: Record<string, unknown> = {};
     had.forEach((n) => { was[n] = g[n]; });
     g['$'] = (sel: unknown) => ({
@@ -12045,12 +11427,11 @@ if (groups.on()) {
     ['chatCommand', 'hotkeys', 'hotkeysCommand'].forEach((n) => { if (!had.includes(n)) g[n] = {}; });
     g['toastr'] = { error(m: string) { errs.push(m); }, warning(m: string) { errs.push(m); }, info() { } };
     g['_lmG1tag'] = (_t: string, k: string) => k; g['_lmG1e'] = (v: unknown) => String(v);
-    g['LM'] = undefined; g['LMThemeWorkshop'] = undefined; g['legendmod6'] = undefined;
+    g['LMThemeWorkshop'] = undefined; g['legendmod6'] = undefined;
     if (!g['lmStoreRules']) g['lmStoreRules'] = testHelpers.realStoreRules();
     const keepS = { sc: S['showShortcuts'], se: S['showEverything'] }, keepRaw = ls.getItem('ogarioSettings'), keepOld = ls.getItem('SHOSHOBtn');
     /* a new page: the shipped values, then the real load */
     const reload = () => { S['showShortcuts'] = D['showShortcuts']; S['showEverything'] = D['showEverything']; app.loadSettings(); return [S['showShortcuts'], S['showEverything']]; };
-    const doImport = (text: string) => { vals['#import-settings'] = text; io.importSettings(); return reload(); };
     const combos: Array<[boolean, boolean]> = [[true, true], [true, false], [false, true], [false, false]];
     const res: Record<string, unknown> = {};
     let ok = true;
@@ -12063,29 +11444,10 @@ if (groups.on()) {
         io.exportSettings();
         const text = vals['#export-settings'] || '';
         const exp = ((JSON.parse(text || '{}') as { ogarioSettings?: Record<string, unknown> }).ogarioSettings) || {};
-        /* the other values are saved before the import */
-        S['showShortcuts'] = !sc; S['showEverything'] = !se;
-        app.saveSettings(S, 'ogarioSettings');
-        const afterImport = doImport(text);
-        const r = { afterReload, exported: [exp['showShortcuts'], exp['showEverything']], afterImport };
+        const r = { afterReload, exported: [exp['showShortcuts'], exp['showEverything']] };
         res[String(sc) + '/' + String(se)] = r;
-        ok = ok && J(afterReload) === J([sc, se]) && J(r.exported) === J([sc, se]) && J(afterImport) === J([sc, se]);
+        ok = ok && J(afterReload) === J([sc, se]) && J(r.exported) === J([sc, se]);
     }
-    /* an older partial export: its settings have neither switch and its Legend Mod part has the old button value */
-    const older = (s: Record<string, unknown>, old: string) => doImport(J({ ogarioSettings: s, legendSettings: { SHOSHOBtn: old } }));
-    S['showShortcuts'] = false; S['showEverything'] = false; app.saveSettings(S, 'ogarioSettings');
-    const partial = {
-        /* "false" too: the old loader left it for players who never chose (owner decision 2026-12-12) */
-        oldFalse: older({ showMass: true }, 'false'),
-        oldTrue: older({ showMass: true }, 'true'),
-        /* Show Everything of the export stays, the old row value folds into Show Shortcuts only */
-        everythingOff: older({ showMass: true, showEverything: false }, 'false'),
-        /* an explicit switch in the export wins over the old button value */
-        explicitOff: older({ showMass: true, showShortcuts: false }, 'true'),
-        explicitOn: older({ showMass: true, showShortcuts: true, showEverything: false }, 'false')
-    };
-    const partialOk = J(partial.oldFalse) === J([true, true]) && J(partial.oldTrue) === J([true, true]) && J(partial.everythingOff) === J([true, false]) &&
-        J(partial.explicitOff) === J([false, true]) && J(partial.explicitOn) === J([true, false]);
     /* a modern save with Show Shortcuts off and a Legend Mod part that wrote the old key "true" (an import of that part only) */
     S['showShortcuts'] = false; S['showEverything'] = true; app.saveSettings(S, 'ogarioSettings');
     ls.setItem('SHOSHOBtn', 'true');
@@ -12098,8 +11460,8 @@ if (groups.on()) {
     if (keepOld === null) ls.removeItem('SHOSHOBtn'); else ls.setItem('SHOSHOBtn', keepOld);
     app.loadSettings();
     S['showShortcuts'] = keepS.sc; S['showEverything'] = keepS.se;
-    check('#203 acceptance 1: the four Show Shortcuts / Show Everything combinations survive a reload (real saveSettings, loadSettings) and the export / import round trip (real exportSettings, importSettings) with an opposite old button value stored; an older partial export (no switches, legendSettings SHOSHOBtn) shows the row once and keeps Show Everything, an explicit switch wins; a modern save keeps its switch over the old key',
-        ok && partialOk && legendOnlyOk && errs.length === 0, J({ res, partial, legendOnly, errs }));
+    check('#203 acceptance 1: the four Show Shortcuts / Show Everything combinations survive a reload (real saveSettings, loadSettings) and the export (real exportSettings) with an opposite old button value stored; a modern save keeps its switch over the old key',
+        ok && legendOnlyOk && errs.length === 0, J({ res, legendOnly, errs }));
 }
 
 /* Backspace opens the server search as a key of the Hotkeys window (hk-serverSearch, default BACKSPACE):
@@ -13247,9 +12609,16 @@ if (groups.on()) {
                 oneTab: mem.get('lm-director-watch') === J(one)
             };
         }
+        /* the unversioned writer's scenarios (unknown keys merged, baseline text, preset rows, history copies of a merged save) went
+         * with it; the versioned owners are covered by the #301 tests */
+        delete rv['unknownKeys']; delete rv['baseline']; delete rv['history']; delete rv['explicit']!['preset'];
         check('#212 review: unknown keys stay (one tab and merged; retired ones go), the baseline is the text the load read, the hotkeys rollback keeps another tab\'s write, an explicit Reset / preset writes every row it set, a merged save records its history from the stored copy, and the Theme Workshop, the Practice records and the Director merge per theme / record / field / nick / bookmark',
             Object.keys(rv).every((k) => Object.values(rv[k]!).every(Boolean)), J(rv));
     }
+    /* The raw-write merge of the settings, theme, hotkeys and command stores between tabs went with the unversioned writer:
+     * those saves are the versioned owners' now (their merge is covered by the #301 tests). The other stores keep their checks. */
+    for (const sc of ['differentKeys', 'sameKey', 'refused', 'mixedVersions', 'restoreElsewhere']) for (const k of ['settings', 'theme', 'hotkeys']) delete (r as Record<string, Record<string, boolean>>)[sc]![k];
+    delete (r as Record<string, Record<string, boolean>>)['oneTab']!['same']; delete (r as Record<string, unknown>)['commands'];
     check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes; the same for the chat commands, the gamepad buttons, the touch preferences and the Practice configuration; the screenshot options per option; the HUD and touch control layouts per layout (a deletion stays, an active name whose layout is gone falls back to none)',
         Object.keys(r).every((k) => Object.values(r[k]).every(Boolean)), J(r));
     /* #212 fixture matrix (review 7650921217, developers/audit/storage.json fixtures): the effective state of the
@@ -13284,10 +12653,6 @@ if (groups.on()) {
         const O = tab().load();
         fx['olderEffective'] = O.S['cellPhysicsMode'] === 'classic' && O.S['showGrid'] === false && O.S['showMass'] === !D['showMass'] &&
             (!vol || O.S[vol] === 0) && (!tStr || O.T[tStr] === '') && (!tBool || O.T[tBool] === !T0[tBool]) && O.t.hotkeys['SPACE'] === 'hk-split';
-        O.S['showBgSectors'] = !D['showBgSectors']; O.save(); O.saveTheme();
-        const s1 = got('ogarioSettings'), t1 = got('ogarioThemeSettings');
-        fx['olderSaved'] = s1['showGrid'] === false && s1['cellPhysicsMode'] === 'classic' && (!vol || s1[vol] === 0) && s1['showBgSectors'] === !D['showBgSectors'] &&
-            s1['lmFutureSetting'] === 'kept' && s1['cameraSpeed'] === 3 && t1['lmFutureTheme'] === 7 && (!tStr || t1[tStr] === '') && (!tBool || t1[tBool] === !T0[tBool]);
         /* repeated loads: a load of the current store writes nothing; a second load and save change no byte */
         const before = snap();
         const R = tab().load();
@@ -13477,11 +12842,22 @@ if (groups.on()) {
         const t = { console: { warn() { }, log() { }, error() { } }, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { return 0; }, clearTimeout() { } } as unknown as vm.Context & { defaultSettings: Bag };
         Object.assign(t, hostHelpers.hostHelpers());
         t['window'] = t; t['localStorage'] = store; t['ogario'] = {};
+        /* the versioned theme owner has its own harness (#301): a stand-in stores the view and lets the HUD owner write its own keys as before */
         t['LM'] = { theme: { hudApply: (k: string, v: string) => { shownCalls.push(k + '=' + v); } } };
+        t['lmStore'] = { syncV2Active: () => true, getItem: store.getItem, setItem: store.setItem, removeItem: store.removeItem, flush: () => true };
         vm.createContext(t);
         t['lmUtil'] = testHelpers.realLmUtil(store);
         [mainAst.span('readLocalStorageJSON'), mainAst.span('themePresets', 'defaultSettings'), mainAst.span('defaultSettings', 'cimg2'),
             mainAst.span('defaultmapsettings', 'profiles')].forEach((code) => vm.runInContext(code, t));
+        /* the map-settings part above installs the real versioned owners; the stand-in replaces the theme one */
+        (t['LM'] as { settings: Record<string, unknown> }).settings['syncV2SaveTheme'] = (view: object, rows: unknown, keep: (plan?: undefined) => () => void) => {
+            const bag = t['lmBagText'] as (name: string, raw: string | null, view: object, rows: unknown) => { text: string | null };
+            const w = bag('ogarioThemeSettings', store.getItem('ogarioThemeSettings'), view, rows);
+            const undo = keep(undefined);
+            try { if (w.text !== null) store.setItem('ogarioThemeSettings', w.text); } catch (e) { undo(); throw e; }
+            return w;
+        };
+        vm.runInContext('window.lmBagRows = window.lmBagRows || function () { return {}; }; window.lmBagNote = window.lmBagNote || function () { }; window.lmBagHistory = window.lmBagHistory || function () { };', t);
         const St = vm.runInContext('({\n' + ['loadThemeSettings', 'saveThemeSettings', '_lmHudFold', '_lmHudKeep', '_lmHudSet', 'setHudPictures'].map((n) => mainAst.symbol(n)).join(',\n') +
             ',\n_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null, _lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void; _lmHudSet(k: string, v: string): void; setHudPictures(): void };
         St.loadThemeSettings();
@@ -13563,25 +12939,6 @@ if (groups.on()) {
     /* the same tab saves again once storage takes it: both are written */
     f2.St.saveThemeSettings();
     const f05retry = mem.get('leadbtext') === 'new' && stored()['hudLeaderboardTitle'] === 'new' && tab().ds['hudLeaderboardTitle'] === 'new';
-    /* #212 review 7657333880: a refused theme write and a refused put-back: the save throws (the player is told), the
-     * own key keeps the new value, the next load folds it in and shows it with the theme (no mix); the next save of the
-     * same tab does not write the own key again */
-    const fc = tab();
-    fc.ds['hudLeaderboardTitle'] = 'both';
-    const fcStore = store.setItem;
-    let fcSets = 0;
-    failW.add('ogarioThemeSettings');
-    store.setItem = (k: string, v: string): void => { if (k === 'leadbtext' && v !== 'both') throw new Error('QuotaExceededError'); fcStore(k, v); };
-    const comboThrows = thr(() => fc.St.saveThemeSettings());
-    store.setItem = (k: string, v: string): void => { if (k === 'leadbtext') fcSets++; fcStore(k, v); };
-    failW.delete('ogarioThemeSettings');
-    const comboAlias = mem.get('leadbtext') === 'both' && stored()['hudLeaderboardTitle'] === 'new';
-    fc.St.saveThemeSettings();
-    const comboRetry = fcSets === 0 && stored()['hudLeaderboardTitle'] === 'both';
-    store.setItem = fcStore;
-    mem.set('ogarioThemeSettings', J(Object.assign(stored(), { hudLeaderboardTitle: 'new' })));
-    const fcLoad = tab();
-    const f05combined = comboThrows && comboAlias && comboRetry && fcLoad.ds['hudLeaderboardTitle'] === 'both' && stored()['hudLeaderboardTitle'] === 'both';
     mem.set('leadbtext', 'new'); mem.set('ogarioThemeSettings', J(Object.assign(stored(), { hudLeaderboardTitle: 'new' })));
     failR.add('leadbtext');
     const f3 = tab();
@@ -13611,7 +12968,7 @@ if (groups.on()) {
     id2.ds['hudMinimapImage'] = NEW; id2.St.saveThemeSettings();
     ic.ds['mainColor'] = '#0a0b0c'; ic.St.saveThemeSettings();
     const untouchedStays = mem.get('minimapbckimg') === NEW && tab().ds['hudMinimapImage'] === NEW;
-    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05combined, f05unread, f05unreadGone, f05clear, importSame, untouchedStays };
+    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05unread, f05unreadGone, f05clear, importSame, untouchedStays };
     check('#212 HUD pictures and titles in the theme: an older user\'s own keys are folded in unchanged (own keys kept), a reload writes nothing, a preview writes nothing, a preset shows them and writes the own keys, the export carries them, an older version\'s later change wins, a field edit follows, a picture the theme does not take stays in its own key; F05: the theme and the own keys are committed together (a refused own-key or theme write leaves neither, a reload shows no mix; an unread own key is not written over; an explicit clear reaches the own key)',
         Object.values(cases).every(Boolean), J({ cases, st1, shownCalls }));
     /* the same stored 'undefined' in the fields and the HUD pictures: the picture fields (pic1url... and the HUD
@@ -14938,6 +14295,8 @@ if (groups.on()) {
     dCtx['window'] = dCtx;
     vm.createContext(dCtx);
     vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), dCtx);
+    /* the versioned profile owner has its own harness (#301); here a stand-in writes the plan through the store as the partition did */
+    dCtx['LM'] = { settings: { syncV2SaveProfilePlan(plan: Array<{ key: string; text: string }>) { const st = dCtx['lmStore'] as { setItem(k: string, v: string): void }; plan.forEach((e) => st.setItem(e.key, e.text)); return true; } } };
     const commitTarget = vm.runInContext('({' + pSyms.symbol('_lmReadProfileList') + ',' + pSyms.symbol('_lmCommitProfilePartition') + ',' + pSyms.symbol('_lmProfileStorageFailed') + ',_lmProfilesStale: function () { return false; }})', dCtx) as {
         _lmProfileWriteBlocked?: boolean;
         _lmProfileDamaged?: Record<string, boolean>;

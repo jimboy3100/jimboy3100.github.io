@@ -256,15 +256,8 @@
                 hotkeys['ESC'] = closeCmd;
             if (!Array.isArray(known)) {
                 /* #301: the versioned owner saves both sections together after load. */
-                if (window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings) {
+                if (window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings)
                     this.queueSave();
-                    return;
-                }
-                try {
-                    /* not the command given Esc only here (not saved yet): unbound in the next load's list, it would stay unbound */
-                    (window.lmStore || window.localStorage).setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand).filter(function (c) { return !(closeAdded && c === closeCmd); })));
-                }
-                catch (eKnown) { }
                 return;
             }
             /** @type {Record<string, boolean>} command id -> it has a key */
@@ -361,69 +354,22 @@
         _lmCommitBindings() {
             if (this._lmHotkeysReadBlocked || this._lmHotkeysLoadPending)
                 return false;
-            var keys = ['ogarioHotkeys', 'ogarioHotkeysKnown'];
-            var values = [JSON.stringify(hotkeys), JSON.stringify(Object.keys(hotkeysCommand))];
-            /** @type {(string | null)[]} */ var before = [];
-            /** @type {number[]} */ var written = [];
             /* #212: the rows (commands) another tab changed stay (map-settings.js lmBagText, _lmHotkeyMerge) */
-            var setup = this, bag = typeof lmBagText === 'function', rows = bag ? this._lmHotkeyRows(hotkeys) : null, w = null;
+            var setup = this, v2 = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings;
+            var rows = v2 ? this._lmHotkeyRows(hotkeys) : null;
+            if (!v2 || !rows)
+                return false;
             try {
-                var v2 = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings;
-                if (v2 && rows) {
-                    var result = v2(hotkeys, rows, Object.keys(hotkeysCommand), (stored, seen, knownRaw) => setup._lmHotkeyMerge(stored, seen, rows, knownRaw));
-                    if (!result)
-                        return false;
-                    if (result.before[0] !== result.values[0] || result.before[1] !== result.values[1])
-                        lmBagHistory('ogarioHotkeys', result.write, hotkeys);
-                    lmBagNote('ogarioHotkeys', result.values[0], rows, result.write.kept, null);
-                    return true;
-                }
-                keys.forEach(function (k) { before.push((window.lmStore || window.localStorage).getItem(k)); });
-                if (bag && rows) {
-                    var hkRows = rows;
-                    w = lmBagText('ogarioHotkeys', before[0], hotkeys, hkRows, function (stored, seen) { return setup._lmHotkeyMerge(stored, seen, hkRows, before[1]); });
-                    if (w.text !== null)
-                        values[0] = w.text;
-                }
-                for (var i = 0; i < keys.length; i++) {
-                    if (before[i] === values[i])
-                        continue;
-                    (window.lmStore || window.localStorage).setItem(keys[i], values[i]);
-                    written.push(i);
-                }
-                /* #269: Save says whether the keys were kept (the store writes in batches) */
-                if (written.length && window.lmStore && !window.lmStore.flush())
-                    throw new Error('[LM] The hotkeys were not stored.');
-                if (written.length && window.LM && window.LM.settings && typeof window.LM.settings.recordHistory === 'function') {
-                    /* #212 review: what was written (a merge: from the stored copy it went over) */
-                    if (w && w.text !== null && written.indexOf(0) >= 0)
-                        lmBagHistory('ogarioHotkeys', w, hotkeys);
-                    else
-                        window.LM.settings.recordHistory('ogarioHotkeys', hotkeys, true);
-                }
-                if (w && rows)
-                    lmBagNote('ogarioHotkeys', values[0], rows, w.kept, null);
+                var result = v2(hotkeys, rows, Object.keys(hotkeysCommand), (stored, seen, knownRaw) => setup._lmHotkeyMerge(stored, seen, rows, knownRaw));
+                if (!result)
+                    return false;
+                if (result.before[0] !== result.values[0] || result.before[1] !== result.values[1])
+                    lmBagHistory('ogarioHotkeys', result.write, hotkeys);
+                lmBagNote('ogarioHotkeys', result.values[0], rows, result.write.kept, null);
                 return true;
             }
             catch (e) {
-                if (before.length !== keys.length)
-                    this._lmHotkeysReadBlocked = true;
-                for (var j = written.length - 1; j >= 0; j--) {
-                    var idx = written[j];
-                    try {
-                        /* #212 review: only this save's own text goes back (a key that holds anything else now is left) */
-                        if ((window.lmStore || window.localStorage).getItem(keys[idx]) !== values[idx])
-                            continue;
-                        if (before[idx] === null)
-                            (window.lmStore || window.localStorage).removeItem(keys[idx]);
-                        else
-                            (window.lmStore || window.localStorage).setItem(keys[idx], /** @type {string} */ (before[idx]));
-                    }
-                    catch (eR) {
-                        this._lmHotkeysReadBlocked = true;
-                        console.error('[LM] Hotkey rollback incomplete.');
-                    }
-                }
+                this._lmHotkeysReadBlocked = true;
                 return false;
             }
         },
@@ -582,36 +528,17 @@
                     chatCommand[id] = element.val();
                 }
             });
-            var _prevCmds = null, _nextCmds;
-            if (typeof lmBagText === 'function') {
-                /* #212: the commands another tab changed stay (map-settings.js lmBagText); a refused read
-                 * or write throws and notes nothing */
-                var _cmdRows = lmBagRows(chatCommand), v2 = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveCommands;
-                var _cmdW;
-                if (v2) {
-                    var result = v2(chatCommand, _cmdRows);
-                    if (!result)
-                        throw new Error('[LM] Versioned command save refused.');
-                    _prevCmds = result.before;
-                    _cmdW = result.write;
-                }
-                else {
-                    _prevCmds = (window.lmStore || window.localStorage).getItem('ogarioCommands');
-                    _cmdW = lmBagText('ogarioCommands', _prevCmds, chatCommand, _cmdRows);
-                    if (_cmdW.text !== null)
-                        (window.lmStore || window.localStorage).setItem('ogarioCommands', _cmdW.text);
-                }
-                _nextCmds = _cmdW.text;
-                lmBagNote('ogarioCommands', _nextCmds, _cmdRows, _cmdW.kept, _cmdW.gone, _cmdW.extra);
-            }
-            else {
-                try {
-                    _prevCmds = (window.lmStore || window.localStorage).getItem('ogarioCommands');
-                }
-                catch (eGet) { }
-                _nextCmds = JSON.stringify(chatCommand);
-                (window.lmStore || window.localStorage).setItem('ogarioCommands', _nextCmds);
-            }
+            /* #212: the commands another tab changed stay (map-settings.js lmBagText); a refused read
+             * or write throws and notes nothing */
+            var v2 = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveCommands;
+            if (!v2)
+                throw new Error('[LM] Versioned command save unavailable.');
+            var _cmdRows = lmBagRows(chatCommand);
+            var result = v2(chatCommand, _cmdRows);
+            if (!result)
+                throw new Error('[LM] Versioned command save refused.');
+            var _prevCmds = result.before, _cmdW = result.write, _nextCmds = _cmdW.text;
+            lmBagNote('ogarioCommands', _nextCmds, _cmdRows, _cmdW.kept, _cmdW.gone, _cmdW.extra);
             if (_nextCmds !== null && _prevCmds !== _nextCmds && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
                 window.LM.settings.syncPushNow(false);
             }

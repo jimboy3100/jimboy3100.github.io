@@ -290,40 +290,16 @@
             /* the big minimap (lmToggleBigMinimap) is no theme value: defaultSettings keeps the chosen width (#253 ROOT-A11-03) */
             var _lmTs = defaultSettings;
             /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
-            if (typeof lmBagText === 'function') {
-                var _lmTsRows = lmBagRows(_lmTs), io = window.LM && window.LM.settings, v2 = window.lmStore?.syncV2Active?.() && io && io.syncV2SaveTheme;
-                var _lmTsW = v2 ? v2(_lmTs, _lmTsRows, plan => this._lmHudKeep(_lmTs, plan)) :
-                    lmBagText('ogarioThemeSettings', (window.lmStore || window.localStorage).getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
-                if (!_lmTsW)
-                    throw new Error('[LM] Versioned theme settings save refused.');
-                if (!v2) {
-                    /* #212: write the raw HUD mirrors first; roll them back if the theme save is refused. */
-                    var _lmHudUndo = this._lmHudKeep(_lmTs);
-                    try {
-                        if (_lmTsW.text !== null)
-                            (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', _lmTsW.text);
-                    }
-                    catch (eTw) {
-                        _lmHudUndo();
-                        throw eTw;
-                    }
-                }
-                lmBagNote('ogarioThemeSettings', _lmTsW.text, _lmTsRows, _lmTsW.kept, _lmTsW.gone, _lmTsW.extra);
-                /* #212 review: the history records what was written (a merge: from the stored copy it went over) */
-                lmBagHistory('ogarioThemeSettings', _lmTsW, _lmTs);
-                return;
-            }
-            var _lmHudUndo2 = this._lmHudKeep(_lmTs);
-            try {
-                (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
-            }
-            catch (eTw2) {
-                _lmHudUndo2();
-                throw eTw2;
-            }
-            var _histMod = window.LM && window.LM.settings;
-            if (_histMod && typeof _histMod.recordHistory === 'function')
-                _histMod.recordHistory('ogarioThemeSettings', _lmTs, true);
+            var io = window.LM && window.LM.settings, v2 = window.lmStore?.syncV2Active?.() && io && io.syncV2SaveTheme;
+            if (!v2)
+                throw new Error('[LM] Versioned theme settings save unavailable.');
+            var _lmTsRows = lmBagRows(_lmTs);
+            var _lmTsW = v2(_lmTs, _lmTsRows, plan => this._lmHudKeep(_lmTs, plan));
+            if (!_lmTsW)
+                throw new Error('[LM] Versioned theme settings save refused.');
+            lmBagNote('ogarioThemeSettings', _lmTsW.text, _lmTsRows, _lmTsW.kept, _lmTsW.gone, _lmTsW.extra);
+            /* #212 review: the history records what was written (a merge: from the stored copy it went over) */
+            lmBagHistory('ogarioThemeSettings', _lmTsW, _lmTs);
         },
         /* Enlarge the minimap to ~1.8x (at most 600 px and 80% of the smaller window side), call again to
          * restore. Temporary (#253 ROOT-A11-03): only the effective geometry below changes, the chosen width
@@ -380,12 +356,7 @@
              * script calls this without the tab's link); saved again when the reset is refused and nothing reloads
              * (#264 DCE-10c: it was lost, also at pagehide, as Restore settings' was, #265 MED-SETTINGS-RESET-PENDING) */
             var pendingSave = typeof this._lmThemeSaveCancel === 'function' && this._lmThemeSaveCancel() === true;
-            /* #276 A5-PERSIST-13: with cross-domain sync on, the reset is stamped and sent (settings-io.js syncNoteThemeReset),
-             * so the pull after the reload does not bring another site's older theme back */
-            var reset = application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn'], function () {
-                var ls = window.LM && window.LM.settings;
-                return ls && typeof ls.syncNoteThemeReset === 'function' ? ls.syncNoteThemeReset() : true;
-            });
+            var reset = application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
             if (!reset && pendingSave && typeof this._lmThemeSaveSoon === 'function')
                 this._lmThemeSaveSoon();
         },

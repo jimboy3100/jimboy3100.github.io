@@ -230,18 +230,7 @@
         if (!window.LMi18n) {
             var nextLang = String(window.languagemod);
             var v2Lang = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveLanguage;
-            if (v2Lang) {
-                try { v2Lang(nextLang); } catch (eV2) { }
-                return;
-            }
-            var prevLang: string | null = null;
-            try { prevLang = localStorage.getItem('languagemod'); } catch (eGet) { }
-            try {
-                localStorage.setItem('languagemod', nextLang);
-                if (prevLang !== nextLang && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
-                    window.LM.settings.syncPushNow(false);
-                }
-            } catch (err) { }
+            if (v2Lang) { try { v2Lang(nextLang); } catch (eV2) { } }
             return;
         }
         window.LMi18n.setLang(window.languagemod, function (_code: string, ok?: boolean) {

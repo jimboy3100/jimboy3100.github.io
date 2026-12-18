@@ -270,20 +270,7 @@
                     v2Lang(nextLang);
                 }
                 catch (eV2) { }
-                return;
             }
-            var prevLang = null;
-            try {
-                prevLang = localStorage.getItem('languagemod');
-            }
-            catch (eGet) { }
-            try {
-                localStorage.setItem('languagemod', nextLang);
-                if (prevLang !== nextLang && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
-                    window.LM.settings.syncPushNow(false);
-                }
-            }
-            catch (err) { }
             return;
         }
         window.LMi18n.setLang(window.languagemod, function (_code, ok) {

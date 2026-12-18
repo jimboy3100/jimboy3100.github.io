@@ -302,8 +302,6 @@
             var visibleKey = 'ogarioPlayerProfiles', extraKey = 'ogarioPlayerProfilesExtra';
             /** @type {LmProfileWrite[]} */
             var plan: LmProfileWrite[] = [];
-            /** @type {LmProfileWrite[]} */
-            var written: LmProfileWrite[] = [];
             var firstKey = hiddenFirst && extraChanged ? extraKey : visibleKey;
             var secondKey = extraChanged ? (firstKey === extraKey ? visibleKey : extraKey) : null;
             try {
@@ -321,29 +319,10 @@
                     }
                 }
                 var v2 = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveProfilePlan;
-                if (v2) {
-                    var explicit = !!tail && tail.some(entry => entry.key === 'ogarioSettings' && entry.raw !== entry.text);
-                    if (!v2(plan, explicit)) throw new Error('[LM] Versioned profile partition refused.');
-                } else plan.forEach(function (entry) {
-                    if (tail && entry.raw === entry.text) return;
-                    (window.lmStore || window.localStorage).setItem(entry.key, entry.text);
-                    written.push(entry);
-                });
-                /* #269: the profiles' conflict guard needs its write kept now (the store writes in batches) */
-                if (written.length && window.lmStore && !window.lmStore.flush()) throw new Error('[LM] The profiles were not stored.');
+                if (!v2) throw new Error('[LM] Versioned profile partition unavailable.');
+                var explicit = !!tail && tail.some(entry => entry.key === 'ogarioSettings' && entry.raw !== entry.text);
+                if (!v2(plan, explicit)) throw new Error('[LM] Versioned profile partition refused.');
             } catch (e) {
-                var keepReceiver = false;
-                written.reverse().forEach(function (entry) {
-                    // If restoring the shortened source failed, keep the receiving copy.
-                    if (keepReceiver && entry.key === firstKey) return;
-                    try {
-                        if (entry.raw === null) (window.lmStore || window.localStorage).removeItem(entry.key);
-                        else (window.lmStore || window.localStorage).setItem(entry.key, entry.raw as string);
-                    } catch (rollbackError) {
-                        if (entry.key === secondKey) keepReceiver = true;
-                        console.error('[LM] Profile partition rollback failed; reload required.');
-                    }
-                });
                 this._lmProfileStorageFailed();
                 return false;
             }

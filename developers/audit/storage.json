@@ -875,7 +875,7 @@
     },
     {
       "key": "lmHudAdopt",
-      "owner": "LMexpress/engine/core/app/app-menu.ts",
+      "owner": "LMexpress/engine/core/settings/map-settings.ts",
       "domain": "migration",
       "export": "no",
       "contract": [
@@ -2004,10 +2004,8 @@
     "LMexpress/utils/DiscordSIP.user.ts": "userscript helper",
     "LMexpress/engine/core/agar-config/agar-auth.ts": "logout removes the cached account keys by name",
     "LMexpress/engine/core/agar-config/agar-identity.ts": "identity cache helper",
-    "LMexpress/engine/core/app/app-menu.ts": "import transaction (_impSet / _impRemove) over the export sections and LM_EXPORT_KEYS",
     "LMexpress/engine/core/app/app-profiles.ts": "profile keys of the profile transaction",
     "LMexpress/engine/core/app/app-settings-storage.ts": "application.saveSettings(option, name) and the retired-key removals",
-    "LMexpress/engine/core/input/hotkeys-setup.ts": "coupled hotkey keys of the binding transaction",
     "LMexpress/engine/core/loader/feature-loaders.ts": "retired-key removals (listed above)",
     "LMexpress/engine/core/settings/map-settings.ts": "LM_EXPORT_KEYS entries (lmExportExtras / import)",
     "LMexpress/engine/core/stats/history-badges.ts": "its KEYS list (lmPersonalBests, lmMatchHistory, lmSessionStats)",
@@ -2180,7 +2178,7 @@
           "how": "save: { v, map } with every button change, the Hotkeys window's commit and restore, the Gamepad window's Restore; nothing replaces a map whose read failed (lmUtil.lsWritable)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
           "how": "import (LM_EXPORT_KEYS, lmImportExtras), then a reload"
         }
       ],
@@ -2208,7 +2206,7 @@
           "how": "saveCfg: the configuration without the player's name and colour, with each change in the window and each start; nothing replaces a configuration whose read failed (lmUtil.lsWritable)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
           "how": "import (LM_EXPORT_KEYS, lmImportExtras), then PR.reloadCfg"
         }
       ],
@@ -2236,7 +2234,7 @@
           "how": "save: the whole store { v, active, list, prefs } as this tab holds it (load() keeps it for the session), with each layout saved, applied or deleted, each pref change, and an old position adopted or a box placed by its own handle; nothing is written after a failed read (storeReadBlocked)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
           "how": "import (LM_EXPORT_KEYS, lmImportExtras), then HE._internal.reset() and the active layout applied again"
         }
       ],
@@ -2286,7 +2284,7 @@
           "how": "import of the bests only (LM_EXPORT_KEYS v/best, lmPracticeBestsFit)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
           "how": "import (lmImportExtras), then PR.reloadCfg"
         }
       ],
@@ -2304,7 +2302,7 @@
           "how": "import (LM_EXPORT_KEYS with lmMarksFit, lmImportExtras)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
           "how": "import (lmImportExtras)"
         }
       ],
@@ -2322,7 +2320,7 @@
           "how": "import (LM_EXPORT_KEYS, lmWatchFits)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
           "how": "import (lmImportExtras)"
         }
       ],
@@ -2340,7 +2338,7 @@
           "how": "the profile write guard (blocked during a pending import or a failed read)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
           "how": "import, adopted after the profiles (adoptImportedSlots)"
         },
         {
@@ -2607,8 +2605,7 @@
       "checks": [
         "#212 two tabs",
         "#212 HUD pictures and titles in the theme",
-        "#146 A05-1/A05-2 sync frame",
-        "#146 LM-ORG-07"
+        "#146 A05-1/A05-2 sync frame"
       ]
     },
     {
@@ -2680,8 +2677,7 @@
       ],
       "checks": [
         "S10 storage resets",
-        "#210 SET-R06 reset",
-        "#210 SET-R15"
+        "#301 reset"
       ]
     },
     {
