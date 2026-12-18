@@ -832,6 +832,7 @@ interface LmChatModule {
     /* chat/chat-commands.js */
     sendCommand?: (commandMsg: string, otherMsg?: string) => void;
     sendInvite?: (tag: string, payload: string) => boolean;
+    sendTaggedChat?: (cmdType: number, tag: string, payload: string) => { agile: boolean; legacy: boolean };
     msgcommand?: (n: number) => void;
     /* chat/chat-embeds.js: the chat message commands and their embeds */
     parseInvite?: (text: unknown) => { cmdType: number; tag: 'tag' | 'url' | 'yut' | 'discord' | 'srv'; payload: string; rawPayload: string } | null;
@@ -853,7 +854,7 @@ interface LmChatModule {
     receiveAgileCommand?: (cmdType: number, senderNick: string, payload?: string, senderPid?: number) => void;
     isLegendExpress?: () => 'True' | 'False';
     parseServerCommand?: () => string;                  /* the [srv] command's text (window.MSGCOMMANDS3) */
-    universalChatFix?: () => void;
+    reconnectBotsServer?: () => void;
     /* #266 FX-CHAT-01: a chat line application.displayChatMessage shows (its chat box row or popup), once */
     lineShown?: (row: Element | null, nick: string, source: string) => void;
     /* chat/chat-emphasis.js */

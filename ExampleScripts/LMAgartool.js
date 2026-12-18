@@ -858,7 +858,7 @@
             var wrappedOnConnect = function () {
                 var ret = origOnConnect.apply(this, arguments);
                 try {
-                    Universalchatfix();
+                    restartAt2oCapture();
                 }
                 catch (_e) { }
                 return ret;
@@ -867,11 +867,11 @@
             MC.onConnect = wrappedOnConnect;
         }
         $('#tag').blur(function () {
-            Universalchatfix();
+            restartAt2oCapture();
         });
     }, 1500);
     var reconnTimer = null;
-    function Universalchatfix() {
+    function restartAt2oCapture() {
         if (reconnTimer)
             clearTimeout(reconnTimer);
         reconnTimer = setTimeout(function () {

@@ -2,7 +2,7 @@
 // @ts-check
 /* Chat Embeds, Shortcodes & Protocol Command Handler.
  * Extracts _lmYoutubeId, _lmHostIs, _lmSafeChatUrl, MsgCommands1, isLegendExpress,
- * MsgServCommandsreturner2, MsgServCommandsreturner, Universalchatfix
+ * MsgServCommandsreturner2, MsgServCommandsreturner, reconnectBotsServer (window.Universalchatfix)
  * from LMexpress.js (L2024-2448) plus the #toast-container / #chat-box embed observer
  * from initializeLM (L6540-6608).
  *
@@ -946,7 +946,32 @@
         runServerInvite(String(window.MSGNICK || ''), window.MSGCOMMANDS2);
         return window.MSGCOMMANDS3;
     }
-    function Universalchatfix() {
+    /**
+     * The one tagged-chat send (invites, picture and video shortcuts; callers use
+     * LM.chat.sendTaggedChat): Agile opcode 47 first, then the
+     * legacy "[tag]payload[/tag]" team chat 101 line when pure-Delta peers are present, nothing went over
+     * Agile, or Legend World team chat has no Agile relay. 'srv' never takes the legacy line unless the
+     * team-chat case applies. Requires window.application (callers check).
+     */
+    function sendTaggedChat(cmdType, tag, payload) {
+        var app = window.application;
+        var sentAgile = typeof app.sendAgileCommand === 'function'
+            ? app.sendAgileCommand(cmdType, payload)
+            : false;
+        var ws = window.ogarioWS;
+        var legacyTag = tag !== 'srv';
+        var needDeltaCompat = !!(ws && typeof ws.hasLegacyDeltaPeers === 'function' && ws.hasLegacyDeltaPeers() && legacyTag);
+        var elTeamOnly = !!(isElTeamChatMode() && !sentAgile);
+        var sentLegacy = false;
+        if ((needDeltaCompat || (!sentAgile && legacyTag) || elTeamOnly) && typeof app.sendChatMessage === 'function') {
+            sentLegacy = app.sendChatMessage(101, '[' + tag + ']' + payload + '[/' + tag + ']') !== false;
+        }
+        return { agile: !!sentAgile, legacy: sentLegacy };
+    }
+    function isElTeamChatMode() {
+        return !!(window.legendmod && window.legendmod.isLegendWorld && window.legendmod.gameMode === ':teams');
+    }
+    function reconnectBotsServer() {
         if (window.LMBotsEnabled && typeof window.LegendModServerConnect === 'function') {
             window.LegendModServerConnect();
         }
@@ -987,7 +1012,8 @@
     LM.chat.isLegacyProtocolMessage = isLegacyProtocolMessage;
     LM.chat.isLegendExpress = isLegendExpress;
     LM.chat.parseServerCommand = MsgServCommandsreturner;
-    LM.chat.universalChatFix = Universalchatfix;
+    LM.chat.reconnectBotsServer = reconnectBotsServer;
+    LM.chat.sendTaggedChat = sendTaggedChat;
     LM.chat.lineShown = lineShown;
     /* the old window names of the same functions: public names older scripts and addons call (#266
      * FX-CHAT-08: kept as thin aliases; LM.chat is the owner, Legend Mod's own code calls it) */
@@ -1006,5 +1032,5 @@
     if (typeof window.MsgServCommandsreturner !== 'function')
         window.MsgServCommandsreturner = MsgServCommandsreturner;
     if (typeof window.Universalchatfix !== 'function')
-        window.Universalchatfix = Universalchatfix;
+        window.Universalchatfix = reconnectBotsServer;
 })();

@@ -72,9 +72,6 @@
         var norm = s.replace(/^http:\/\//i, 'https://');
         return SAFE_IMG_FALLBACK_RE.test(norm) ? norm : null;
     }
-    function isElTeamChatMode() {
-        return !!(window.legendmod && window.legendmod.isLegendWorld && window.legendmod.gameMode === ':teams');
-    }
     function warnNotConnected() {
         if (window.toastr && typeof window.toastr.warning === 'function') {
             var prefix = window.Premadeletter123 ? '<b>[' + window.Premadeletter123 + ']:</b> ' : '';
@@ -100,17 +97,9 @@
             warnNotConnected();
             return false;
         }
-        var sentAgile = typeof app.sendAgileCommand === 'function'
-            ? app.sendAgileCommand(cmdType, payload)
-            : false;
-        var ws = window.ogarioWS;
-        var needDeltaCompat = !!(ws && typeof ws.hasLegacyDeltaPeers === 'function' && ws.hasLegacyDeltaPeers());
-        var elTeamOnly = !!(isElTeamChatMode() && !sentAgile);
+        var res = LM.chat.sendTaggedChat(cmdType, tag, payload);
+        var sentAgile = res.agile, sentLegacy = res.legacy;
         var legacyMsg = '[' + tag + ']' + payload + '[/' + tag + ']';
-        var sentLegacy = false;
-        if ((needDeltaCompat || !sentAgile || elTeamOnly) && typeof app.sendChatMessage === 'function') {
-            sentLegacy = app.sendChatMessage(101, legacyMsg) !== false;
-        }
         if (sentAgile && !sentLegacy && typeof app.displayChatMessage === 'function') {
             var timeStr = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
             var nick = getActiveChatNick();

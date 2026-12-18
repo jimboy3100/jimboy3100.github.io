@@ -933,18 +933,18 @@ if (typeof MC.onConnect === 'function' && !(MC.onConnect as unknown as { __at2oW
     MC.onConnect2 = origOnConnect;
     var wrappedOnConnect = function(this: unknown): unknown {
         var ret = origOnConnect.apply(this, arguments as unknown as unknown[]);
-        try { Universalchatfix(); } catch (_e) { }
+        try { restartAt2oCapture(); } catch (_e) { }
         return ret;
     };
     (wrappedOnConnect as unknown as { __at2oWrapped?: boolean }).__at2oWrapped = true;
     MC.onConnect = wrappedOnConnect;
 }
 $('#tag').blur(function() {
-			Universalchatfix();
+			restartAt2oCapture();
         });
 }, 1500);
 var reconnTimer: ReturnType<typeof setTimeout> | null = null;
-function Universalchatfix(): void{
+function restartAt2oCapture(): void{
 if (reconnTimer) clearTimeout(reconnTimer);
 reconnTimer = setTimeout(function() {
     reconnTimer = null;

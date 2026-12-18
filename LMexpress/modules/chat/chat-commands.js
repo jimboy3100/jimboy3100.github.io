@@ -51,9 +51,6 @@
             window.toastr.warning(prefix + msg);
         }
     }
-    function isElTeamChatMode() {
-        return !!(window.legendmod && window.legendmod.isLegendWorld && window.legendmod.gameMode === ':teams');
-    }
     /**
      * Send a team command exclusively over Agile opcode 47 (never legacy chat 101 / Delta).
      * @param {string} commandMsg  The command string
@@ -98,18 +95,8 @@
             warnNotConnected();
             return false;
         }
-        var sentAgile = typeof window.application.sendAgileCommand === 'function'
-            ? window.application.sendAgileCommand(cmdType, rawPayload)
-            : false;
-        var ws = window.ogarioWS;
-        var needDeltaCompat = !!(ws && typeof ws.hasLegacyDeltaPeers === 'function' && ws.hasLegacyDeltaPeers() && normTag !== 'srv');
-        var elTeamOnly = !!(isElTeamChatMode() && !sentAgile);
-        var sentLegacy = false;
-        if ((needDeltaCompat || (!sentAgile && normTag !== 'srv') || elTeamOnly) &&
-            typeof window.application.sendChatMessage === 'function') {
-            sentLegacy = window.application.sendChatMessage(101, '[' + normTag + ']' + rawPayload + '[/' + normTag + ']') !== false;
-        }
-        var sent = !!(sentAgile || sentLegacy);
+        var res = chatApi.sendTaggedChat(cmdType, normTag, rawPayload);
+        var sent = !!(res.agile || res.legacy);
         if (!sent)
             warnNotConnected();
         return sent;
