@@ -134,15 +134,7 @@
             }
             var _lmFromWorld = !!this._isWorldSpectating;
             if (this.serverType === 'senpa') {
-                this._lmSpecLb = null;
-                this._lmSpecCell = null;
-                this.isSpectateEnabled = true;
-                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry */
-                if (this === window.legendmod && window._lmHooks) window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
-                this._isWorldSpectating = false;
-                this._worldSpecPanX = 0;
-                this._worldSpecPanY = 0;
-                if (this._worldSpectatePending) this._lmClearWorldSpectatePending();
+                this._lmSpectateReset();
                 this._senpaSpectate = true;
                 // Mode byte of the cursor packet: 2 = follow top (Delta default), 1 = free roam.
                 this._senpaSpecMode = 2;
@@ -154,15 +146,7 @@
                 if (_lmFromWorld && this.sigOpcodeMap && !this.isFreeSpectate) {
                     if (!this.sendFreeSpectate()) return false;
                 }
-                this._lmSpecLb = null;
-                this._lmSpecCell = null;
-                this.isSpectateEnabled = true;
-                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
-                if (this === window.legendmod && window._lmHooks) window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
-                this._isWorldSpectating = false;
-                this._worldSpecPanX = 0;
-                this._worldSpecPanY = 0;
-                if (this._worldSpectatePending) this._lmClearWorldSpectatePending();
+                this._lmSpectateReset();
                 if (!_lmFromWorld && this.sigOpcodeMap && !this.isFreeSpectate) return this.sendFreeSpectate();
                 return true;
             }
@@ -172,6 +156,14 @@
                 var _wsSeq = this._connectSeq || 0, _wsSock = this.socket;
                 if (!this.sendAction(1) || (this._connectSeq || 0) !== _wsSeq || this.socket !== _wsSock) return false;
             }
+            this._lmSpectateReset();
+            /* opcode 1 is the follow camera: the server ends free roam with it (Expanding Land
+             * on_spectate, Ogar servers), so the next bound Free Spectate hotkey starts it again */
+            lmSetFreeSpectate(this, false);
+            return _lmFromWorld ? true : !!this.sendAction(1);
+        },
+        /* sendSpectate: the plain-spectate reset every server type shares (same order for all three). */
+        _lmSpectateReset() {
             this._lmSpecLb = null;
             this._lmSpecCell = null;
             this.isSpectateEnabled = true;
@@ -182,10 +174,6 @@
             this._worldSpecPanY = 0;
             /* a World Spectate still waiting for its send (_lmWorldSpectateFlush) is superseded */
             if (this._worldSpectatePending) this._lmClearWorldSpectatePending();
-            /* opcode 1 is the follow camera: the server ends free roam with it (Expanding Land
-             * on_spectate, Ogar servers), so the next bound Free Spectate hotkey starts it again */
-            lmSetFreeSpectate(this, false);
-            return _lmFromWorld ? true : !!this.sendAction(1);
         },
         /* Expanding Land World Spectate (opcode 55): the mode starts only when the 55 went out.
          * A refused send (a keyed connection before its key, a socket that refuses) changes no
@@ -457,5 +445,7 @@
             this.sendFBIDS(m.fbUsers || []);
         },
     });
+
+
     window._lmCore_ws_actions = true;
 })();

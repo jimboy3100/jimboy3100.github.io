@@ -882,16 +882,10 @@
                         window.core.proxyMobileData(buffer) === true);
                     if (!sent) {
                         if (window._lmSkinCreatePending === pendingUpload) {
-                            if (typeof window._lmClearSkinCreatePending === "function") {
-                                window._lmClearSkinCreatePending();
-                            }
-                            else {
-                                window._lmSkinCreatePending = null;
-                            }
+                            clearSkinPending();
                         }
-                        if ((!uploadOwner || uploadOwner()) && typeof window._lmFinishSkinUploadUi === "function") {
-                            window._lmFinishSkinUploadUi(false, lmT('game1.skinUp.notSent'));
-                        }
+                        if (!uploadOwner || uploadOwner())
+                            lmFinishUi(false, lmT('game1.skinUp.notSent'));
                         try {
                             toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.noProtocol'));
                         }
@@ -909,24 +903,9 @@
                              * the answer is not taken for it then (_lmProtoSkinCreate) and only an
                              * account reset released it, so every later upload was refused as pending
                              * and the save button stayed busy. An account reset clears this timer. */
-                            if (typeof window
-                                ._lmClearSkinCreatePending ===
-                                "function") {
-                                window
-                                    ._lmClearSkinCreatePending();
-                            }
-                            else {
-                                window
-                                    ._lmSkinCreatePending =
-                                    null;
-                            }
+                            clearSkinPending();
                             toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.noAnswer'));
-                            if (typeof window
-                                ._lmFinishSkinUploadUi ===
-                                "function") {
-                                window
-                                    ._lmFinishSkinUploadUi(false, lmT('game1.skinUp.timedOut'));
-                            }
+                            lmFinishUi(false, lmT('game1.skinUp.timedOut'));
                         }, 30000);
                     console.log("[LM SKIN] Sent opcode 150: " +
                         buffer.length +
@@ -944,17 +923,7 @@
                 }
                 catch (encodeOrSendError) {
                     if (pendingUpload && window._lmSkinCreatePending === pendingUpload) {
-                        if (typeof window
-                            ._lmClearSkinCreatePending ===
-                            "function") {
-                            window
-                                ._lmClearSkinCreatePending();
-                        }
-                        else {
-                            window
-                                ._lmSkinCreatePending =
-                                null;
-                        }
+                        clearSkinPending();
                     }
                     console.error("[LM SKIN] Skin upload failed before completion:", encodeOrSendError);
                     if (!uploadOwner || uploadOwner()) {
@@ -962,12 +931,7 @@
                             toastr.error(_lmG1tag('game1.tag.error', 'game1.skin.sendFailed', [_lmG1e(/** @type {Error} */ (encodeOrSendError).message) /* a thrown value, read like an Error */]));
                         }
                         catch (_) { }
-                        if (typeof window
-                            ._lmFinishSkinUploadUi ===
-                            "function") {
-                            window
-                                ._lmFinishSkinUploadUi(false, lmT('game1.skinUp.notSent'));
-                        }
+                        lmFinishUi(false, lmT('game1.skinUp.notSent'));
                     }
                     return false;
                 }
@@ -1008,18 +972,11 @@
                         console.log("[LM SKIN] Skin-token purchase confirmed:", response);
                         toastr.success(_lmG1tag('game1.tag.server', 'game1.skin.tokenBought'));
                         if ((window._lmSkinEncodeJobId || 0) !== uploadSelectionGen) {
-                            if (typeof window._lmFinishSkinUploadUi === "function") {
-                                window._lmFinishSkinUploadUi(false, lmT('game1.skinUp.tokenNoUpload'));
-                            }
+                            lmFinishUi(false, lmT('game1.skinUp.tokenNoUpload'));
                             return;
                         }
-                        if (!sendSkinUpload() &&
-                            typeof window
-                                ._lmFinishSkinUploadUi ===
-                                "function") {
-                            window
-                                ._lmFinishSkinUploadUi(false, lmT('game1.skinUp.tokenNoUpload'));
-                        }
+                        if (!sendSkinUpload())
+                            lmFinishUi(false, lmT('game1.skinUp.tokenNoUpload'));
                     },
                     onFailure: 
                     /** @param {unknown} resultCode */
@@ -1027,32 +984,17 @@
                         if (uploadOwner && !uploadOwner())
                             return;
                         console.error("[LM SKIN] Skin-token purchase failed:", resultCode);
-                        if (typeof window
-                            ._lmFinishSkinUploadUi ===
-                            "function") {
-                            window
-                                ._lmFinishSkinUploadUi(false, lmT('game1.skinUp.tokenFailed'));
-                        }
+                        lmFinishUi(false, lmT('game1.skinUp.tokenFailed'));
                     },
                     onTimeout: function () {
                         if (uploadOwner && !uploadOwner())
                             return;
                         toastr.error(_lmG1tag('game1.tag.skin', 'game1.skinUp.tokenTimedOut'));
-                        if (typeof window
-                            ._lmFinishSkinUploadUi ===
-                            "function") {
-                            window
-                                ._lmFinishSkinUploadUi(false, lmT('game1.skinUp.tokenTimedOut'));
-                        }
+                        lmFinishUi(false, lmT('game1.skinUp.tokenTimedOut'));
                     }
                 }) === true;
                 if (!purchaseSent) {
-                    if (typeof window
-                        ._lmFinishSkinUploadUi ===
-                        "function") {
-                        window
-                            ._lmFinishSkinUploadUi(false, lmT('game1.skinUp.tokenNoStart'));
-                    }
+                    lmFinishUi(false, lmT('game1.skinUp.tokenNoStart'));
                     return false;
                 }
                 console.log("[LM SKIN] Waiting for opcode 71 before sending opcode 150:", {
@@ -1233,6 +1175,17 @@
     /** @param {unknown} value */
     function _lmEscapeSkinXml(value) {
         return _lmG1e(String(value)).replace(/&#39;/g, '&apos;').replace(/&#96;/g, '`');
+    }
+    /* The skin-upload UI owners live in agar-config/agar-actions.ts; each helper keeps the typeof guard once. */
+    function lmFinishUi(ok, msg) {
+        if (typeof window._lmFinishSkinUploadUi === "function")
+            window._lmFinishSkinUploadUi(ok, msg);
+    }
+    function clearSkinPending() {
+        if (typeof window._lmClearSkinCreatePending === "function")
+            window._lmClearSkinCreatePending();
+        else
+            window._lmSkinCreatePending = null;
     }
     window._lmCore_app_skin_upload = true;
 })();

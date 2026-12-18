@@ -1089,15 +1089,9 @@
                         window.core.proxyMobileData(buffer) === true);
                     if (!sent) {
                         if (window._lmSkinCreatePending === pendingUpload) {
-                            if (typeof window._lmClearSkinCreatePending === "function") {
-                                window._lmClearSkinCreatePending();
-                            } else {
-                                window._lmSkinCreatePending = null;
-                            }
+                            clearSkinPending();
                         }
-                        if ((!uploadOwner || uploadOwner()) && typeof window._lmFinishSkinUploadUi === "function") {
-                            window._lmFinishSkinUploadUi(false, lmT('game1.skinUp.notSent'));
-                        }
+                        if (!uploadOwner || uploadOwner()) lmFinishUi(false, lmT('game1.skinUp.notSent'));
                         try {
                             toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.noProtocol'));
                         } catch (_) { }
@@ -1119,34 +1113,13 @@
                                  * account reset released it, so every later upload was refused as pending
                                  * and the save button stayed busy. An account reset clears this timer. */
 
-                                if (
-                                    typeof window
-                                        ._lmClearSkinCreatePending ===
-                                        "function"
-                                ) {
-                                    window
-                                        ._lmClearSkinCreatePending();
-                                } else {
-                                    window
-                                        ._lmSkinCreatePending =
-                                        null;
-                                }
+                                clearSkinPending();
 
                                 toastr.error(
                                     _lmG1tag('game1.tag.skin', 'game1.skin.noAnswer')
                                 );
 
-                                if (
-                                    typeof window
-                                        ._lmFinishSkinUploadUi ===
-                                        "function"
-                                ) {
-                                    window
-                                        ._lmFinishSkinUploadUi(
-                                            false,
-                                            lmT('game1.skinUp.timedOut')
-                                        );
-                                }
+                                lmFinishUi(false, lmT('game1.skinUp.timedOut'));
                             },
                             30000
                         );
@@ -1173,18 +1146,7 @@
                     encodeOrSendError
                 ) {
                     if (pendingUpload && window._lmSkinCreatePending === pendingUpload) {
-                        if (
-                            typeof window
-                                ._lmClearSkinCreatePending ===
-                                "function"
-                        ) {
-                            window
-                                ._lmClearSkinCreatePending();
-                        } else {
-                            window
-                                ._lmSkinCreatePending =
-                                null;
-                        }
+                        clearSkinPending();
                     }
 
                     console.error(
@@ -1199,17 +1161,7 @@
                             );
                         } catch (_) { }
 
-                        if (
-                            typeof window
-                                ._lmFinishSkinUploadUi ===
-                                "function"
-                        ) {
-                            window
-                                ._lmFinishSkinUploadUi(
-                                    false,
-                                    lmT('game1.skinUp.notSent')
-                                );
-                        }
+                        lmFinishUi(false, lmT('game1.skinUp.notSent'));
                     }
 
                     return false;
@@ -1278,24 +1230,11 @@
                                     );
 
                                     if ((window._lmSkinEncodeJobId || 0) !== uploadSelectionGen) {
-                                        if (typeof window._lmFinishSkinUploadUi === "function") {
-                                            window._lmFinishSkinUploadUi(false, lmT('game1.skinUp.tokenNoUpload'));
-                                        }
+                                        lmFinishUi(false, lmT('game1.skinUp.tokenNoUpload'));
                                         return;
                                     }
 
-                                    if (
-                                        !sendSkinUpload() &&
-                                        typeof window
-                                            ._lmFinishSkinUploadUi ===
-                                            "function"
-                                    ) {
-                                        window
-                                            ._lmFinishSkinUploadUi(
-                                                false,
-                                                lmT('game1.skinUp.tokenNoUpload')
-                                            );
-                                    }
+                                    if (!sendSkinUpload()) lmFinishUi(false, lmT('game1.skinUp.tokenNoUpload'));
                                 },
 
                             onFailure:
@@ -1309,17 +1248,7 @@
                                         resultCode
                                     );
 
-                                    if (
-                                        typeof window
-                                            ._lmFinishSkinUploadUi ===
-                                            "function"
-                                    ) {
-                                        window
-                                            ._lmFinishSkinUploadUi(
-                                                false,
-                                                lmT('game1.skinUp.tokenFailed')
-                                            );
-                                    }
+                                    lmFinishUi(false, lmT('game1.skinUp.tokenFailed'));
                                 },
 
                             onTimeout:
@@ -1329,33 +1258,13 @@
                                         _lmG1tag('game1.tag.skin', 'game1.skinUp.tokenTimedOut')
                                     );
 
-                                    if (
-                                        typeof window
-                                            ._lmFinishSkinUploadUi ===
-                                            "function"
-                                    ) {
-                                        window
-                                            ._lmFinishSkinUploadUi(
-                                                false,
-                                                lmT('game1.skinUp.tokenTimedOut')
-                                            );
-                                    }
+                                    lmFinishUi(false, lmT('game1.skinUp.tokenTimedOut'));
                                 }
                         }
                     ) === true;
 
                 if (!purchaseSent) {
-                    if (
-                        typeof window
-                            ._lmFinishSkinUploadUi ===
-                            "function"
-                    ) {
-                        window
-                            ._lmFinishSkinUploadUi(
-                                false,
-                                lmT('game1.skinUp.tokenNoStart')
-                            );
-                    }
+                    lmFinishUi(false, lmT('game1.skinUp.tokenNoStart'));
 
                     return false;
                 }
@@ -1526,6 +1435,15 @@
     /** @param {unknown} value */
     function _lmEscapeSkinXml(value: unknown) {
         return _lmG1e(String(value)).replace(/&#39;/g, '&apos;').replace(/&#96;/g, '`');
+    }
+
+    /* The skin-upload UI owners live in agar-config/agar-actions.ts; each helper keeps the typeof guard once. */
+    function lmFinishUi(ok: boolean, msg: string) {
+        if (typeof window._lmFinishSkinUploadUi === "function") window._lmFinishSkinUploadUi(ok, msg);
+    }
+    function clearSkinPending() {
+        if (typeof window._lmClearSkinCreatePending === "function") window._lmClearSkinCreatePending();
+        else window._lmSkinCreatePending = null;
     }
 
     window._lmCore_app_skin_upload = true;

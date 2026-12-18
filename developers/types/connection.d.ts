@@ -429,6 +429,7 @@ interface LmConnection {
     sendAction(action: number): boolean;
     _lmSplitSent(): void;
     _lmEjectSent(): void;
+    _lmSpectateReset(): void;
     sendSpectate(): boolean;
     _lmSpawnEndsSpectate(): void;
     sendFreeSpectate(): boolean;

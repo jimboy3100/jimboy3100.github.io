@@ -311,14 +311,8 @@
                         if (!createdSkinId) {
                             console.error('[LM SKIN] Result 1 contained no published positive skin_custom_ product:', skinResp);
                             settlePending();
-                            if (pendingCurrent &&
-                                (!receiptCurrent || receiptCurrent()) &&
-                                typeof window
-                                    ._lmFinishSkinUploadUi ===
-                                    "function") {
-                                window
-                                    ._lmFinishSkinUploadUi(false, lmT('game2.skinNoId'));
-                            }
+                            if (pendingCurrent && (!receiptCurrent || receiptCurrent()))
+                                lmFinishUi(false, lmT('game2.skinNoId'));
                             if (!receiptCurrent || receiptCurrent()) {
                                 this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.skinNotPublished'));
                             }
@@ -372,12 +366,7 @@
                             }
                         }
                         if (pendingCurrent) {
-                            if (typeof window
-                                ._lmFinishSkinUploadUi ===
-                                "function") {
-                                window
-                                    ._lmFinishSkinUploadUi(true, lmT('game2.skinCreated'));
-                            }
+                            lmFinishUi(true, lmT('game2.skinCreated'));
                             try {
                                 this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.skinRegistered') + ' ' +
                                     createdSkinId);
@@ -423,14 +412,8 @@
                                     skinResult);
                             }
                         }
-                        if (pendingCurrent &&
-                            (!receiptCurrent || receiptCurrent()) &&
-                            typeof window
-                                ._lmFinishSkinUploadUi ===
-                                "function") {
-                            window
-                                ._lmFinishSkinUploadUi(false, uploadErrorMessage);
-                        }
+                        if (pendingCurrent && (!receiptCurrent || receiptCurrent()))
+                            lmFinishUi(false, uploadErrorMessage);
                     }
                 }
                 else {
@@ -439,17 +422,16 @@
             }
             catch (skinErr) {
                 settlePending();
-                if (pendingCurrent &&
-                    (!receiptCurrent || receiptCurrent()) &&
-                    typeof window
-                        ._lmFinishSkinUploadUi ===
-                        "function") {
-                    window
-                        ._lmFinishSkinUploadUi(false, lmT('game2.skinResponseFailed'));
-                }
+                if (pendingCurrent && (!receiptCurrent || receiptCurrent()))
+                    lmFinishUi(false, lmT('game2.skinResponseFailed'));
                 console.warn('[LM] Error parsing skin create response:', skinErr);
             }
         }
     });
+    /* The skin-upload UI owner lives in agar-config/agar-actions.ts; the typeof guard is kept here once. */
+    function lmFinishUi(ok, msg) {
+        if (typeof window._lmFinishSkinUploadUi === "function")
+            window._lmFinishSkinUploadUi(ok, msg);
+    }
     window._lmCore_proto_skins = true;
 })();
