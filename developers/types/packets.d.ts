@@ -475,6 +475,7 @@ interface LmConnection {
     _lmProtoLeaguesPass(lpu: LmProtoFields | null | undefined): void;
     _lmProtoPartyMembership(pmu: LmProtoFields | null | undefined): void;
     _lmProtoGameEnterResponse(ger: LmProtoFields | null | undefined, fromReplay?: boolean): void;
+    _lmPartyState(): LmNativePartyState;
     _lmProtoPartyCellUpdates(pcu: LmProtoFields | null | undefined): void;
     _lmProtoPartyLeaderboard(plu: LmProtoFields | null | undefined): void;
     _lmProtoMatchHistory(lmh: LmProtoFields | null | undefined): void;

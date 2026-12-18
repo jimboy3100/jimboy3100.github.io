@@ -861,19 +861,24 @@
                 console.warn("[LM] Error parsing game enter response:", gerErr);
             }
         },
+        /* #311: native party state for the current connection; recreated when the connect sequence changes. */
+        _lmPartyState() {
+            var seq = this._connectSeq || 0;
+            var st = this._lmNativePartyState;
+            if (!st || st.seq !== seq) {
+                st = this._lmNativePartyState = {
+                    seq: seq, ownerIds: new Set(), lbOwnerIds: new Set(),
+                    members: new Map(), lbPositions: new Map(), totalInArena: 0
+                };
+            }
+            return st;
+        },
         /* #311: official party cell updates (unpackageMessage case 63). Stored by verified server ownerId only (never nickname matching, no minimap changes). */
         _lmProtoPartyCellUpdates(pcu) {
             try {
                 if (!pcu || this !== window.legendmod || LM.isLegendWorld || LM.serverType !== 'agario' || this.gameMode !== ':party') return;
                 var own = Object.prototype.hasOwnProperty;
-                var seq = this._connectSeq || 0;
-                var st = this._lmNativePartyState;
-                if (!st || st.seq !== seq) {
-                    st = this._lmNativePartyState = {
-                        seq: seq, ownerIds: new Set(), lbOwnerIds: new Set(),
-                        members: new Map(), lbPositions: new Map(), totalInArena: 0
-                    };
-                }
+                var st = this._lmPartyState();
                 if (own.call(pcu, 'totalPartyMembersInArena') && typeof pcu.totalPartyMembersInArena === 'number' &&
                     Number.isFinite(pcu.totalPartyMembersInArena) && pcu.totalPartyMembersInArena >= 0) {
                     st.totalInArena = pcu.totalPartyMembersInArena | 0;
@@ -904,14 +909,7 @@
         _lmProtoPartyLeaderboard(plu) {
             try {
                 if (!plu || this !== window.legendmod || LM.isLegendWorld || LM.serverType !== 'agario' || this.gameMode !== ':party') return;
-                var seq = this._connectSeq || 0;
-                var st = this._lmNativePartyState;
-                if (!st || st.seq !== seq) {
-                    st = this._lmNativePartyState = {
-                        seq: seq, ownerIds: new Set(), lbOwnerIds: new Set(),
-                        members: new Map(), lbPositions: new Map(), totalInArena: 0
-                    };
-                }
+                var st = this._lmPartyState();
                 if (Array.isArray(plu.gameArenaPartyLeaderboardEntries)) {
                     st.lbOwnerIds.clear();
                     st.lbPositions.clear();
