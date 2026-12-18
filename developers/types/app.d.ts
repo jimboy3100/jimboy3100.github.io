@@ -1132,6 +1132,7 @@ interface LmApplication {
     _lmSkinCacheMax: number;
     _lmTouchSkin(url: string): void;
     _lmActiveSkinKeys(): string[];
+    _lmSkinHex(color: string | null | undefined): string;
     _lmSkinKeys(nick: string, color: string | null | undefined, hexColor: string): LmSkinNickKeys;
     _lmUrlKeys(url: string): { c3: string; c: string };
     _lmTrimSkinCache(): void;

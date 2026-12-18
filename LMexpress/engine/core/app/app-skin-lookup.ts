@@ -603,15 +603,16 @@ interface LmApplication {
             var dr = window.drawRender, r = typeof _lmSkinRes === 'function' ? _lmSkinRes() : null;
             return dr && typeof dr._lmVideoUrl === 'function' ? dr._lmVideoUrl(u) : (!!r && typeof r.classify === 'function' && r.classify(u) === 'video');
         },
+        /* the lowered colour key of a lookup ("#000000" for none); the last one is kept, so no string per call */
+        _lmSkinHex(color) {
+            if (!color || typeof color !== 'string') return '#000000';
+            /* set together with _lastColor */
+            if (color === this._lastColor) return /** @type {string} */ ((this._lastColorLower) as string);
+            return this._lastColorLower = (this._lastColor = color).toLowerCase();
+        },
         checkSkinsMap(nick, color) {
             if (!nick) return false;
-            /* Cache lowered color to avoid per-call string allocation */
-            var hexColor;
-            if (color && typeof color === 'string') {
-                /* set together with _lastColor */
-                if (color === this._lastColor) { hexColor = /** @type {string} */ ((this._lastColorLower) as string); }
-                else { hexColor = this._lastColorLower = (this._lastColor = color).toLowerCase(); }
-            } else { hexColor = '#000000'; }
+            var hexColor = this._lmSkinHex(color);
             var _k = this._lmSkinKeys(nick, color, hexColor);
             var cleanNick = _k.cn;
             /* the map has no prototype (nick keys such as "constructor"), so no method of its own */
@@ -674,13 +675,7 @@ interface LmApplication {
             /* the cell's own URL wins, even while it loads (no flash of another skin) */
             var ownUrl = useC && isUrlKey ? this._lmLkOk(this.checkSkinURL(skinKey)) : null;
             if (isUrlKey && !useC) this._lmLkPassed = true;
-            /* Cache lowered color to avoid per-call string allocation */
-            var hexColor;
-            if (color && typeof color === 'string') {
-                /* set together with _lastColor */
-                if (color === this._lastColor) { hexColor = /** @type {string} */ ((this._lastColorLower) as string); }
-                else { hexColor = this._lastColorLower = (this._lastColor = color).toLowerCase(); }
-            } else { hexColor = '#000000'; }
+            var hexColor = this._lmSkinHex(color);
             /* clean nick and nick/colour keys built once per nick (see _lmSkinKeys) */
             var _k = this._lmSkinKeys(nick, color, hexColor);
             var cleanNick = _k.cn;

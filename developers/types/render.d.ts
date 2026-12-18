@@ -2177,6 +2177,7 @@ interface DrawRender {
     /* the orientation arrays (body instances, jelly fill vertices) and the queued nicks */
     _lm3dCO?: Float32Array; _lm3dJO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
+    _lmPixiBindBanks(res: Record<string, unknown>, a: LmTextAtlas, P: LmPixiTextState): void;
     _lmPixiTextBeginOnce?(): boolean;
     _lmTextOwnFree(e: LmTextEntry): void;
     _lmPixiOwnRetire?(P: LmPixiState): void;

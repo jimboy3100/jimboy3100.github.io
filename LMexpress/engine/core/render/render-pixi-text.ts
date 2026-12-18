@@ -275,12 +275,16 @@
             u.u_alpha = alpha! >= 0 ? alpha! : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
             S.u.update();
             var res = S.shader.resources;
+            this._lmPixiBindBanks(res, a, P);
+            } finally { try { if (_fzSgTok && _fzSg && _fzSg.leaveScope) _fzSg.leaveScope(_fzSgTok); } catch (eScEnd) { } }
+        },
+        /* point each u_atlasN of a text shader at its bank (the none texture for a bank not made) */
+        _lmPixiBindBanks(res, a, P) {
             for (var b = 0, nb = this.glTextAtlasBanks || 8; b < nb; b++) {
                 var bk = a.banks[b] || a.banks[0];
                 var want = (bk && bk.src) || P.textNone;
                 if (res['u_atlas' + b] !== want) res['u_atlas' + b] = want;
             }
-            } finally { try { if (_fzSgTok && _fzSg && _fzSg.leaveScope) _fzSg.leaveScope(_fzSgTok); } catch (eScEnd) { } }
         },
         /* Run shared atlas maintenance at most once per frame epoch before the first FX or cell atlas producer. */
         _lmPixiTextBeginOnce() {
@@ -398,11 +402,7 @@
             u.u_alpha = defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
             S.textU.update();
             var res = S.text.resources;
-            for (var b = 0, nb = this.glTextAtlasBanks || 8; b < nb; b++) {
-                var bk = a.banks[b] || a.banks[0];
-                var want = (bk && bk.src) || P.textNone;
-                if (res['u_atlas' + b] !== want) res['u_atlas' + b] = want;
-            }
+            this._lmPixiBindBanks(res, a, P);
         },
         /* the text pass with PixiJS (drawPixiCellScene, after the bodies): false when a label of
          * it could not be drawn (the frame goes to Canvas2D) */
