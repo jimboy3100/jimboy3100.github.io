@@ -573,6 +573,28 @@
             else if (typeof LM.shop.refreshSkinGrid === 'function')
                 LM.shop.refreshSkinGrid();
         };
+        var equipNow = function (selectedProductId, selectedImage, selectedSkin) {
+            var eqNow = _getEquipState();
+            var nowOwned = (eqNow.status === 'equipped' && eqNow.id === selectedProductId) || _liveOwnedFn()(selectedSkin);
+            if (!_accountStillValid() || !nowOwned) {
+                _requestGridRefresh();
+                return;
+            }
+            if (typeof LM.shop.equipSkin === 'function') {
+                LM.shop.equipSkin(selectedProductId, selectedImage);
+            }
+        };
+        var buyNow = function (selectedProductId, selectedSkin) {
+            var eqNow = _getEquipState();
+            var nowOwned = (eqNow.status === 'equipped' && eqNow.id === selectedProductId) || _liveOwnedFn()(selectedSkin);
+            if (nowOwned || !_skinInfo(selectedProductId, selectedSkin).purchasable) {
+                _requestGridRefresh();
+                return;
+            }
+            if (typeof LM.shop.buySkin === 'function') {
+                LM.shop.buySkin(selectedProductId);
+            }
+        };
         var _curEquipState = _getEquipState();
         var currentEquippedId = _curEquipState.status === 'equipped' ? _curEquipState.id : '';
         var checkOwned = _liveOwnedFn();
@@ -803,15 +825,7 @@
                             .preventDefault();
                         event
                             .stopPropagation();
-                        var eqNow = _getEquipState();
-                        var nowOwned = (eqNow.status === 'equipped' && eqNow.id === selectedProductId) || _liveOwnedFn()(selectedSkin);
-                        if (!_accountStillValid() || !nowOwned) {
-                            _requestGridRefresh();
-                            return;
-                        }
-                        if (typeof LM.shop.equipSkin === 'function') {
-                            LM.shop.equipSkin(selectedProductId, selectedImage);
-                        }
+                        equipNow(selectedProductId, selectedImage, selectedSkin);
                     };
                 })(productId, imageFile, skin));
                 actions.appendChild(equipButton);
@@ -928,15 +942,7 @@
                                     .preventDefault();
                                 event
                                     .stopPropagation();
-                                var eqNow = _getEquipState();
-                                var nowOwned = (eqNow.status === 'equipped' && eqNow.id === selectedProductId) || _liveOwnedFn()(selectedSkin);
-                                if (nowOwned || !_skinInfo(selectedProductId, selectedSkin).purchasable) {
-                                    _requestGridRefresh();
-                                    return;
-                                }
-                                if (typeof LM.shop.buySkin === 'function') {
-                                    LM.shop.buySkin(selectedProductId);
-                                }
+                                buyNow(selectedProductId, selectedSkin);
                             };
                         })(productId, skin));
                     }
@@ -1022,26 +1028,12 @@
                             .closest('button')) {
                         return;
                     }
-                    var eqNow = _getEquipState();
-                    var nowOwned = (eqNow.status === 'equipped' && eqNow.id === selectedProductId) || _liveOwnedFn()(selectedSkin);
                     if (owned) {
-                        if (!_accountStillValid() || !nowOwned) {
-                            _requestGridRefresh();
-                            return;
-                        }
-                        if (typeof LM.shop.equipSkin === 'function') {
-                            LM.shop.equipSkin(selectedProductId, selectedImage);
-                        }
+                        equipNow(selectedProductId, selectedImage, selectedSkin);
                         return;
                     }
                     if (canPurchase) {
-                        if (nowOwned || !_skinInfo(selectedProductId, selectedSkin).purchasable) {
-                            _requestGridRefresh();
-                            return;
-                        }
-                        if (typeof LM.shop.buySkin === 'function') {
-                            LM.shop.buySkin(selectedProductId);
-                        }
+                        buyNow(selectedProductId, selectedSkin);
                     }
                 };
             })(productId, imageFile, skin, isOwned, purchaseInfo

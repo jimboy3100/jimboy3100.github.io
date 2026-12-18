@@ -497,22 +497,22 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     interface HistoricalVersions { from:number;to:number;days:HistoricalVersionDay[]; }
     interface HistoricalVersionWindow { samples:number;expected:number;total:number;known:number;complete:boolean;versions:Map<string,number>; }
     let historicalVersions: HistoricalVersions | null = null;
-    function decodeEnvelope(value: unknown): { root: Record<string, unknown>; from: number; to: number } | null {
+    function decodeEnvelope(value: unknown): { rawDays: unknown[]; from: number; to: number } | null {
         const root = LMMonitorCommon.record(value);
         if (!root || root['schema'] !== 1 || root['interval'] !== 900 || !Array.isArray(root['days']) || root['days'].length > 31)
             return null;
         const from = populationInteger(root['from']), to = populationInteger(root['to']);
         if (from === null || to === null || to <= from || to - from > 30 * 86400 || to > 253402300799)
             return null;
-        return { root, from, to };
+        return { rawDays: root['days'], from, to };
     }
     function decodeVersionHistory(value: unknown): HistoricalVersions | null {
         const env = decodeEnvelope(value);
         if (!env) return null;
-        const { root, from, to } = env;
+        const { rawDays, from, to } = env;
         const days: HistoricalVersionDay[] = [];
         let last = -1;
-        for (const raw of root['days']) {
+        for (const raw of rawDays) {
             const r = LMMonitorCommon.record(raw), start = populationInteger(r?.['start']), samples = populationInteger(r?.['samples']), expected = populationInteger(r?.['expected']),
                 total = populationInteger(r?.['total']), buildKnown = populationInteger(r?.['buildKnown']), loaderKnown = populationInteger(r?.['loaderKnown']);
             if (!r || start === null || start % 86400 !== 0 || start <= last || start + 86400 <= from || start >= to ||
@@ -645,11 +645,11 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     function decodeOperationalHistory(value: unknown): OperationalHistory | null {
         const env = decodeEnvelope(value);
         if (!env) return null;
-        const { root, from, to } = env;
+        const { rawDays, from, to } = env;
         const days: OperationalDay[] = [];
         const fields = ['start','samples','expected','socketSum','intervals','observedSeconds','statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects','restarts'];
         let next = Math.floor(from / 86400) * 86400;
-        for (const raw of root['days']) {
+        for (const raw of rawDays) {
             const r = LMMonitorCommon.record(raw);
             if (!r)
                 return null;

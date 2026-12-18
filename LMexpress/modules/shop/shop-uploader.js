@@ -661,6 +661,18 @@
         _skinImageSelection = null;
         return id;
     }
+    function readSkinFile(file) {
+        var job = _newSkinJob();
+        _setProcessed(null);
+        var reader = new FileReader();
+        reader.onload = function (evt) {
+            if (job !== window._lmSkinEncodeJobId)
+                return;
+            processAndFormatModal(/** @type {string} */ ( /** @type {FileReader} */(evt.target).result), job); /* readAsDataURL: a string */
+            $('#legendClearBtn').show();
+        };
+        reader.readAsDataURL(file);
+    }
     /** @param {string} src an image URL or data URL @param {number} [jobId] the selection's job (_newSkinJob; none: a new one) */
     function processAndFormatModal(src, jobId) {
         var encodeJobId = jobId || _newSkinJob();
@@ -785,16 +797,7 @@
             }
             var file = e.target.files && e.target.files[0];
             if (file) {
-                var job = _newSkinJob();
-                _setProcessed(null);
-                var reader = new FileReader();
-                reader.onload = function (evt) {
-                    if (job !== window._lmSkinEncodeJobId)
-                        return;
-                    processAndFormatModal(/** @type {string} */ ( /** @type {FileReader} */(evt.target).result), job); /* readAsDataURL: a string */
-                    $('#legendClearBtn').show();
-                };
-                reader.readAsDataURL(file);
+                readSkinFile(file);
             }
         });
         var dropZone = document.getElementById('uploadDropZone');
@@ -819,16 +822,7 @@
                 }
                 var file = /** @type {DataTransfer} */ (e.dataTransfer).files && /** @type {DataTransfer} */ (e.dataTransfer).files[0]; /* a drop event has one */
                 if (file && file.type.startsWith('image/')) {
-                    var job = _newSkinJob();
-                    _setProcessed(null);
-                    var reader = new FileReader();
-                    reader.onload = function (evt) {
-                        if (job !== window._lmSkinEncodeJobId)
-                            return;
-                        processAndFormatModal(/** @type {string} */ ( /** @type {FileReader} */(evt.target).result), job); /* readAsDataURL: a string */
-                        $('#legendClearBtn').show();
-                    };
-                    reader.readAsDataURL(file);
+                    readSkinFile(file);
                 }
                 else if (window.toastr) {
                     toastr.warning(_msg('upload', 'lmx.sd.dropImage'));

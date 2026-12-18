@@ -567,7 +567,7 @@
             if (typeof window._skinShopRefresh === 'function') window._skinShopRefresh();
             else if (typeof LM.shop.refreshSkinGrid === 'function') LM.shop.refreshSkinGrid();
         };
-        var equipNow = function (selectedProductId: string, selectedImage: string, selectedSkin: LmShopSkinEntry): void {
+        var equipNow = function (selectedProductId: string, selectedImage: string | undefined, selectedSkin: LmShopSkinEntry): void {
             var eqNow = _getEquipState();
             var nowOwned = (eqNow.status === 'equipped' && eqNow.id === selectedProductId) || _liveOwnedFn()(selectedSkin);
             if (!_accountStillValid() || !nowOwned) {
