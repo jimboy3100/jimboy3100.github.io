@@ -3886,18 +3886,27 @@ if (groups.on()) {
         ws: string; _connectSeq: number; _lmLbSeq: number; _lmFullMapCrowd?: boolean | undefined; mapOffsetFixed: boolean;
         mapMinX: number; mapMinY: number; mapMaxX: number; mapMaxY: number; mapSize: number; mapOffset: number;
         leaderboard: unknown[];
-        _lmBorderKX?: number; _lmBorderKY?: number; battleRoyale: { players: number; state: number; joined: boolean; started: boolean; radius: number; targetRadius: number; maxRadius: number; shrinkTime: number; timeLeft: number; x: number; y: number; targetX: number; targetY: number };
-        _lmFullMapModeOff(): boolean; _lmSpecSetMode(m: string): void; _lmSpecReconcile(): number; _lmFullMapCrowdCheck(): void; setMapOffset(l: number, t: number, r: number, b: number): void;
-        _lmOp178(d: DataView): void;
+        battleRoyalePhase: { phaseId: number } | null;
+        _lmBorderKX?: number; _lmBorderKY?: number; battleRoyale: { players: number; state: number; joined: boolean; started: boolean; countdown: boolean; startTime: number; radius: number; targetRadius: number; maxRadius: number; shrinkTime: number; timeLeft: number; x: number; y: number; targetX: number; targetY: number; rank: Array<{ place: number; name: string }>; playerRank: number };
+        _lmFullMapModeOff(): boolean; _lmFullMapWaitRound(): boolean; _lmSpecSetMode(m: string): void; _lmSpecReconcile(): number; _lmFullMapCrowdCheck(): void; setMapOffset(l: number, t: number, r: number, b: number): void;
+        _lmOp176(d: DataView): void; _lmOp177(d: DataView): void; _lmOp178(d: DataView): void; _lmOp180(d: DataView): void;
+        _lmProtoArenaPhase(p: unknown): void;
     }
     const pdSym = sourceAst.symbols(fs.readFileSync(path.join(root, 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
+    const paSym = sourceAst.symbols(fs.readFileSync(path.join(root, 'core', 'world', 'proto-arena.js'), 'utf8').replace(/\r\n/g, '\n'), 'proto-arena.js');
     const brLm = {
         gameMode: ':battleroyale', integrity: true, connectionIntegrity: true, isLegendWorld: false, serverType: 'agario',
         ws: 'wss://live.example', _connectSeq: 1, _lmLbSeq: 1, _lmFullMapCrowd: false, mapOffsetFixed: false,
         mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, mapSize: 14142, mapOffset: 7071,
         leaderboard: [],
-        battleRoyale: { players: 0, state: 0, joined: false, started: false, radius: 4000, targetRadius: 2000, maxRadius: 4000, shrinkTime: 0, timeLeft: 0, x: 0, y: 0, targetX: 0, targetY: 0 },
+        battleRoyalePhase: null,
+        battleRoyale: { players: 0, state: 0, joined: false, started: false, countdown: false, startTime: 0, radius: 4000, targetRadius: 2000, maxRadius: 4000, shrinkTime: 0, timeLeft: 0, x: 0, y: 0, targetX: 0, targetY: 0, rank: [], playerRank: 0 },
         isSocketOpen: () => true, _lmConnIs: () => true, _lmSpecLocal: () => false,
+        _lmPacketStr(d: DataView, s: number) {
+            let out = ''; while (s < d.byteLength) { const b = d.getUint8(s++); if (!b) return { str: out, s, cut: false }; out += String.fromCharCode(b); }
+            return { str: out, s, cut: true };
+        },
+        _lmUiDocEvent() { }, _lmUiNotice() { },
         addSpect() { return brLm._lmSpecReconcile(); },
         handleLeaderboard() { brLm._lmFullMapCrowdCheck(); }
     } as unknown as BrLm;
@@ -3921,21 +3930,26 @@ if (groups.on()) {
         },
         lmMbSyncExists: () => false, lmWorldDom: () => '', lmMainCentre: () => 0, lmFoodRefInvalidate: () => {},
         toastr: { warning: (m: string) => toasts.push(m), error: (m: string) => toasts.push(m) },
-        lmT: (k: string) => k, defaultSettings: { bordersColor: '#ffffff' }, defaultmapsettings: {},
+        lmT: (k: string) => k, Premadeletter123: 'LM', application: { escapeHTML: (v: string) => v }, defaultSettings: { bordersColor: '#ffffff' }, defaultmapsettings: {},
         drawRender: {}
     };
     brCtx['window'] = brCtx;
+    brCtx['LM'] = brLm;
     vm.createContext(brCtx);
     vm.runInContext(vpSrc + '\n' + fnPlan + '\nwindow.lmFullMapTilePlan = lmFullMapTilePlan;', brCtx);
     vm.runInContext(mbSrc, brCtx);
     vm.runInContext(scSrc, brCtx);
     vm.runInContext(utSrc, brCtx);
     vm.runInContext(rmSrc, brCtx);
-    const brOps = vm.runInContext('({' + pdSym.members('_lmParseBr178') + ',\n' + pdSym.members('_lmOp178') + '})', brCtx) as {
-        _lmParseBr178(d: DataView): unknown; _lmOp178(d: DataView): void;
+    const brOps = vm.runInContext('({' + [pdSym.members('_lmParseBr178'), pdSym.members('_lmOp176'), pdSym.members('_lmOp177'), pdSym.members('_lmOp178'), pdSym.members('_lmOp180'), paSym.members('_lmProtoArenaPhase')].join(',\n') + '})', brCtx) as {
+        _lmParseBr178(d: DataView): unknown; _lmOp176(d: DataView): void; _lmOp177(d: DataView): void; _lmOp178(d: DataView): void; _lmOp180(d: DataView): void; _lmProtoArenaPhase(p: unknown): void;
     };
     brLm['_lmParseBr178'] = brOps._lmParseBr178;
+    brLm['_lmOp176'] = brOps._lmOp176;
+    brLm['_lmOp177'] = brOps._lmOp177;
     brLm['_lmOp178'] = brOps._lmOp178;
+    brLm['_lmOp180'] = brOps._lmOp180;
+    brLm['_lmProtoArenaPhase'] = brOps._lmProtoArenaPhase;
     brCtx['addFullSpectator'] = (idx: number) => {
         const plan = (brCtx['lmFullMapTilePlan'] as () => { tiles: Array<{ index: number; x: number; y: number }> })();
         const t = plan.tiles[idx]!;
@@ -3953,12 +3967,14 @@ if (groups.on()) {
     brLm.gameMode = ':teams';
     const teamsStillOff = brLm._lmFullMapModeOff() === true;
     brLm.gameMode = ':battleroyale';
-    /* 2. View-rect rejection + smaller authoritative 8000x8000 BR map bounds and tile transform */
+    /* 2. View-rect rejection + smaller authoritative 8000x8000 BR map bounds: stays pending in lobby, activates at round start */
     brLm.setMapOffset(-2125, -1280, 2125, 1280);
     const viewRectIgnored = brLm.mapOffsetFixed === false;
     brLm.setMapOffset(-4000, -4000, 4000, 4000);
     const smallAccepted = viewRectIgnored && brLm.mapOffsetFixed === true && brLm.mapSize === 8000 && brLm.mapMinX === -4000 && brLm.mapMaxX === 4000 && brLm._lmBorderKX === 1;
-    brLm._lmSpecReconcile();
+    const lobbyHeld = brLm._lmFullMapWaitRound() === true && spects.length === 0;
+    const mkBr177 = () => { const dv = new DataView(new ArrayBuffer(5)); dv.setUint8(0, 177); dv.setUint32(1, 1000, true); return dv; };
+    brLm._lmOp177(mkBr177());
     const smallPlan = planFn();
     const smallTileCountOk = !!smallPlan && smallPlan.cols === 2 && smallPlan.rows === 3 && smallPlan.tiles.length === 6 &&
         smallPlan.tiles.every(t => t.x >= -4000 && t.x <= 4000 && t.y >= -4000 && t.y <= 4000);
@@ -3972,6 +3988,13 @@ if (groups.on()) {
     const tileViewIgnored = tileInst.mapOffsetFixed === false;
     tileInst.setMapOffset(-4000, -4000, 4000, 4000);
     const tileSmallOk = tileViewIgnored && tileInst.mapOffsetFixed === true && tileInst.mapSize === 8000 && tileInst._lmKX === 1 && tileInst._lmKY === 1;
+    const jitterTile = Object.assign(Object.create(BrSpect.prototype), {
+        player: false, tile: 1, number: 10, integrity: true, mapOffsetFixed: false, _lmOri: 'WAITING_BORDER',
+        _lmSameFrame: false, _lmOriSet(st: string) { this._lmOri = st; }, _lmOriIndex() { return 0; },
+        _lmXf() { return { cx: 0, cy: 0, kx: 1, ky: 1 }; }, _lmReproject() {}, detectOrientation() {}
+    });
+    jitterTile.setMapOffset(-3984, -4014, 3984, 4014);
+    const tileJitterScaledOk = Math.abs(jitterTile._lmKX - 8000 / 7968) < 1e-9 && Math.abs(jitterTile._lmKY - 8000 / 8028) < 1e-9;
     /* 3. Safe-zone shrink does not alter physical map bounds or tile plan */
     brLm.battleRoyale.radius = 600;
     brLm.battleRoyale.targetRadius = 300;
@@ -3991,31 +4014,64 @@ if (groups.on()) {
     const vp1 = drawnVps.find(v => v[0] === 'Viewport# 1'), vp2 = drawnVps.find(v => v[0] === 'Viewport# 2'), vpP1 = drawnVps.find(v => v[0] === 'P1');
     const clippedOk = !!vp1 && vp1[1] === -4000 && vp1[2] === -4000 && vp1[3] === -500 && vp1[4] === -500 &&
         !vp2 && !!vpP1 && vpP1[1] === -4000 && vpP1[4] === 4000;
-    /* 5. Real opcode 178 drives _lmLbSeq + _lmFullMapCrowdCheck via battleRoyale.players (with empty leaderboard[]) */
-    const mkBr178 = (players: number) => {
-        const dv = new DataView(new ArrayBuffer(3));
-        dv.setUint8(0, 178);
-        dv.setUint16(1, players, true);
+    /* 5. #317 BR round lifecycle: lobby/countdown stay pending, start activates once, disable while pending prevents delayed start,
+     * falling population & round end/next round work cleanly */
+    const mkBr178 = (players: number, state = 0) => {
+        if (!state) {
+            const dv = new DataView(new ArrayBuffer(3));
+            dv.setUint8(0, 178);
+            dv.setUint16(1, players, true);
+            return dv;
+        }
+        const dv = new DataView(new ArrayBuffer(22));
+        dv.setUint8(0, 178); dv.setUint16(1, players, true); dv.setUint16(3, 1, true);
+        dv.setUint8(5, state); dv.setUint32(14, 3000, true); dv.setUint32(18, 0, true);
         return dv;
     };
+    const mkBr176 = () => { const dv = new DataView(new ArrayBuffer(5)); dv.setUint8(0, 176); dv.setUint32(1, 2000, true); return dv; };
+    const mkBr180 = () => { const dv = new DataView(new ArrayBuffer(11)); dv.setUint8(0, 180); dv.setUint32(1, 3, true); dv.setUint16(9, 0, true); return dv; };
     brLm._connectSeq = 2;
     brLm._lmFullMapCrowd = undefined;
+    brLm.battleRoyale.started = false;
+    brLm.battleRoyale.state = 0;
+    brLm.battleRoyale.countdown = false;
+    brLm.battleRoyalePhase = null;
     brLm._lmSpecReconcile();
     const waitPopClosed = spects.length === 0;
     brLm._lmOp178(mkBr178(90));
-    const op178Opened = brLm._lmLbSeq === 2 && brLm._lmFullMapCrowd === false && brLm.battleRoyale.players === 90 && spects.length === 6;
+    const lobbyStillPending = brLm._lmLbSeq === 2 && brLm._lmFullMapCrowd === false && brLm.battleRoyale.players === 90 && spects.length === 0;
+    brLm._lmOp176(mkBr176());
+    const countdownStillPending = Boolean(brLm.battleRoyale.countdown) && spects.length === 0;
+    /* Disable before start: delayed start packet must not open tiles */
+    brLm._lmSpecSetMode('off');
+    brLm._lmOp177(mkBr177());
+    const disabledStartIgnored = spects.length === 0 && brCtx['lmSpecMode'] === 'off';
+    /* Re-enable mid-round opens immediately */
+    brLm._lmSpecSetMode('full');
+    const midRoundEnabled = spects.length === 6 && brCtx['lmSpecMode'] === 'full';
+    /* Falling population during active round never flaps or deactivates */
+    brLm._lmOp178(mkBr178(45, 2));
+    brLm._lmOp178(mkBr178(2, 2));
+    const activeDropKept = brLm._lmFullMapCrowd === false && spects.length === 6;
+    /* Round completion closes round spectators and preserves 'full' preference pending next round */
+    brLm._lmOp180(mkBr180());
+    const endClosesPreservesPref = !brLm.battleRoyale.started && brLm.battleRoyale.state === 0 && brCtx['lmSpecMode'] === 'full' && spects.length === 0;
+    /* Next round: crowded lobby stays locked through 175, opens at 170 once started, and stays open down to 1 */
     brLm._lmOp178(mkBr178(185));
-    const op178CrowdedClosed = brLm._lmFullMapCrowd === true && spects.length === 0;
-    brLm._lmOp178(mkBr178(175));
-    const op178HysteresisHeld = brLm._lmFullMapCrowd === true && spects.length === 0;
-    brLm._lmOp178(mkBr178(170));
-    const op178Reopened = brLm._lmFullMapCrowd === false && spects.length === 6;
-    check('#305 Battle Royale Full Map: official mode is enabled, :teams stays off, opcode 178 updates crowd gate from battleRoyale.players, bounds constrain tiles/clipping',
-        brEnabled && brModeFull && uncachedPreBorder && teamsStillOff && smallAccepted &&
-        smallTileCountOk && smallOpenOk && tileSmallOk && safeZonePreservesPlan && clippedOk &&
-        waitPopClosed && op178Opened && op178CrowdedClosed && op178HysteresisHeld && op178Reopened,
-        JSON.stringify({ brEnabled, brModeFull, uncachedPreBorder, teamsStillOff, smallAccepted, smallTileCountOk, smallOpenOk, tileSmallOk, safeZonePreservesPlan, clippedOk,
-            waitPopClosed, op178Opened, op178CrowdedClosed, op178HysteresisHeld, op178Reopened, tiles: smallPlan && smallPlan.tiles.length, spectsLen: spects.length }));
+    brLm._lmOp177(mkBr177());
+    const crowdedStartLocked = brLm._lmFullMapCrowd === true && spects.length === 0;
+    brLm._lmOp178(mkBr178(175, 2));
+    const hysteresisHeld = brLm._lmFullMapCrowd === true && spects.length === 0;
+    brLm._lmOp178(mkBr178(170, 2));
+    brLm._lmOp178(mkBr178(1, 2));
+    const reopenedAndKept = brLm._lmFullMapCrowd === false && spects.length === 6;
+    check('#305/#317 Battle Royale Full Map: defers lobby/countdown until round start, supports mid-round enable & disable, handles falling population & round end cleanly',
+        brEnabled && brModeFull && uncachedPreBorder && teamsStillOff && smallAccepted && lobbyHeld &&
+        smallTileCountOk && smallOpenOk && tileSmallOk && tileJitterScaledOk && safeZonePreservesPlan && clippedOk &&
+        waitPopClosed && lobbyStillPending && countdownStillPending && disabledStartIgnored && midRoundEnabled &&
+        activeDropKept && endClosesPreservesPref && crowdedStartLocked && hysteresisHeld && reopenedAndKept,
+        JSON.stringify({ brEnabled, brModeFull, uncachedPreBorder, teamsStillOff, smallAccepted, lobbyHeld, smallTileCountOk, smallOpenOk, tileSmallOk, tileJitterScaledOk, safeZonePreservesPlan, clippedOk,
+            waitPopClosed, lobbyStillPending, countdownStillPending, disabledStartIgnored, midRoundEnabled, activeDropKept, endClosesPreservesPref, crowdedStartLocked, hysteresisHeld, reopenedAndKept, spectsLen: spects.length }));
 }
 
 /* CARRY (#137 gap 1, multibox README "Main connection lost, server change"): the real world-session.js

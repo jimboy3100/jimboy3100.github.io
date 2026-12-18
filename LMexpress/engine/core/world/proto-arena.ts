@@ -182,6 +182,9 @@
                     LM.battleRoyalePhase = phase;
                     console.log("[LM] Battle Royale Arena Phase updated:", phase);
                     this._lmUiDocEvent('battleRoyalePhaseUpdate', phase);
+                    if (window.lmSpecMode === 'full' && LM.gameMode === ':battleroyale' && typeof LM._lmSpecReconcile === 'function') {
+                        LM._lmSpecReconcile();
+                    }
                 }
             } catch (brpErr) {
                 console.warn("[LM] Error parsing Battle Royale arena phase:", brpErr);

@@ -2491,6 +2491,8 @@
                 window._lmLive?.competitionBR?.(this, data.byteLength === 5 ? 'start' : 'invalid', data.byteLength === 5 ? data.getUint32(1, true) : 0);
             if (this === window.legendmod && window._brUpdateSection)
                 window._brUpdateSection();
+            if (this === window.legendmod && typeof this._lmSpecReconcile === 'function')
+                this._lmSpecReconcile();
         },
         _lmOp178(data) {
             /* Battle Royale state: u16 players [u16 flags [flags&3: u8 state, i32 x, i32 y,
@@ -2505,6 +2507,7 @@
                 return;
             }
             var brSt = this.battleRoyale;
+            var brWasActive = !!(brSt.started || brSt.state > 0);
             brSt.players = br178.players;
             if (!br178.flags) {
                 /* #305: a lobby has no active arena overlay. Discard its previous circle and
@@ -2512,6 +2515,7 @@
                  * Leave the lobby countdown and physical map geometry with their own owners. */
                 brSt.state = 0;
                 brSt.joined = false;
+                brSt.started = false;
                 brSt.x = 0;
                 brSt.y = 0;
                 brSt.radius = 0;
@@ -2553,6 +2557,9 @@
              * so this connection's player count is current here before handleLeaderboard runs _lmFullMapCrowdCheck. */
             this._lmLbSeq = this._connectSeq || 0;
             this.handleLeaderboard();
+            if (brWasActive !== !!(brSt.started || brSt.state > 0) && this === window.legendmod && typeof this._lmSpecReconcile === 'function') {
+                this._lmSpecReconcile();
+            }
         },
         _lmOp179(data) {
             /* Battle Royale event (a byte, then one or two names). Nothing uses it yet.
@@ -2600,6 +2607,7 @@
             this.battleRoyale.joined = false;
             this.battleRoyale.started = false;
             this.battleRoyale.countdown = false;
+            this.battleRoyale.state = 0;
             this.battleRoyale.playerRank = brOwnRank;
             if (this === window.legendmod)
                 window._lmLive?.competitionBR?.(this, 'result', brOwnRank);
@@ -2609,6 +2617,8 @@
                 this.gameMode === ':battleroyale' && this.battleRoyalePhase && typeof this._lmProtoArenaPhase === 'function') {
                 this._lmProtoArenaPhase(null);
             }
+            if (this === window.legendmod && typeof this._lmSpecReconcile === 'function')
+                this._lmSpecReconcile();
             /** @type {string | null} */
             var temp = '<b>[' + Premadeletter123 + ']:</b> <b class="main-color">' + lmT('game2.brRanks') + '</b>';
             for (var i = 0; i < this.battleRoyale.rank.length; i++) {

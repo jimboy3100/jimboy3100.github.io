@@ -161,6 +161,9 @@
     "ja": "Full Map：プレイヤー数を待機中。",
     "it": "Full Map: in attesa del numero di giocatori."
   },
+  "pkg.fmg4w.fmWaitRound": {
+    "en": "Full Map: waiting for round to start."
+  },
   "pkg.fmg4w.fmCrowded": {
     "en": "Full Map paused: too many players (resumes at 170 or fewer).",
     "el": "Το Full Map σε παύση: πάρα πολλοί παίκτες (συνεχίζει στους 170 ή λιγότερους).",

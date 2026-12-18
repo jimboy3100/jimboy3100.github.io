@@ -388,6 +388,9 @@ function lmFullMapStatus(): { key: string, args: number[], state: 'off' | 'pendi
     if (!lm.isSocketOpen() || !lm._lmConnIs('live')) {
         return { key: 'pkg.fmg4w.fmWaitConnection', args: [], state: 'pending' };
     }
+    if (typeof lm._lmFullMapWaitRound === 'function' && lm._lmFullMapWaitRound()) {
+        return { key: 'pkg.fmg4w.fmWaitRound', args: [], state: 'pending' };
+    }
     if (lm._lmLbSeq !== (lm._connectSeq || 0) || lm._lmFullMapCrowd === undefined) {
         return { key: 'pkg.fmg4w.fmWaitPopulation', args: [], state: 'pending' };
     }

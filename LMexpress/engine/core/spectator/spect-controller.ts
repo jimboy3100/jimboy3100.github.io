@@ -100,7 +100,11 @@
                 : (this.leaderboard ? this.leaderboard.length : 0);
             var max = typeof LM_FULLMAP_MAX_PLAYERS === 'number' ? LM_FULLMAP_MAX_PLAYERS : 180;
             var reopen = typeof LM_FULLMAP_REOPEN_PLAYERS === 'number' ? LM_FULLMAP_REOPEN_PLAYERS : 170;
-            var crowd = this._lmFullMapCrowd === true ? n > reopen : n > max;
+            /* During an active Battle Royale round players only get eliminated, so an already-unlocked
+             * round does not re-lock or flap from falling player counts. */
+            var crowd = (this.gameMode === ':battleroyale' && !this._lmFullMapWaitRound() && this._lmFullMapCrowd === false)
+                ? false
+                : (this._lmFullMapCrowd === true ? n > reopen : n > max);
             var changed = crowd !== this._lmFullMapCrowd;
             this._lmFullMapCrowd = crowd;
             /* the follow views run where Full Map is refused, also with Full Map off */
@@ -127,6 +131,14 @@
         /* Teams: no Full Map grid until a recording shows it works there (owner) */
         _lmFullMapModeOff() {
             return this.gameMode === ':teams';
+        },
+        /* #317: in Battle Royale lobby/countdown Full Map stays requested but pending until the round
+         * is active (opcode 177 started, opcode 178 arena state > 0, or phaseId >= 3). */
+        _lmFullMapWaitRound() {
+            if (this.gameMode !== ':battleroyale') return false;
+            var br = this.battleRoyale;
+            var ph = this.battleRoyalePhase;
+            return !(br && (br.started || br.state > 0)) && !(ph && (ph.phaseId || 0) >= 3);
         },
         /* a replay or Practice session (no game server to spectate) */
         _lmSpecLocal() {
@@ -194,7 +206,7 @@
              * players or no current-generation count yet (_lmFullMapCrowdCheck): its tiles close
              * quietly, the mode stays and the grid opens again when eligible (FFA, Experimental,
              * Party or Battle Royale; few enough players). MB-R27: an ordinary spectator closes too. */
-            if (this._lmFullMapModeOff() || !this.integrity ||
+            if (this._lmFullMapModeOff() || !this.integrity || this._lmFullMapWaitRound() ||
                 this._lmLbSeq !== (this._connectSeq || 0) || this._lmFullMapCrowd !== false) {
                 lmSpects.retain(_lmSpecKeepOwn, 'reconcile crowd');
                 return 0;

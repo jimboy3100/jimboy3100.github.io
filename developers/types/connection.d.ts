@@ -992,6 +992,7 @@ interface LmConnection {
     viewYTrue: number;
     /* LMexpress/engine/core/spectator/spect-controller.ts */
     _lmFullMapModeOff(): boolean;
+    _lmFullMapWaitRound(): boolean;
     /* the follow views (#137 gap 2): their net tick entry (0: none), the last centre and life of each
      * followed player, the connection that state is of, the views placed in this round, the view
      * centres buffer and the open cooldown */
@@ -1475,7 +1476,7 @@ interface LmConnection {
     /* LMexpress/engine/core/world/ws-client.ts */
     _lmConnWatch(sock?: WebSocket | null | undefined, phase?: "open" | "data" | undefined): void;
     _lmConnWatchTimer?: number | null | undefined;
-    battleRoyalePhase?: LmProtoFields | null | undefined;
+    battleRoyalePhase?: LmBattleRoyalePhaseDetail | null | undefined;
     garixPingCounter: number;
     /* LMexpress/engine/core/world/ws-close.ts */
     _clearKeepalives(): void;

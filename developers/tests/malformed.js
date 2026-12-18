@@ -2800,6 +2800,56 @@ let fmInflateProbe = () => Promise.resolve();
         }
         check('bh16: a tile socket opened but never greeted (no hello) is renewed by its tick (' + (closedAt ? closedAt + ' ms after the open' : 'not within 30 s') + '; hello ' + !!t._lmHello + (err ? ' | ' + err : '') + ')', !err && !t._lmHello && closedAt > 10000 && closedAt <= 14000);
     }
+    /* #317: without ghost cells (e.g. Battle Royale), _lmTileRaw moves to the provisional target
+     * immediately without burning LM_TILE_UNVERIFIED_MS at origin; and a stationary boundary-clamped
+     * tile camera (> LM_TILE_SETTLED from raw target) keeps _lmCamFresh/_lmFresh/_lmTileArrived alive
+     * while world updates arrive instead of falsely stalling and looping 10 s reconnects. */
+    {
+        const ctx = fmEnv();
+        let clock = 5e6;
+        Object.assign(ctx, { performance: { now: () => clock }, lmSendCipherSequence: () => true });
+        const Sp = vm.runInContext('Spect', ctx);
+        Sp.LM_TILE_Q_MS = 0;
+        ctx.lmSpecMode = 'full';
+        const LM = ctx.legendmod;
+        LM.mapOffsetFixed = true;
+        LM.ghostCells = [];
+        const t = mk(ctx, { tile: 0 });
+        t.staticX = -1473;
+        t.staticY = -2520;
+        t.mapOffsetFixed = true;
+        t._lmOri = 'PROVISIONAL';
+        t._lmSameFrame = false;
+        t._lmOffsetFixedAt = clock;
+        t.integrity = true;
+        t.connectionOpened = true;
+        t.clientKey = 1;
+        t.worldToRawX = (v) => v;
+        t.worldToRawY = (v) => v;
+        const immediateRaw = t._lmTileRaw(clock);
+        const rawMovedOk = !!immediateRaw && immediateRaw[0] === -1473 && immediateRaw[1] === -2520;
+        t._lmSameFrame = true;
+        t._lmOri = 'VERIFIED';
+        t._openedAt = clock - 60000;
+        const camClamped = () => { const b = new ArrayBuffer(13), d = new DataView(b); d.setUint8(0, 17); d.setFloat32(1, -1440, true); d.setFloat32(5, -2485, true); d.setFloat32(9, 0.4, true); return { data: b }; };
+        t.socket.onmessage(msg(wu16({ recs: [] })));
+        t.socket.onmessage(camClamped());
+        t._lmTileTick(clock);
+        let stayedOpen = true;
+        for (let step = 1; step <= 140; step++) {
+            clock += 100;
+            if (step % 2 === 0)
+                t.socket.onmessage(msg(wu16({ recs: [] })));
+            t._lmTileTick(clock);
+            if (t.socket.closed > 0) {
+                stayedOpen = false;
+                break;
+            }
+        }
+        const liveAfterClamp = stayedOpen && t._lmFresh(clock) && t._lmTileArrived(null, clock) && t._lmTileStateNow(clock) === 'live';
+        check('#317: no-ghost provisional tile moves immediately and clamped outer camera stays live/covering with empty world updates (' +
+            JSON.stringify({ rawMovedOk, stayedOpen, fresh: t._lmFresh(clock), arrived: t._lmTileArrived(null, clock), state: t._lmTileStateNow(clock) }) + ')', rawMovedOk && liveAfterClamp);
+    }
     /* hunt3: onclose resets the reconnect budget of a socket that stayed open over 60 s (its backoff then
      * starts again at 1 s). resetConnectionState, which onclose runs before that check, clears _openedAt
      * (112416535d), so the check read 0: every drop of a long-stable tile or unit counted toward the

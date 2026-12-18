@@ -760,9 +760,13 @@
              * adds the main client's exact centre (LM._lmBorderCX/CY). */
             this.mapOffsetX = -(left + right) / 2;
             this.mapOffsetY = -(top + bottom) / 2;
-            /* k: agar.io scales every connection per axis; the full border spans the whole map */
-            this._lmKX = scaledStd ? LM_WORLD_SIZE / pWidth : 1;
-            this._lmKY = scaledStd ? LM_WORLD_SIZE / pHeight : 1;
+            /* k: agar.io scales every connection per axis; in Battle Royale small arenas also
+             * match the main connection's physical span so per-socket border jitter does not break
+             * food calibration or twin matching (equals 1 when borders match). */
+            var mainW = legendmod.mapMaxX > legendmod.mapMinX ? (legendmod.mapMaxX - legendmod.mapMinX) * (legendmod._lmBorderKX && legendmod._lmBorderKX > 0 ? legendmod._lmBorderKX : 1) : 0;
+            var mainH = legendmod.mapMaxY > legendmod.mapMinY ? (legendmod.mapMaxY - legendmod.mapMinY) * (legendmod._lmBorderKY && legendmod._lmBorderKY > 0 ? legendmod._lmBorderKY : 1) : 0;
+            this._lmKX = scaledStd ? LM_WORLD_SIZE / pWidth : (brTileSmall && mainW > 0 ? mainW / pWidth : 1);
+            this._lmKY = scaledStd ? LM_WORLD_SIZE / pHeight : (brTileSmall && mainH > 0 ? mainH / pHeight : 1);
             this.mapMinX = left;
             this.mapMinY = top;
             this.mapMaxX = right;

@@ -323,6 +323,9 @@ interface Spect {
     viewY: number;
     scale: number;
     _lmCamAt: number;
+    _lmCamPrevX: number;
+    _lmCamPrevY: number;
+    _lmCamMoveAt: number;
     /* the target the server has (sendPosition; null: none): its int32 values, key and time */
     targetX: number | null;
     targetY: number | null;

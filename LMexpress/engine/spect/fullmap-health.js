@@ -48,6 +48,8 @@ window.lmFullMapHealth = function () {
     else if (plan && LM && (!LM.integrity || LM.serverType === 'sigmally' || LM.serverType === 'senpa' ||
         LM.serverType === 'raga' || LM.serverType === 'deltio' || (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws))))
         h.reason = 'private server (opens again on agar.io)';
+    else if (plan && LM && typeof LM._lmFullMapWaitRound === 'function' && LM._lmFullMapWaitRound())
+        h.reason = 'waiting for the Battle Royale round to start';
     else if (plan && LM && LM.integrity && LM._lmFullMapCrowd !== false) {
         h.crowd = LM._lmFullMapCrowd === true;
         h.reason = h.crowd ? 'more than ' + LM_FULLMAP_MAX_PLAYERS + ' players (opens again at ' + LM_FULLMAP_REOPEN_PLAYERS + ' or fewer)' : 'waiting for the player count';
@@ -111,6 +113,7 @@ window.lmFullMapRetry = function () {
         !LM.isSocketOpen() || !LM._lmConnIs('live'))
         return 0;
     if (mode === 'full' && (LM._lmFullMapModeOff() || !LM.integrity ||
+        (typeof LM._lmFullMapWaitRound === 'function' && LM._lmFullMapWaitRound()) ||
         LM._lmLbSeq !== (LM._connectSeq || 0) || LM._lmFullMapCrowd !== false ||
         !LM.mapOffsetFixed))
         return 0;

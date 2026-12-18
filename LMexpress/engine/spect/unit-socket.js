@@ -98,6 +98,9 @@
             /* the target this socket's server has (sendPosition): none yet, the first hold goes out */
             this._lmPosAt = 0;
             this._lmCamAt = 0;
+            this._lmCamPrevX = NaN;
+            this._lmCamPrevY = NaN;
+            this._lmCamMoveAt = 0;
             /* a new socket starts with no run of bad world updates (the totals stay) */
             this._lmBadRun = 0;
             /* the last world packet (_lmWorldStamp) was the old socket's */
