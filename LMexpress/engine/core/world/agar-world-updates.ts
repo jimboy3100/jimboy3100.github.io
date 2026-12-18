@@ -75,12 +75,7 @@
                 return this._lmUpdateCellsRun(view, offset, lqMt);
             } catch (e) {
                 /* a failed update shows none of its eats (#126 A24, A28 §7), feeds, nor its motion (A10) */
-                if (this._lmWuSame(_txSock, _txSeq, _txWorld) && lqMt && lqRt && this._lmLqRt === lqRt &&
-                    (lqRt.mtk === lqMt || (!lqRt.mtk && (lqRt.mok === lqMt || typeof lqRt.mok !== 'number')))) {
-                    if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
-                    if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
-                    this.liquidMotionDrop(lqMt);
-                }
+                this._lmLqDropTx(_txSock, _txSeq, _txWorld, lqRt, lqMt);
                 /* nor its live trophy evidence (#140: challenges/core/live-game.js drops it, continuity breaks) */
                 if (this._lmWuSame(_txSock, _txSeq, _txWorld) && window._lmLive && this === window.legendmod) window._lmLive.fault(this);
                 /* its deletions are its own world's: none in a world started during its apply (#146
@@ -90,12 +85,17 @@
             } finally {
                 /* #146 Tab 01: a commit listener may open another Liquid transaction in this same world.
                  * Only clean our runtime and token, including our accepted post-commit staging. */
-                if (this._lmWuSame(_txSock, _txSeq, _txWorld) && lqMt && lqRt && this._lmLqRt === lqRt &&
-                    (lqRt.mtk === lqMt || (!lqRt.mtk && (lqRt.mok === lqMt || typeof lqRt.mok !== 'number')))) {
-                    if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
-                    if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
-                    this.liquidMotionDrop(lqMt);
-                }
+                this._lmLqDropTx(_txSock, _txSeq, _txWorld, lqRt, lqMt);
+            }
+        },
+        /* Drops this transaction's own Liquid staging (feed, eats, accepted motion) when the world and
+         * runtime are still ours; the catch and the finally of updateCells both run it. */
+        _lmLqDropTx(_txSock: LmConnection["socket"], _txSeq: number, _txWorld: LmConnection["indexedCells"], lqRt: any, lqMt: number) {
+            if (this._lmWuSame(_txSock, _txSeq, _txWorld) && lqMt && lqRt && this._lmLqRt === lqRt &&
+                (lqRt.mtk === lqMt || (!lqRt.mtk && (lqRt.mok === lqMt || typeof lqRt.mok !== 'number')))) {
+                if (lqRt.feed) lqRt.feed.length = 0;
+                if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
+                this.liquidMotionDrop(lqMt);
             }
         },
         /* #119: a step of a whole world update's apply threw (a record's look, skin or list callback,

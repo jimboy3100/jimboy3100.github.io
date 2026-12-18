@@ -1117,17 +1117,22 @@
             k /= 0.9;
             return [dr.camX + dx / k / s, dr.camY + dy / k / s];
         },
+        /* The world point of a ping or wave: the captured [worldX, worldY] when either is given (null unless
+         * both are finite numbers), else the marker point under the cursor. */
+        _lmPingAt(worldX, worldY) {
+            var explicit = worldX !== undefined || worldY !== undefined;
+            return explicit
+                ? (typeof worldX === 'number' && typeof worldY === 'number' && Number.isFinite(worldX) && Number.isFinite(worldY)
+                    ? [worldX, worldY] : null)
+                : this.lmMarkerPoint();
+        },
         /* hk-ping* & context tactical menu (9..11): wave + label at cursor or captured world point, sent as opcode 45 */
         sendTeamPing(type, worldX, worldY) {
             var lm = window.legendmod;
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (_lmSess === 'practice' || _lmSess === 'replay') return;
             if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves) || !this.lmPingLabel(type)) return;
-            var explicit = worldX !== undefined || worldY !== undefined;
-            var at = explicit
-                ? (typeof worldX === 'number' && typeof worldY === 'number' && Number.isFinite(worldX) && Number.isFinite(worldY)
-                    ? [worldX, worldY] : null)
-                : this.lmMarkerPoint();
+            var at = this._lmPingAt(worldX, worldY);
             if (!at) return;
             var now = Date.now();
             if (this._lmLastPing && now - this._lmLastPing < 500) return;
@@ -1169,11 +1174,7 @@
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (_lmSess === 'practice' || _lmSess === 'replay') return;
             if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves)) return;
-            var explicit = worldX !== undefined || worldY !== undefined;
-            var at = explicit
-                ? (typeof worldX === 'number' && typeof worldY === 'number' && Number.isFinite(worldX) && Number.isFinite(worldY)
-                    ? [worldX, worldY] : null)
-                : this.lmMarkerPoint();
+            var at = this._lmPingAt(worldX, worldY);
             if (!at) return;
             var now = Date.now();
             if (this._lmLastWave && now - this._lmLastWave < 300) return;

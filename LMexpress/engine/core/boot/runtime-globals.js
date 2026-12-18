@@ -1218,12 +1218,7 @@ function lmDlVirusKey(api) {
     catch (e) {
         url = null;
     }
-    if (!url || typeof url !== 'string' || !app || !app.customSkinsCache || typeof app._lmSkinCacheKey !== 'function')
-        return null;
-    var key = app._lmSkinCacheKey(url);
-    if (!app.customSkinsCache.hasOwnProperty(key))
-        app.loadSkin(app.customSkinsCache, url, undefined, true);
-    return key;
+    return lmDlLoadKey(app, url);
 }
 /* Cell.draw of a virus while _lmDlVirus is set, right after the body is filled: the picture
  * clipped to that same body path (the jelly perimeter, the static spikes or the circle), r
@@ -1423,6 +1418,11 @@ function lmDlSkinKey(cell) {
     catch (e) {
         url = null;
     }
+    return lmDlLoadKey(app, url);
+}
+/* The customSkinsCache key of a Dying Light picture url, loading it when needed (lmDlVirusKey and
+ * lmDlSkinKey), or null without an url or the application's skin cache. */
+function lmDlLoadKey(app, url) {
     if (!url || typeof url !== 'string' || !app || !app.customSkinsCache || typeof app._lmSkinCacheKey !== 'function')
         return null;
     var key = app._lmSkinCacheKey(url);

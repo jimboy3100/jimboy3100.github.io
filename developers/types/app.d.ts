@@ -683,6 +683,7 @@ interface LmApplication {
     _lmFocusInputEnd(): void;
     /* app-menu.js: P1's cells show P1's profile skin again (after its profile changed) */
     _lmRefreshP1ProfileSkin(): void;
+    _lmMbSetProfileAs(was: LmMbProfilesWas | null): boolean;
 }
 /* lmSoundVolume: engine/core/app/video-skins.js (checked) */
 declare var Languageletter369: string;                                          /* the language packs ("dead") */
@@ -914,6 +915,7 @@ interface LmApplication {
     /* color: anything but a #rrggbb text is replaced */
     addLmPing(x: number, y: number, type: number, color: string | null | undefined, own?: boolean): void;
     /* [x, y]; null: no cursor position */
+    _lmPingAt(worldX?: number, worldY?: number): [number, number] | null;
     lmMarkerPoint(): [number, number] | null;
     sendTeamPing(type: number, worldX?: number, worldY?: number): void;
     drawLmPingsMiniMap(ctx: CanvasRenderingContext2D, offX: number, offY: number, scale: number): void;

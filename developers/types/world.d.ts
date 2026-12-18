@@ -90,6 +90,7 @@ interface LmConnection {
     _lmWuNearestEater(cell: LmCell, x: number, y: number, size: number): LmCell | null;
     /* #119: a fault while a whole update is applied (updateCells): its deletions, the resync request */
     _lmWuFault(view: LmWuBuffer, offset: number, rem: number, lay?: LmWuLayout): void;
+    _lmLqDropTx(sock: LmConnection['socket'], seq: number, world: LmConnection['indexedCells'], lqRt: any, lqMt: number): void;
     _lmWuFaultDrop(id: CellId, eaten: boolean, idMem: Map<number, LmCellIdentity> | null, pool: boolean): number;
     /* #146 LM-COMBO-WORLD-REENTRY: still the socket and connection generation an update was received on */
     _lmWuSame(sock: LmConnection['socket'], seq: number, world?: LmConnection['indexedCells']): boolean;

@@ -1106,6 +1106,11 @@
             /* MB-R06: a mid-game profile change shows at once: the publish of this one allocation re-applies the
              * profile skin to the existing cells of every player whose profile changed (lmMbProfileLooksAgain: the
              * target slot and a swapped holder) */
+            return this._lmMbSetProfileAs(was);
+        },
+        /* setProfile with the Multibox allocation `was` published through it (_lmMbWas), then the box shadow
+         * of the setting; assignMbSlot and the profile reorder both end here. */
+        _lmMbSetProfileAs(was) {
             var prevWas = this._lmMbWas;
             this._lmMbWas = was;
             try {
@@ -1224,19 +1229,7 @@
             this._lmHiddenSel = null;
             this.mbSlots = out;
             this.syncFromMbSlots();
-            var prevWas = this._lmMbWas;
-            this._lmMbWas = was;
-            try {
-                this.setProfile();
-            }
-            finally {
-                this._lmMbWas = prevWas !== undefined ? prevWas : null;
-            }
-            if (defaultmapsettings.multiBoxShadow)
-                this.setProfileboxShadow();
-            else
-                this.eraseProfileboxShadow();
-            return true;
+            return this._lmMbSetProfileAs(was);
         },
         prevProfile() {
             if (typeof profiles === 'undefined' || !profiles || !profiles.length)

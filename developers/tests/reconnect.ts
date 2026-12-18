@@ -12631,7 +12631,7 @@ groups.on() && (function teamRelayTransports(): void {
         /* defaultmapsettings: readWavePing reads teammatePingSound for a typed ping (off, its default; without it every
          * typed ping threw and the relay's handler logged a ReferenceError) */
         const appObj = Object.assign((new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'defaultmapsettings',
-            'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
+            'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint', '_lmPingAt']
                 .map((n) => ast.symbol('application/' + n)).join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
             { legendmod: lmFake, LM: lmFake, ogarioWS: p.relay, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } },
             lmFake, lmFake, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess,
@@ -12777,7 +12777,7 @@ groups.on() && (function teamRelayTransports(): void {
                 Waves: [] as Array<{ x: number; y: number; color: string }>, _lmPings: [] as unknown[],
                 sendWaves(this: { Waves: Array<{ x: number; y: number; color: string }> }, x: number, y: number, color: string) { this.Waves.push({ x, y, color }); } };
             const appR = Object.assign((new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'defaultmapsettings',
-                'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
+                'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint', '_lmPingAt']
                     .map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
                 { legendmod: lmR, LM: lmR, ogarioWS: null, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } },
                 lmR, lmR, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => 'live', (k: string) => k, { teammatePingSound: false }
@@ -17659,7 +17659,7 @@ groups.on() && (function teamRelayTransports(): void {
             'setLocalSpecialEffect', 'syncSpecialEffect', 'sendServerData', 'sendPlayerNick',
             'sendPartyData', 'closeConnection', '_lmRelayOpen', 'checkPlayerID', 'lmWaveOffsetX', 'lmWaveOffsetY',
             'lmTeamScale', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveStats', 'lmWaveSeen',
-            'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
+            'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint', '_lmPingAt'
         ];
         const mkApp = (win: Record<string, unknown>, extra: Record<string, unknown>) => {
             const winArg = Object.assign(win, extra['winFields'] || {});
@@ -17963,7 +17963,7 @@ groups.on() && (function teamRelayTransports(): void {
             'setLocalSpecialEffect', 'syncSpecialEffect', 'sendServerData', 'sendPlayerNick',
             'sendPartyData', 'closeConnection', 'checkPlayerID', 'lmWaveOffsetX', 'lmWaveOffsetY',
             'lmTeamScale', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveStats', 'lmWaveSeen',
-            'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
+            'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint', '_lmPingAt'
         ];
         let handlerErrs15 = 0;
         let sess15 = 'live';
@@ -18166,7 +18166,7 @@ groups.on() && (function teamRelayTransports(): void {
             'handleMessage', 'readMessage', 'sendAgileCommand', 'readAgileCommand',
             '_lmRelayOpen', 'checkPlayerID', 'lmWaveOffsetX', 'lmWaveOffsetY',
             'lmTeamScale', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveStats', 'lmWaveSeen',
-            'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
+            'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint', '_lmPingAt'
         ];
         const received: Array<{ cmd: number; nick: string; payload: string; pid?: number | undefined }> = [];
         const md15: Array<{ nick: string; payload: string; pid: number; chatPid: number }> = [];
