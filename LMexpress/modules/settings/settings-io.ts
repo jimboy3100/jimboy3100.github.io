@@ -1479,7 +1479,6 @@
         /* a key the storage refused: the revision stays, so the same snapshot is taken again at the
          * next exchange instead of being taken as complete (#146 LM-ORG-02) */
         var writeFailed = false;
-        var profilesHeldBy: LmApplication | null = null, wasProfilesPending: boolean | undefined;
         try {
             /* The profile list is authoritative when the same snapshot contains gameplay
              * settings. Store it first, so a refused list cannot leave a newly committed count
@@ -1631,118 +1630,221 @@
                 try { if (window.toastr) window.toastr.warning(window._lmxT('lmx.sync.profileRetry')); } catch (eWarn) { }
             }
             if (changed) {
-                var app = window.application;
-                /* pulled profiles: the profile count's setter (setProfileCount) must not fit this
-                 * device's old list to the pulled count and write it over the pulled list before
-                 * _lmImportProfilesLive below reads it, as during an import (#146 LM-ORG-10) */
-                var applyProfiles = changedKeys['ogarioPlayerProfiles'] || (pairedProfiles && profilesAccepted && changedKeys['ogarioSettings']);
-                if (applyProfiles && app) {
-                    profilesHeldBy = app;
-                    wasProfilesPending = app._lmImportProfilesPending;
-                    app._lmImportProfilesPending = true;
-                }
-                if (changedKeys['ogarioSettings'] && app && typeof app.loadSettings === 'function') {
-                    app.loadSettings();
-                    if (liveG && prevG) {
-                        var wasB = app._lmBatchSave;
-                        app._lmBatchSave = true;
-                        try {
-                            /* the pulled values, taken before any is applied: applying one can rewrite
-                             * another (the old switch virMassShots writes the choice virMassType), which
-                             * must still end as pulled */
-                            var nextG = Object.assign({}, liveG) as LmSettingsByName;
-                            /* #276 A5-PERSIST-08: a setting the pulled copy leaves out is the default, as a fresh load
-                             * of it reads it (the load leaves the live value, which the save below stored again) */
-                            var pulledG = readStoredBag('ogarioSettings');
-                            var defG2 = typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? (LM_SETTINGS_DEFAULTS as Record<string, unknown>) : null;
-                            if (defG2) for (var dg in defG2) {
-                                if (Object.prototype.hasOwnProperty.call(defG2, dg) && Object.prototype.hasOwnProperty.call(nextG, dg) && !Object.prototype.hasOwnProperty.call(pulledG, dg)) nextG[dg] = defG2[dg] as never;
-                            }
-                            var sKeys = Object.keys(nextG);
-                            for (var si = 0; si < sKeys.length; si++) {
-                                var sk = sKeys[si];
-                                var nextVal = nextG[sk];
-                                if (!sameHistVal(prevG[sk], nextVal)) {
-                                    liveG[sk] = prevG[sk];
-                                    if (typeof app.setSettings === 'function') app.setSettings(sk, nextVal);
-                                    else liveG[sk] = nextVal;
-                                }
-                            }
-                        } finally {
-                            app._lmBatchSave = wasB;
-                        }
-                    }
-                    /* loadSettings took the pulled values as the saved ones, so no settingsChange
-                     * was sent and the add-ons that follow it (text size, notification centre, ...)
-                     * kept the old values: compared with the values before the pull, the save
-                     * announces each changed setting once, as an import does */
-                    if (prevView && typeof lmSettingsCommit === 'function' && typeof app.saveSettings === 'function') {
-                        _lmSettingsSeen = null;
-                        lmSettingsCommit(prevView);
-                        try { app.saveSettings(window.defaultmapsettings, 'ogarioSettings'); } catch (eSave) { }
-                    }
-                }
-                if (changedKeys['ogarioThemeSettings'] && liveT) {
-                    var st = window.Settings;
-                    /* #276 A5-PERSIST-08: a theme value the pulled copy leaves out is the default, as a fresh load of
-                     * it reads it (the load keeps the live value of a missing key, and a later save stored it again) */
-                    var pulledT = readStoredBag('ogarioThemeSettings');
-                    var defT2 = typeof LM_THEME_DEFAULTS !== 'undefined' ? (LM_THEME_DEFAULTS as Record<string, unknown>) : null;
-                    if (defT2) for (var dt in defT2) {
-                        if (Object.prototype.hasOwnProperty.call(defT2, dt) && Object.prototype.hasOwnProperty.call(liveT, dt) && !Object.prototype.hasOwnProperty.call(pulledT, dt)) liveT[dt] = defT2[dt];
-                    }
-                    if (st && typeof st.loadThemeSettings === 'function') st.loadThemeSettings();
-                    var tChanged: string[] = [];
-                    var tAllKeys = Object.keys(liveT);
-                    for (var ti = 0; ti < tAllKeys.length; ti++) {
-                        var tk = tAllKeys[ti];
-                        if (!prevT || !sameHistVal(prevT[tk], liveT[tk])) tChanged.push(tk);
-                    }
-                    syncThemeLiveAndUi(tChanged, liveT);
-                }
-                if (changedKeys['ogarioHotkeys']) {
-                    var pulledHk = readStoredBag('ogarioHotkeys');
-                    var liveHk = window.hotkeys as Record<string, unknown> | undefined;
-                    if (liveHk) {
-                        var oldHk = Object.keys(liveHk);
-                        for (var hi = 0; hi < oldHk.length; hi++) delete liveHk[oldHk[hi]];
-                        var newHk = Object.keys(pulledHk);
-                        for (var hj = 0; hj < newHk.length; hj++) {
-                            if (typeof pulledHk[newHk[hj]] === 'string') liveHk[newHk[hj]] = pulledHk[newHk[hj]];
-                        }
-                    }
-                    refreshHotkeysLive();
-                }
-                if (changedKeys['ogarioCommands'] && app && typeof app._lmImportCommandsLive === 'function') {
-                    try { app._lmImportCommandsLive(); } catch (eCmd) { }
-                }
-                if (profilesHeldBy) {
-                    profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
-                    profilesHeldBy = null;
-                }
-                if (applyProfiles && app && typeof app._lmImportProfilesLive === 'function') {
-                    /* a pulled list (foreign: #240 review PACC-R03, the accounts given to profiles on this device are detached);
-                     * #254 BGI-R25: only when the list itself was written: a pull of other settings beside a list equal to this
-                     * device's (its count applied only) detached them too */
-                    try { app._lmImportProfilesLive(false, false, !!changedKeys['ogarioPlayerProfiles']); } catch (eProf) { }
-                }
-                if (window.drawRender) window.drawRender._lmBgDirty = true;
-                for (var b = 0; b < HISTORY_BAGS.length; b++) {
-                    _histBaseline[HISTORY_BAGS[b]] = readStoredBag(HISTORY_BAGS[b]);
-                }
-                if (!writeFailed && window.toastr && typeof window._lmxT === 'function') {
-                    var msg = window._lmxT('lmx.sync.pulled');
-                    if (msg && msg !== 'lmx.sync.pulled') {
-                        window.toastr.info(msg.replace('{origin}', srcOrigin.replace(/^https?:\/\//, '')));
-                    }
-                }
+                applyPulledLiveEffects(changedKeys, srcOrigin, !!(pairedProfiles && profilesAccepted && changedKeys['ogarioSettings']), !!changedKeys['ogarioPlayerProfiles'], liveG, prevG, prevView, liveT, prevT, false);
             }
         } finally {
-            if (profilesHeldBy) profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
             _histPaused = false;
             _syncReceiving = false;
         }
         return stored;
+    }
+
+    function applyPulledLiveEffects(
+        changedKeys: Record<string, boolean>,
+        srcOrigin: string,
+        pairedSetProfiles: boolean,
+        detachedProfiles: boolean,
+        liveG: LmSettingsByName | undefined,
+        prevG: Record<string, unknown> | null,
+        prevView: LmSettingsValues | null,
+        liveT: Record<string, unknown> | undefined,
+        prevT: Record<string, unknown> | null,
+        skipSettingsSave: boolean
+    ) {
+        var app = window.application;
+        var applyProfiles = !!changedKeys['ogarioPlayerProfiles'] || !!pairedSetProfiles;
+        var profilesHeldBy: LmApplication | null = null, wasProfilesPending: boolean | undefined;
+        if (applyProfiles && app) {
+            profilesHeldBy = app;
+            wasProfilesPending = app._lmImportProfilesPending;
+            app._lmImportProfilesPending = true;
+        }
+        try {
+            if (changedKeys['ogarioSettings'] && app && typeof app.loadSettings === 'function') {
+                app.loadSettings();
+                if (liveG && prevG) {
+                    var wasB = app._lmBatchSave;
+                    app._lmBatchSave = true;
+                    try {
+                        var nextG = Object.assign({}, liveG) as LmSettingsByName;
+                        var pulledG = readStoredBag('ogarioSettings');
+                        var defG2 = typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? (LM_SETTINGS_DEFAULTS as Record<string, unknown>) : null;
+                        if (defG2) for (var dg in defG2) {
+                            if (Object.prototype.hasOwnProperty.call(defG2, dg) && Object.prototype.hasOwnProperty.call(nextG, dg) && !Object.prototype.hasOwnProperty.call(pulledG, dg)) nextG[dg] = defG2[dg] as never;
+                        }
+                        var sKeys = Object.keys(nextG);
+                        for (var si = 0; si < sKeys.length; si++) {
+                            var sk = sKeys[si];
+                            var nextVal = nextG[sk];
+                            if (!sameHistVal(prevG[sk], nextVal)) {
+                                liveG[sk] = prevG[sk];
+                                if (typeof app.setSettings === 'function') app.setSettings(sk, nextVal);
+                                else liveG[sk] = nextVal;
+                            }
+                        }
+                    } finally {
+                        app._lmBatchSave = wasB;
+                    }
+                }
+                if (prevView && typeof lmSettingsCommit === 'function') {
+                    _lmSettingsSeen = null;
+                    lmSettingsCommit(prevView);
+                    if (skipSettingsSave) {
+                        if (typeof lmSettingsUserView === 'function') lmSettingsCommit(lmSettingsUserView());
+                    } else if (typeof app.saveSettings === 'function') {
+                        try { app.saveSettings(window.defaultmapsettings, 'ogarioSettings'); } catch (eSave) { }
+                    }
+                }
+            }
+            if (changedKeys['ogarioThemeSettings'] && liveT) {
+                var st = window.Settings;
+                var pulledT = readStoredBag('ogarioThemeSettings');
+                var defT2 = typeof LM_THEME_DEFAULTS !== 'undefined' ? (LM_THEME_DEFAULTS as Record<string, unknown>) : null;
+                if (defT2) for (var dt in defT2) {
+                    if (Object.prototype.hasOwnProperty.call(defT2, dt) && Object.prototype.hasOwnProperty.call(liveT, dt) && !Object.prototype.hasOwnProperty.call(pulledT, dt)) liveT[dt] = defT2[dt];
+                }
+                if (st && typeof st.loadThemeSettings === 'function') st.loadThemeSettings();
+                var tChanged: string[] = [];
+                var tAllKeys = Object.keys(liveT);
+                for (var ti = 0; ti < tAllKeys.length; ti++) {
+                    var tk = tAllKeys[ti];
+                    if (!prevT || !sameHistVal(prevT[tk], liveT[tk])) tChanged.push(tk);
+                }
+                syncThemeLiveAndUi(tChanged, liveT);
+            }
+            if (changedKeys['ogarioHotkeys']) {
+                var pulledHk = readStoredBag('ogarioHotkeys');
+                var liveHk = window.hotkeys as Record<string, unknown> | undefined;
+                if (liveHk) {
+                    var oldHk = Object.keys(liveHk);
+                    for (var hi = 0; hi < oldHk.length; hi++) delete liveHk[oldHk[hi]];
+                    var newHk = Object.keys(pulledHk);
+                    for (var hj = 0; hj < newHk.length; hj++) {
+                        if (typeof pulledHk[newHk[hj]] === 'string') liveHk[newHk[hj]] = pulledHk[newHk[hj]];
+                    }
+                }
+                refreshHotkeysLive();
+            }
+            if (changedKeys['ogarioCommands'] && app && typeof app._lmImportCommandsLive === 'function') {
+                try { app._lmImportCommandsLive(); } catch (eCmd) { }
+            }
+            if (profilesHeldBy) {
+                profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
+                profilesHeldBy = null;
+            }
+            if (applyProfiles && app && typeof app._lmImportProfilesLive === 'function') {
+                try { app._lmImportProfilesLive(false, false, detachedProfiles); } catch (eProf) { }
+            }
+            if (window.drawRender) window.drawRender._lmBgDirty = true;
+            for (var b = 0; b < HISTORY_BAGS.length; b++) {
+                _histBaseline[HISTORY_BAGS[b]] = readStoredBag(HISTORY_BAGS[b]);
+            }
+            if (window.toastr && typeof window._lmxT === 'function') {
+                var msg = window._lmxT('lmx.sync.pulled');
+                if (msg && msg !== 'lmx.sync.pulled') {
+                    window.toastr.info(msg.replace('{origin}', srcOrigin.replace(/^https?:\/\//, '')));
+                }
+            }
+        } finally {
+            if (profilesHeldBy) profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
+        }
+    }
+
+    function syncV2Ready(): boolean {
+        return !!(LM.settings && LM.settings.syncV2ExportRemote && LM.settings.syncV2CommitRemote && (!window.lmStore || !window.lmStore.blocked));
+    }
+
+    function syncV2StatesEqual(a: LmSyncState, b: LmSyncState): boolean {
+        var ak = Object.keys(a.rows), bk = Object.keys(b.rows);
+        if (ak.length !== bk.length) return false;
+        for (var i = 0; i < ak.length; i++) {
+            var k = ak[i]!, ar = a.rows[k], br = b.rows[k];
+            if (!ar || !br || ar.value !== br.value) return false;
+            if (!!ar.stamp !== !!br.stamp) return false;
+            if (ar.stamp && (ar.stamp[0] !== br.stamp![0] || ar.stamp[1] !== br.stamp![1])) return false;
+        }
+        return true;
+    }
+
+    function syncV2ChangedKeys(changed: readonly string[]): Record<string, boolean> {
+        var out: Record<string, boolean> = Object.create(null);
+        for (var i = 0; i < changed.length; i++) {
+            var r = changed[i]!;
+            if (r.indexOf('settings.') === 0) out['ogarioSettings'] = true;
+            else if (r.indexOf('theme.') === 0) out['ogarioThemeSettings'] = true;
+            else if (r === 'input.bindings') out['ogarioHotkeys'] = true;
+            else if (r.indexOf('commands.') === 0) out['ogarioCommands'] = true;
+            else if (r === 'profiles.visible') { out['ogarioPlayerProfiles'] = true; out['ogarioSettings'] = true; }
+            else if (r === 'display.scale') out['scale_setting'] = true;
+            else if (r === 'locale.language') out['languagemod'] = true;
+        }
+        return out;
+    }
+
+    function applyPulledSyncV2(remoteMeta: unknown, remoteSections: Record<string, string> | null, remoteAt: number, srcOrigin: string): boolean {
+        if (!syncV2Ready()) return false;
+        if (!remoteMeta && !remoteSections) return true;
+        var liveG = window.defaultmapsettings as LmSettingsByName | undefined;
+        var prevG = liveG ? snapshotHistBag(liveG) : null;
+        var prevView = liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null;
+        var liveT = window.defaultSettings as Record<string, unknown> | undefined;
+        var prevT = liveT ? snapshotHistBag(liveT) : null;
+        var stored = false;
+        _syncReceiving = true;
+        _histPaused = true;
+        try {
+            if (remoteSections) {
+                var secRef = window.lmStoreRules.refused(remoteSections, SYNC_ALLOW_KEYS, window.lmStore && window.lmStore.limits);
+                if (!secRef || SYNC_ALLOW_KEYS.some(function (sk) { return !!secRef![sk]; })) return true;
+            }
+            var lms = LM.settings!;
+            var res = remoteMeta
+                ? lms.syncV2CommitRemote!(remoteMeta, null)
+                : (remoteSections && lms.syncV2CommitLegacyPull ? lms.syncV2CommitLegacyPull!(remoteSections) : null);
+            if (res === null) return true;
+            if (!res.applied) {
+                var hadProfiles = !!(remoteSections && Object.prototype.hasOwnProperty.call(remoteSections, 'ogarioPlayerProfiles'));
+                if (!hadProfiles && remoteMeta && typeof remoteMeta === 'object') {
+                    var rs = (remoteMeta as { state?: { rows?: Record<string, unknown> } }).state?.rows;
+                    hadProfiles = !!(rs && Object.prototype.hasOwnProperty.call(rs, 'profiles.visible'));
+                }
+                if (hadProfiles && window.toastr) {
+                    try { window.toastr.warning(window._lmxT('lmx.sync.profileRetry')); } catch (eWarn) { }
+                }
+                return false;
+            }
+            var curRev = readSyncUpdatedAt();
+            var targetRev = remoteAt > 0 && Number.isFinite(remoteAt) ? remoteAt : 0;
+            if (res.changed.length > 0 && targetRev <= curRev) targetRev = Math.max(Date.now(), curRev + 1);
+            stored = targetRev > curRev ? touchSyncTimestamp(targetRev, srcOrigin) : true;
+            if (res.changed.length > 0) {
+                var changedKeys = syncV2ChangedKeys(res.changed);
+                var tw = window.LMThemeWorkshop;
+                if (tw && typeof tw.settle === 'function' && (changedKeys['ogarioThemeSettings'] || changedKeys['ogarioSettings'])) {
+                    try { tw.settle(!!changedKeys['ogarioSettings']); } catch (eTw) { }
+                }
+                applyPulledLiveEffects(changedKeys, srcOrigin, false, !!changedKeys['ogarioPlayerProfiles'], liveG, prevG, prevView, liveT, prevT, true);
+            }
+        } finally {
+            _histPaused = false;
+            _syncReceiving = false;
+        }
+        return stored;
+    }
+
+    function adoptBridgeQueuedV2() {
+        if (!syncV2Ready()) return;
+        try {
+            var raw = (window.lmStore || window.localStorage).getItem(SYNC_META_KEY);
+            if (!raw) return;
+            var obj = JSON.parse(raw) as { metaV2?: unknown; updatedAt?: unknown; origin?: unknown } | null;
+            if (!obj || typeof obj !== 'object' || obj.metaV2 === undefined) return;
+            var at = typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : Date.now();
+            var from = typeof obj.origin === 'string' ? obj.origin : (window.location ? window.location.origin : '');
+            if (applyPulledSyncV2(obj.metaV2, null, at, from)) {
+                touchSyncTimestamp(Math.max(readSyncUpdatedAt(), at > 0 ? at : 1), from);
+            }
+        } catch (eAdopt) { }
     }
 
     /** @param {'pull' | 'push'} mode @param {(interrupted: boolean) => void} [onDone] once every peer
@@ -1751,7 +1853,9 @@
     function runBridgeExchange(mode: 'pull' | 'push', onDone?: (interrupted: boolean) => void) {
         if (typeof document === 'undefined' || !document.body || !syncEnabled()) { if (onDone) onDone(true); return; }
         var myOrigin = window.location.origin;
-        var pending = 0, interrupted = false, started = false;
+        var useV2 = syncV2Ready();
+        if (useV2) adoptBridgeQueuedV2();
+        var pending = 0, interrupted = false, started = false, v2PeerBehind = false;
         var peerEnded = function () {
             pending--;
             if (!started || pending !== 0) return;
@@ -1771,17 +1875,15 @@
             if (keptLocal && !interrupted && syncEnabled()) {
                 if (_syncHoldPush) _syncPushDeferred = true;
                 else syncPushNow(false);
-            } else if (mode === 'pull' && tookAt > 0 && !interrupted && syncEnabled() && !_syncPushDeferred && !syncPullPending()) {
-                /* #210 SET-R17: a peer that answered with (or was sent) an older revision before a newer copy came
-                 * from another peer, or did not store what it was sent: the stored newest copy is sent once to the
-                 * peers as it is (no new revision: the others have it and ignore it). One exchange, never repeated
-                 * by itself; a peer that cannot store it takes it at its own next pull */
+            } else if (mode === 'pull' && !interrupted && syncEnabled() && !_syncPushDeferred && !syncPullPending()) {
                 var nowAt = readSyncUpdatedAt();
-                if (nowAt >= tookAt && peerRevs.some(function (r) { return r < nowAt; })) runBridgeExchange('push');
+                if ((tookAt > 0 && nowAt >= tookAt && peerRevs.some(function (r) { return r < nowAt; })) || v2PeerBehind) runBridgeExchange('push');
             }
             if (onDone) onDone(interrupted);
         };
-        var payload = mode === 'push' ? syncPushPayload() : null;
+        var v2Api = useV2 ? LM.settings! : null;
+        var v2Pkg = mode === 'push' && v2Api ? v2Api.syncV2ExportRemote!() : null;
+        var payload = mode === 'push' ? (useV2 ? (v2Pkg ? v2Pkg.sections : null) : syncPushPayload()) : null;
         /* #210 SET-R16: a copy without the settings a reset needs (syncPushPayload null) is not sent: a peer would
          * take its revision and keep its old settings. The revision stays this site's newest, so the next push or
          * pull sends it again */
@@ -1807,7 +1909,9 @@
             if (!base) return;
             syncNoteLocalEdits(base, edits);
             var mine = Object.keys(edits).length > 0;
-            if (!applyPulledSync(mine ? syncKeepLocalEdits(remote, edits) : remote, at, from)) { if (at > failedAt) failedAt = at; }
+            var candidate = mine ? syncKeepLocalEdits(remote, edits) : remote;
+            var storedOk = useV2 ? applyPulledSyncV2(null, candidate, at, from) : applyPulledSync(candidate, at, from);
+            if (!storedOk) { if (at > failedAt) failedAt = at; }
             else if (at > tookAt) tookAt = at;
             base = collectSyncPayload();
             if (mine) keptLocal = true;
@@ -1846,7 +1950,7 @@
                 }
                 function onMsg(ev: MessageEvent) {
                     if (ev.origin !== peerOrigin || ev.source !== frame.contentWindow) return;
-                    var msg = ev.data as { ns?: unknown; type?: unknown; updatedAt?: unknown; payload?: unknown; off?: unknown } | null;
+                    var msg = ev.data as { ns?: unknown; type?: unknown; updatedAt?: unknown; payload?: unknown; metaV2?: unknown; off?: unknown } | null;
                     if (!msg || typeof msg !== 'object' || msg.ns !== 'lm-sync') return;
                     /* auto-sync switched off after this exchange began: it ends here and writes or
                      * sends nothing more (#146 LM-ORG-03) */
@@ -1859,28 +1963,63 @@
                         peerAt = rAt;
                         if (mode === 'pull') {
                             var lAt = readSyncUpdatedAt();
-                            if (rAt > lAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
-                                takePulled(msg.payload as Record<string, string>, rAt, peerOrigin);
+                            var rPayload = msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload) ? msg.payload as Record<string, string> : null;
+                            if (useV2 && msg.metaV2) {
+                                var v2Ok = applyPulledSyncV2(msg.metaV2, rPayload, rAt, peerOrigin);
+                                if (!v2Ok) { if (rAt > failedAt || !failedAt) failedAt = Math.max(rAt, 1); }
+                                else if (rAt > tookAt) tookAt = rAt;
+                                var backV2 = v2Api!.syncV2ExportRemote!();
+                                var sv2Read = window.lmStoreRules.syncV2;
+                                var peerMetaObj = msg.metaV2 as { v?: unknown; replica?: unknown; state?: unknown };
+                                var peerState = sv2Read && peerMetaObj && peerMetaObj.v === 2 && peerMetaObj.state
+                                    ? sv2Read.read(peerMetaObj.state, function () { return true; }) : null;
+                                if (backV2 && frame.contentWindow && !failedAt && !syncPullPending() &&
+                                    (!peerState || !syncV2StatesEqual(backV2.meta.state, peerState))) {
+                                    var pushBackAt = Math.max(readSyncUpdatedAt(), rAt + 1, Date.now());
+                                    sentAt = pushBackAt;
+                                    frame.contentWindow.postMessage({
+                                        ns: 'lm-sync', type: 'push', updatedAt: pushBackAt, payload: backV2.sections, metaV2: backV2.meta
+                                    }, peerOrigin);
+                                    return;
+                                }
+                            } else if (rAt > lAt && rPayload) {
+                                takePulled(rPayload, rAt, peerOrigin);
                             } else if (lAt > rAt && frame.contentWindow && !failedAt && !syncPullPending()) {
                                 /* SET-R16: only a complete copy (else the peer stays as it is until the next exchange) */
-                                var back = syncPushPayload();
+                                var backPkg = v2Api ? v2Api.syncV2ExportRemote!() : null;
+                                var back = useV2 ? (backPkg ? backPkg.sections : null) : syncPushPayload();
                                 if (back) {
                                     sentAt = lAt;
-                                    frame.contentWindow.postMessage({ ns: 'lm-sync', type: 'push', updatedAt: lAt, payload: back }, peerOrigin);
+                                    var readyPushMsg: Record<string, unknown> = { ns: 'lm-sync', type: 'push', updatedAt: lAt, payload: back };
+                                    if (useV2 && backPkg) readyPushMsg['metaV2'] = backPkg.meta;
+                                    frame.contentWindow.postMessage(readyPushMsg, peerOrigin);
                                     return;
                                 }
                             }
                             finish();
                         } else if (frame.contentWindow) {
                             sentAt = updatedAt;
-                            frame.contentWindow.postMessage({
-                                ns: 'lm-sync', type: 'push', updatedAt: updatedAt, payload: payload
-                            }, peerOrigin);
+                            var pushMsg: Record<string, unknown> = { ns: 'lm-sync', type: 'push', updatedAt: updatedAt, payload: payload };
+                            if (useV2 && v2Pkg) pushMsg['metaV2'] = v2Pkg.meta;
+                            frame.contentWindow.postMessage(pushMsg, peerOrigin);
                         }
                     } else if (msg.type === 'dump' && mode === 'pull') {
                         var dAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
-                        if (dAt > readSyncUpdatedAt() && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
-                            takePulled(msg.payload as Record<string, string>, dAt, peerOrigin);
+                        var dPayload = msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload) ? msg.payload as Record<string, string> : null;
+                        if (useV2 && msg.metaV2) {
+                            var dOk = applyPulledSyncV2(msg.metaV2, dPayload, dAt, peerOrigin);
+                            if (!dOk) { if (dAt > failedAt || !failedAt) failedAt = Math.max(dAt, 1); }
+                            else {
+                                if (dAt > tookAt) tookAt = dAt;
+                                var dumpBackV2 = v2Api!.syncV2ExportRemote!();
+                                var sv2Dump = window.lmStoreRules.syncV2;
+                                var dumpPeerMeta = msg.metaV2 as { v?: unknown; state?: unknown };
+                                var dumpPeerState = sv2Dump && dumpPeerMeta && dumpPeerMeta.v === 2 && dumpPeerMeta.state
+                                    ? sv2Dump.read(dumpPeerMeta.state, function () { return true; }) : null;
+                                if (dumpBackV2 && (!dumpPeerState || !syncV2StatesEqual(dumpBackV2.meta.state, dumpPeerState))) v2PeerBehind = true;
+                            }
+                        } else if (dAt > readSyncUpdatedAt() && dPayload) {
+                            takePulled(dPayload, dAt, peerOrigin);
                         }
                         finish();
                     } else if (msg.type === 'ack') {
@@ -2092,6 +2231,7 @@
         stripSecretsFromSyncBag: stripSecretsFromSyncBag,
         /* developers/tests/settings.js: a pull without the frames of another site */
         applyPulledSync: applyPulledSync,
+        applyPulledSyncV2: applyPulledSyncV2,
         /* developers/tests/settings.js: an exchange with a peer frame (pull or push) */
         runBridgeExchange: runBridgeExchange,
         /* SET-R16/R17: refused stamps and refusing peers so far */

@@ -1030,6 +1030,11 @@ interface LmSettingsModule {
     syncV2SaveCommands?: (view: Record<string, string>, rows: Record<string, string>) => LmSyncCommandsWrite | null;
     syncV2SaveGameplay?: (view: LmSettingsValues, rows: Record<string, string>, local?: { updates: Record<string, string | null>; expected?: Record<string, string | null | undefined> }) => LmBagWrite | null;
     syncV2SaveTheme?: (view: LmThemeValues, rows: Record<string, string>, keep: (plan: LmSyncHudPlan) => (() => void)) => LmBagWrite | null;
+    syncV2ExportRemote?: (snap?: LmSyncStorageSnapshot | null) => { meta: LmSyncStorageMeta; sections: Record<string, string> } | null;
+    syncV2CommitRemote?: (remoteMeta: unknown, remoteSections?: Readonly<Record<string, string>> | null) =>
+        { applied: boolean; changed: string[]; legacyConflicts: string[]; noop: boolean } | null;
+    syncV2CommitLegacyPull?: (remoteSections: Readonly<Record<string, string>>) =>
+        { applied: boolean; changed: string[]; noop: boolean } | null;
     /* Restore default settings: stamps the reset as this site's newest change while sync is on, keeps the opt-out
      * while it is off (#210 SET-R06); false: the storage refused it (SET-R15) */
     syncNoteReset?: () => boolean;
@@ -1039,6 +1044,7 @@ interface LmSettingsModule {
         isAllowedSyncOrigin: (origin: unknown) => boolean;
         stripSecretsFromSyncBag: (raw: Record<string, string>) => Record<string, string>;
         applyPulledSync: (payload: Record<string, string>, remoteAt: number, srcOrigin: string) => boolean;
+        applyPulledSyncV2?: (remoteMeta: unknown, remoteSections: Record<string, string> | null, remoteAt: number, srcOrigin: string) => boolean;
         runBridgeExchange: (mode: 'pull' | 'push', onDone?: (interrupted: boolean) => void) => void;
         /* #210 SET-R16/R17: refused local stamps (nothing sent) and peers that did not store a copy sent, so far */
         refusals: () => { stamp: number; peer: number };

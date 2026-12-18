@@ -52,15 +52,51 @@
         return !!v && typeof v === 'object' && !Array.isArray(v);
     }
 
-    function readUpdatedAt(): number {
+    function readMetaObj(): Record<string, unknown> | null {
         try {
             var raw = store().getItem(META_KEY);
-            if (!raw) return 0;
-            var obj = JSON.parse(raw) as { updatedAt?: unknown };
-            return typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0 ? obj.updatedAt : 0;
-        } catch (e) {
-            return 0;
-        }
+            if (!raw) return null;
+            var obj: unknown = JSON.parse(raw);
+            return isPlainRecord(obj) ? obj : null;
+        } catch (e) { return null; }
+    }
+
+    function readUpdatedAt(): number {
+        var obj = readMetaObj();
+        if (!obj) return 0;
+        return typeof obj['updatedAt'] === 'number' && Number.isFinite(obj['updatedAt']) && obj['updatedAt'] > 0 ? obj['updatedAt'] : 0;
+    }
+
+    function structFit(k: string, v: string | null): boolean {
+        return typeof k === 'string' && k.length > 0 && k.length <= 80 && (v === null || typeof v === 'string');
+    }
+
+    function readV2Doc(raw: unknown): LmSyncStorageMeta | null {
+        var sv2 = rules().syncV2;
+        if (!sv2 || !isPlainRecord(raw) || raw['v'] !== 2 ||
+            typeof raw['replica'] !== 'string' || !/^[a-f0-9]{32}$/.test(raw['replica'])) return null;
+        var state = sv2.read(raw['state'], structFit);
+        return state ? { v: 2, replica: raw['replica'], state: state } : null;
+    }
+
+    function readOwnV2(): LmSyncStorageMeta | null {
+        try {
+            var raw = store().getItem('_lmSyncV2');
+            return raw ? readV2Doc(JSON.parse(raw)) : null;
+        } catch (e) { return null; }
+    }
+
+    function readBridgeV2(): LmSyncStorageMeta | null {
+        var obj = readMetaObj();
+        return obj && obj['metaV2'] !== undefined ? readV2Doc(obj['metaV2']) : null;
+    }
+
+    function convergedV2(): LmSyncStorageMeta | null {
+        var own = readOwnV2(), br = readBridgeV2(), sv2 = rules().syncV2;
+        if (!own) return br;
+        if (!br || !sv2) return own;
+        var merged = sv2.merge(own.state, br.state, structFit);
+        return merged ? { v: 2, replica: own.replica, state: merged.state } : own;
     }
 
     /* #212: this site's own Cross-domain settings sync switch (Settings > HUD, settingsAutoSync in
@@ -128,7 +164,7 @@
     }
 
     /** @param {Record<string, unknown>} data @param {number} updatedAt @param {string} srcOrigin */
-    function writeSafePayload(data: Record<string, unknown>, updatedAt: number, srcOrigin: string) {
+    function writeSafePayload(data: Record<string, unknown>, updatedAt: number, srcOrigin: string, metaV2?: LmSyncStorageMeta | null) {
         if (!isPlainRecord(data)) return;
         if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt <= 0) return;
         /* #269: a section that does not fit (its shape, or the store's size limit) is refused alone and this site keeps
@@ -142,7 +178,7 @@
             taken[tk] = data[tk];
             validCount++;
         }
-        if (!validCount) return;
+        if (!validCount && !metaV2) return;
         data = taken;
         /* a key the storage refused: the revision stays, so the same push is taken again later
          * instead of being acknowledged as complete (#146 LM-ORG-02) */
@@ -227,8 +263,16 @@
         }
         /* a refused section: this site's revision stays (the push is not its state) */
         if (failed || !kept() || Object.keys(refused).length) return;
+        var prevMeta: string | null = null;
+        try { prevMeta = store().getItem(META_KEY); } catch (ePm0) { prevMeta = null; }
         try {
-            store().setItem(META_KEY, JSON.stringify({ updatedAt: updatedAt, origin: srcOrigin }));
+            var metaOut: Record<string, unknown> = { updatedAt: updatedAt, origin: srcOrigin };
+            if (metaV2) metaOut['metaV2'] = metaV2;
+            store().setItem(META_KEY, JSON.stringify(metaOut));
+            if (!kept()) {
+                if (prevMeta === null) store().removeItem(META_KEY);
+                else store().setItem(META_KEY, prevMeta);
+            }
         } catch (eMeta) { }
     }
 
@@ -236,7 +280,7 @@
 
     window.addEventListener('message', function (ev: MessageEvent) {
         if (!isAllowedOrigin(ev.origin)) return;
-        var msg = ev.data as { ns?: unknown; type?: unknown; updatedAt?: unknown; payload?: unknown } | null;
+        var msg = ev.data as { ns?: unknown; type?: unknown; updatedAt?: unknown; payload?: unknown; metaV2?: unknown } | null;
         if (!msg || typeof msg !== 'object' || msg.ns !== 'lm-sync') return;
         var srcWin = ev.source as Window | null;
         if (!srcWin || typeof srcWin.postMessage !== 'function') return;
@@ -249,45 +293,87 @@
                 srcWin.postMessage({ ns: 'lm-sync', type: 'dump', origin: window.location.origin, updatedAt: 0, payload: {}, off: true }, ev.origin);
                 return;
             }
-            srcWin.postMessage({
+            var dumpV2 = convergedV2();
+            var dumpMsg: Record<string, unknown> = {
                 ns: 'lm-sync',
                 type: 'dump',
                 origin: window.location.origin,
                 updatedAt: readUpdatedAt(),
                 payload: readSafePayload()
-            }, ev.origin);
+            };
+            if (dumpV2) dumpMsg['metaV2'] = dumpV2;
+            srcWin.postMessage(dumpMsg, ev.origin);
         } else if (msg.type === 'push') {
             var remoteAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
             var localAt = readUpdatedAt();
-            if (hostOn && remoteAt > localAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
-                writeSafePayload(msg.payload as Record<string, unknown>, remoteAt, ev.origin);
+            if (hostOn) {
+                if (msg.metaV2 !== undefined) {
+                    var v2Push = readV2Doc(msg.metaV2);
+                    var v2Ref = v2Push && isPlainRecord(msg.payload) ? rules().refused(msg.payload, SYNC_KEYS, typeof window !== 'undefined' && window.lmStore ? window.lmStore.limits : null) : null;
+                    if (v2Push && v2Ref && !Object.keys(v2Ref).length) {
+                        var ownV2 = readOwnV2(), brV2 = readBridgeV2(), sv2 = rules().syncV2;
+                        var nextState: LmSyncState | null = v2Push.state;
+                        if (sv2 && brV2) {
+                            var mb = sv2.merge(brV2.state, nextState, structFit);
+                            nextState = mb ? mb.state : null;
+                        }
+                        if (nextState && sv2 && ownV2) {
+                            if (!sv2.merge(ownV2.state, nextState, structFit)) nextState = null;
+                        }
+                        if (nextState) {
+                            var mergedAt = remoteAt > localAt ? remoteAt : localAt > 0 ? localAt : 1;
+                            var nextMetaV2: LmSyncStorageMeta = { v: 2, replica: ownV2 ? ownV2.replica : v2Push.replica, state: nextState };
+                            if (ownV2 || (remoteAt <= localAt && localAt > 0)) {
+                                var prevMetaRaw: string | null = null;
+                                try { prevMetaRaw = store().getItem(META_KEY); } catch (ePm) { prevMetaRaw = null; }
+                                try {
+                                    store().setItem(META_KEY, JSON.stringify({ updatedAt: mergedAt, origin: ev.origin, metaV2: nextMetaV2 }));
+                                    if (!kept()) {
+                                        if (prevMetaRaw === null) store().removeItem(META_KEY);
+                                        else store().setItem(META_KEY, prevMetaRaw);
+                                    }
+                                } catch (eMetaV2) { }
+                            } else {
+                                writeSafePayload(msg.payload as Record<string, unknown>, mergedAt, ev.origin, nextMetaV2);
+                            }
+                        }
+                    }
+                } else if (remoteAt > localAt && isPlainRecord(msg.payload)) {
+                    writeSafePayload(msg.payload as Record<string, unknown>, remoteAt, ev.origin);
+                }
             }
             /* the revision held now: below the one pushed, the storage refused it (#210 SET-R17); off tells a
              * site with sync off (it stores nothing by choice) from one that could not store */
-            srcWin.postMessage({
+            var ackV2 = hostOn ? convergedV2() : null;
+            var ackMsg: Record<string, unknown> = {
                 ns: 'lm-sync',
                 type: 'ack',
                 origin: window.location.origin,
                 updatedAt: hostOn ? readUpdatedAt() : 0,
                 off: !hostOn
-            }, ev.origin);
+            };
+            if (ackV2) ackMsg['metaV2'] = ackV2;
+            srcWin.postMessage(ackMsg, ev.origin);
         }
     });
 
     if (window.parent && window.parent !== window) {
         var readyOn = hostSyncOn();
+        var readyV2 = readyOn ? convergedV2() : null;
         for (var i = 0; i < ALLOWED_ORIGINS.length; i++) {
             var targetOrigin = ALLOWED_ORIGINS[i];
             if (targetOrigin === window.location.origin) continue;
             try {
-                window.parent.postMessage({
+                var readyMsg: Record<string, unknown> = {
                     ns: 'lm-sync',
                     type: 'ready',
                     origin: window.location.origin,
                     updatedAt: readyOn ? readUpdatedAt() : 0,
                     payload: readyOn ? readSafePayload() : {},
                     off: !readyOn
-                }, targetOrigin);
+                };
+                if (readyV2) readyMsg['metaV2'] = readyV2;
+                window.parent.postMessage(readyMsg, targetOrigin);
             } catch (ePost) { }
         }
     }

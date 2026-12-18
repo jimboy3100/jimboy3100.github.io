@@ -6583,6 +6583,212 @@ if (groups.on()) {
         else
             physical.setItem('lmMbProfileAcc', s12BeforeAcc);
     }
+    /* #301 Stage 12b: live settings-io <-> settings-sync-frame v2 transport convergence, offline queue adoption, and v1 peer fallback. */
+    {
+        const s12bBeforeStore = physical.getItem('lmStore'), s12bBeforeAcc = physical.getItem('lmMbProfileAcc');
+        const origA = 'https://www.legendmod.ml', origB = 'https://expanding.land', origC = 'https://jimboy3100.github.io';
+        const makePeerStorage = () => {
+            const m = new Map(), ref = new Set();
+            const api = {
+                get length() { return m.size; },
+                key(i) { return Array.from(m.keys())[i] ?? null; },
+                clear() { m.clear(); },
+                getItem(k) { return m.has(k) ? m.get(k) : null; },
+                setItem(k, v) { if (ref.has(k))
+                    throw new Error('QuotaExceededError'); m.set(k, String(v)); },
+                removeItem(k) { m.delete(k); }
+            };
+            return { map: m, ref, api };
+        };
+        const bootSyncFrame = (originUrl, stObj) => {
+            let onMsg = null;
+            const nsCtx = {
+                JSON, Object, Array, Math, Number, String, Boolean, RegExp, Map, Set, Date, Error, Uint8Array,
+                setTimeout, clearTimeout,
+                localStorage: stObj.api,
+                sessionStorage: makePeerStorage().api,
+                location: { origin: originUrl },
+                addEventListener: (_t, _f) => { },
+                console: { warn: () => { }, log: () => { }, error: () => { } }
+            };
+            nsCtx['window'] = nsCtx;
+            nsCtx['self'] = nsCtx;
+            vm.createContext(nsCtx);
+            vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), nsCtx, { filename: '_namespace.js' });
+            const fCtx = {
+                JSON, Object, Array, Number, String, Boolean, RegExp, Math,
+                localStorage: stObj.api,
+                lmStore: nsCtx['lmStore'],
+                lmStoreRules: nsCtx['lmStoreRules'],
+                location: { origin: originUrl },
+                addEventListener: (t, f) => { if (t === 'message')
+                    onMsg = f; }
+            };
+            fCtx['window'] = fCtx;
+            fCtx['parent'] = fCtx;
+            vm.createContext(fCtx);
+            vm.runInContext(_lmReadSource('LMexpress/modules/settings/settings-sync-frame.js'), fCtx, { filename: 'settings-sync-frame.js' });
+            return {
+                store: nsCtx['lmStore'],
+                deliver(srcOrigin, data, reply) {
+                    if (onMsg)
+                        onMsg({ origin: srcOrigin, source: { postMessage: (msg) => reply(msg) }, data });
+                },
+                readyFor(srcOrigin) {
+                    const rules = nsCtx['lmStoreRules'];
+                    const snap = nsCtx['lmStore'].syncV2Snapshot();
+                    const ownMeta = snap.metadata ? JSON.parse(snap.metadata) : null;
+                    const metaRaw = nsCtx['lmStore'].getItem('_lmSyncMeta');
+                    const metaObj = metaRaw ? JSON.parse(metaRaw) : null;
+                    const fit = (k, v) => typeof k === 'string' && (v === null || typeof v === 'string');
+                    let converged = ownMeta;
+                    if (metaObj?.metaV2 && rules.syncV2) {
+                        if (!converged)
+                            converged = metaObj.metaV2;
+                        else {
+                            const m = rules.syncV2.merge(converged.state, metaObj.metaV2.state, fit);
+                            if (m)
+                                converged = { v: 2, replica: converged.replica, state: m.state };
+                        }
+                    }
+                    const payload = {};
+                    for (const k of ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'languagemod', 'scale_setting']) {
+                        const v = nsCtx['lmStore'].getItem(k);
+                        if (typeof v === 'string')
+                            payload[k] = v;
+                    }
+                    const msg = { ns: 'lm-sync', type: 'ready', origin: originUrl, updatedAt: metaObj?.updatedAt || 0, payload };
+                    if (converged)
+                        msg['metaV2'] = converged;
+                    void srcOrigin;
+                    return msg;
+                }
+            };
+        };
+        const stB = makePeerStorage();
+        const frameB = bootSyncFrame(origB, stB);
+        physical._map.clear();
+        const peerAEnv = profileOpen();
+        peerAEnv.run("window.crypto = { getRandomValues: function(a) { a.fill(0x2a); return a; } };");
+        peerAEnv.set('fpsLimit', 140);
+        peerAEnv.save();
+        peerAEnv.run("lmThemeWrite('mainColor', '#224466', 'user'); Settings.saveThemeSettings(); lmSyncV2SaveLanguage('4');");
+        const expA1 = peerAEnv.run("LM.settings.syncV2ExportRemote()");
+        const aStoreSnap = physical.getItem('lmStore');
+        /* Malformed metaV2 pushed directly to settings-sync-frame is rejected without advancing updatedAt or overwriting store. */
+        const badFrameSt = makePeerStorage();
+        const badFrame = bootSyncFrame(origB, badFrameSt);
+        const ackBad = [];
+        badFrame.deliver(origA, { ns: 'lm-sync', type: 'push', updatedAt: 500, payload: { ogarioSettings: J({ fpsLimit: 140 }) }, metaV2: { v: 2, replica: 'bad-replica', state: {} } }, (m) => ackBad.push(m));
+        check('#301 Stage 12b settings-sync-frame rejects malformed metaV2 without storing sections or advancing revision', badFrameSt.api.getItem('ogarioSettings') === null && badFrameSt.api.getItem('_lmSyncMeta') === null &&
+            ackBad[0].updatedAt === 0, J({ ackBad, meta: badFrameSt.api.getItem('_lmSyncMeta') }));
+        /* Valid v2 push to fresh frame B writes safe payload and metaV2 into frame bridge storage and acks with metaV2. */
+        const ackB1 = [];
+        frameB.deliver(origA, { ns: 'lm-sync', type: 'push', updatedAt: 1000, payload: expA1.sections, metaV2: expA1.meta }, (m) => ackB1.push(m));
+        const bMeta1 = JSON.parse(frameB.store.getItem('_lmSyncMeta') || '{}');
+        const bSet1 = JSON.parse(frameB.store.getItem('ogarioSettings') || '{}');
+        check('#301 Stage 12b v2 push writes safe payload and metaV2 into frame bridge storage and acks with metaV2', bSet1['fpsLimit'] === 140 && !!bMeta1.metaV2 && bMeta1.updatedAt === 1000 &&
+            ackB1[0].updatedAt === 1000 && !!ackB1[0].metaV2, J({ bSet1, bMeta1, ackB1 }));
+        /* Now Origin B ALREADY has _lmSyncV2 locally (customSkins=false) and local menuBg; a new v2 push from A (fpsLimit=180, even with <= updatedAt) queues converged metaV2 in _lmSyncMeta WITHOUT overwriting raw ogarioSettings behind _lmSyncV2. */
+        physical._map.clear();
+        for (const [k, v] of stB.map.entries())
+            physical.setItem(k, v);
+        const peerBEnv = profileOpen();
+        peerBEnv.run("window.crypto = { getRandomValues: function(a) { a.fill(0x3b); return a; } };");
+        peerBEnv.run("LM.settings.syncV2CommitRemote(" + J(bMeta1.metaV2) + ")");
+        peerBEnv.run("var _thmB = JSON.parse(lmStore.getItem('ogarioThemeSettings') || '{}'); _thmB.menuBg = 'https://b.example/local.png'; lmStore.setItem('ogarioThemeSettings', JSON.stringify(_thmB)); lmStore.flush();");
+        peerBEnv.set('customSkins', false);
+        peerBEnv.save();
+        /* Re-sync stB with Origin B's now-committed _lmSyncV2 + ogarioSettings. */
+        const bStoreSnap = physical.getItem('lmStore');
+        stB.map.clear();
+        stB.api.setItem('lmStore', bStoreSnap);
+        const frameBWithOwn = bootSyncFrame(origB, stB);
+        frameBWithOwn.store.setItem('_lmSyncMeta', JSON.stringify({ updatedAt: 2000, origin: origB }));
+        frameBWithOwn.store.flush();
+        /* Peer A advances fpsLimit -> 180 (multiple updates so repA counter exceeds B's counter on fpsLimit) and pushes with older updatedAt=1500. */
+        physical._map.clear();
+        physical.setItem('lmStore', aStoreSnap);
+        peerAEnv.set('fpsLimit', 160);
+        peerAEnv.save();
+        peerAEnv.set('fpsLimit', 180);
+        peerAEnv.save();
+        const expA2 = peerAEnv.run("LM.settings.syncV2ExportRemote()");
+        const ackB2 = [];
+        frameBWithOwn.deliver(origA, { ns: 'lm-sync', type: 'push', updatedAt: 1500, payload: expA2.sections, metaV2: expA2.meta }, (m) => ackB2.push(m));
+        const bAfterQueuedSettings = JSON.parse(frameBWithOwn.store.getItem('ogarioSettings') || '{}');
+        const bQueuedMeta = JSON.parse(frameBWithOwn.store.getItem('_lmSyncMeta') || '{}');
+        check('#301 Stage 12b frame with existing _lmSyncV2 queues remote metaV2 cleanly without overwriting local raw ogarioSettings', bAfterQueuedSettings['customSkins'] === false && bAfterQueuedSettings['fpsLimit'] === 140 &&
+            bQueuedMeta.metaV2?.state?.rows?.['settings.fpsLimit']?.value === '180' &&
+            ackB2[0].updatedAt === 2000, J({ bAfterQueuedSettings, bQueuedMeta, ackB2 }));
+        /* When Origin B boots settings-io.js and adopts queued _lmSyncMeta.metaV2 / pulls, both fpsLimit=180 (stamped by repA, NOT re-stamped by repB) and customSkins=false converge + live UI refreshes + menuBg stays. */
+        physical._map.clear();
+        for (const [k, v] of stB.map.entries())
+            physical.setItem(k, v);
+        const ioPeerB = profileOpen();
+        ioPeerB.run("window.crypto = { getRandomValues: function(a) { a.fill(0x3b); return a; } }; window._s12bLiveFps = [];");
+        ioPeerB.run("application.loadSettings = function() { var s = JSON.parse(lmStore.getItem('ogarioSettings') || '{}'); for (var k of Object.keys(s)) if (Object.prototype.hasOwnProperty.call(defaultmapsettings, k)) defaultmapsettings[k] = s[k]; }; application.setSettings = function(k, v) { if (k === 'fpsLimit') window._s12bLiveFps.push(v); defaultmapsettings[k] = v; };");
+        ioPeerB.run("window._s12bSaves = 0; var _origSaveS = application.saveSettings; application.saveSettings = function(o, n) { if (n === 'ogarioSettings') window._s12bSaves++; return _origSaveS.apply(this, arguments); };");
+        ioPeerB.run("window.document = Object.assign({}, window.document, { body: null });");
+        ioPeerB.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
+        /* Adopt queued bridge push + verify legacy v1 peer fallback via applyPulledSyncV2. */
+        ioPeerB.run("var _mRaw = lmStore.getItem('_lmSyncMeta'); var _mObj = _mRaw ? JSON.parse(_mRaw) : null; if (_mObj && _mObj.metaV2) { LM.settings._syncHelpers.applyPulledSyncV2(_mObj.metaV2, null, _mObj.updatedAt, _mObj.origin || 'https://www.legendmod.ml'); }");
+        const convergedSnap = ioPeerB.snap();
+        const convergedSet = settings(convergedSnap);
+        const convergedThm = JSON.parse(convergedSnap.sections['ogarioThemeSettings'] || '{}');
+        const fpsStampAfter = meta(convergedSnap).rows['settings.fpsLimit']?.stamp;
+        check('#301 Stage 12b settings-io v2 pull converges peer fpsLimit and local customSkins, preserves peer stamp without re-saving, and refreshes live UI', convergedSet['fpsLimit'] === 180 && convergedSet['customSkins'] === false &&
+            convergedThm['menuBg'] === 'https://b.example/local.png' &&
+            fpsStampAfter?.[1] === expA2.meta.replica &&
+            ioPeerB.run("window._s12bLiveFps.includes(180)") === true &&
+            ioPeerB.run("window._s12bSaves") === 0, J({ convergedSet, convergedThm, fpsStampAfter, expARep: expA2.meta.replica, liveFps: ioPeerB.run("window._s12bLiveFps"), saves: ioPeerB.run("window._s12bSaves") }));
+        /* Legacy v1-only peer fallback (no metaV2) updates ogarioSettings + _lmSyncV2 consistently while preserving local extras. */
+        const legOk = ioPeerB.run("LM.settings._syncHelpers.applyPulledSyncV2(null, " + J({ ogarioSettings: J({ showMass: false, fpsLimit: 180, customSkins: false }) }) + ", 9000, " + J(origC) + ")") === true;
+        const afterLeg = ioPeerB.snap();
+        check('#301 Stage 12b legacy v1 peer fallback commits into both ogarioSettings and _lmSyncV2 consistently', legOk && settings(afterLeg)['showMass'] === false && settings(afterLeg)['fpsLimit'] === 180 &&
+            settings(afterLeg)['customSkins'] === false &&
+            meta(afterLeg).rows['settings.showMass']?.value === 'false' &&
+            JSON.parse(afterLeg.sections['ogarioThemeSettings'] || '{}')['menuBg'] === 'https://b.example/local.png', J({ legOk, showMass: settings(afterLeg)['showMass'], v2Row: meta(afterLeg).rows['settings.showMass'] }));
+        /* Real runBridgeExchange('pull') handshake with peer frame A pushes converged state back to peer A on ready and clears push-back. */
+        const stA = makePeerStorage();
+        const frameA = bootSyncFrame(origA, stA);
+        frameA.deliver(origA, { ns: 'lm-sync', type: 'push', updatedAt: 1500, payload: expA2.sections, metaV2: expA2.meta }, () => { });
+        const pushedToA = [];
+        ioPeerB.run("window._s12bMsgL = []; window.location = { origin: " + J(origB) + " }; window.addEventListener = function(t, f) { if (t==='message') _s12bMsgL.push(f); }; window.removeEventListener = function(t, f) { if (t==='message') { var i = _s12bMsgL.indexOf(f); if (i>=0) _s12bMsgL.splice(i,1); } }; window.setTimeout = function(){ return 1; }; window.clearTimeout = function(){};");
+        ioPeerB.run("window._s12bFrames = []; window.document = { body: { appendChild: function(f) { window._s12bFrames.push(f); } }, createElement: function() { return { style: {}, setAttribute: function(){}, addEventListener: function(t, fn) { if (t==='error') this._err = fn; }, remove: function() { this._rm = true; } }; } };");
+        ioPeerB.run("LM.settings._syncHelpers.runBridgeExchange('pull', function(i){ window._s12bExDone = i; });");
+        const ioFrames = ioPeerB.run("window._s12bFrames");
+        for (let fi = 0; fi < ioFrames.length; fi++) {
+            const src = ioFrames[fi].src;
+            if (src.indexOf(origA) === 0) {
+                const readyA = frameA.readyFor(origB);
+                ioPeerB.run("var _f = window._s12bFrames[" + fi + "]; _f.contentWindow = { postMessage: function(m) { window._s12bSent = m; } }; for (var _fn of window._s12bMsgL.slice()) _fn({ origin: " + J(origA) + ", source: _f.contentWindow, data: " + J(readyA) + " });");
+                const sentMsg = ioPeerB.run("window._s12bSent");
+                if (sentMsg) {
+                    pushedToA.push(sentMsg);
+                    let ackA = null;
+                    frameA.deliver(origB, sentMsg, (r) => { ackA = r; });
+                    ioPeerB.run("var _f = window._s12bFrames[" + fi + "]; for (var _fn of window._s12bMsgL.slice()) _fn({ origin: " + J(origA) + ", source: _f.contentWindow, data: " + J(ackA) + " });");
+                }
+            }
+            else {
+                ioPeerB.run("var _f = window._s12bFrames[" + fi + "]; if (_f._err) _f._err();");
+            }
+        }
+        const stAMetaAfter = JSON.parse(frameA.store.getItem('_lmSyncMeta') || '{}');
+        check('#301 Stage 12b runBridgeExchange pull pushes converged v2 delta back to peer A when peer A lacked local customSkins=false', pushedToA.length === 1 && ioPeerB.run("window._s12bExDone") === false &&
+            pushedToA[0].metaV2?.state?.rows?.['settings.customSkins']?.value === 'false' &&
+            stAMetaAfter.metaV2?.state?.rows?.['settings.customSkins']?.value === 'false' &&
+            stAMetaAfter.metaV2?.state?.rows?.['settings.fpsLimit']?.value === '180', J({ pushedToA, done: ioPeerB.run("window._s12bExDone"), stAMetaAfter }));
+        if (s12bBeforeStore === null)
+            physical.removeItem('lmStore');
+        else
+            physical.setItem('lmStore', s12bBeforeStore);
+        if (s12bBeforeAcc === null)
+            physical.removeItem('lmMbProfileAcc');
+        else
+            physical.setItem('lmMbProfileAcc', s12bBeforeAcc);
+    }
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
