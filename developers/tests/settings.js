@@ -6483,6 +6483,106 @@ if (groups.on()) {
         else
             physical.setItem('lmMbProfileAcc', s11EntryAcc);
     }
+    /* #301 Stage 12a: v2 remote export redaction, LWW merge convergence, tamper/conflict rejection, and atomic pull rollback. */
+    {
+        const s12BeforeStore = physical.getItem('lmStore'), s12BeforeAcc = physical.getItem('lmMbProfileAcc');
+        const paccKey = 'lmMbProfileAcc';
+        const peerReset = () => { physical._map.clear(); };
+        /* Peer A prepares local edits plus local-only secrets/extras, hidden profile, and language choice. */
+        peerReset();
+        const peerA = profileOpen();
+        peerA.run("lmSettingSet('fpsLimit', 140, 'test'); lmSettingSet('settingsAutoSync', false, 'test'); lmSettingSet('FacebookIDs', 'fb-secret-id', 'test'); lmSettingSet('futureOpt', 777, 'test'); lmStore.setItem('ogarioSettings', JSON.stringify(Object.assign(JSON.parse(lmStore.getItem('ogarioSettings') || '{}'), { FacebookIDs: 'fb-secret-id', futureOpt: 777 }))); lmStore.flush();");
+        peerA.set('fpsLimit', 140);
+        peerA.save();
+        peerA.run("lmThemeWrite('mainColor', '#123456', 'user'); lmThemeWrite('menuBg', 'https://a.example/bg.png', 'user'); Settings.saveThemeSettings()");
+        peerA.run("lmSyncV2CommitLocal(lmStore.syncV2Snapshot(), { ogarioCommands: JSON.stringify({ comm0: 'Alpha push' }) }, ['commands.comm0'])");
+        peerA.run("lmSyncV2SaveScale('1.15')");
+        peerA.run("lmSyncV2SaveLanguage('4')");
+        const profA = Array.from({ length: 10 }, (_, i) => ({ nick: 'A' + i, clanTag: '', skinURL: '', color: '#112233' }));
+        peerA.run("lmSyncV2CommitLocal(lmStore.syncV2Snapshot(), { ogarioPlayerProfiles: " + J(J(profA)) + ", ogarioSettings: JSON.stringify(Object.assign(JSON.parse(lmStore.getItem('ogarioSettings')||'{}'), { profileNumber: 10 })) }, ['profiles.visible'])");
+        const expAClean = peerA.run("lmSyncV2ExportRemote()");
+        const expASet = JSON.parse(expAClean.sections['ogarioSettings'] || '{}');
+        const expAThm = JSON.parse(expAClean.sections['ogarioThemeSettings'] || '{}');
+        check('#301 Stage 12a export strips local-only settings, secrets, and local theme assets while keeping synced state', expAClean.meta.v === 2 && /^[a-f0-9]{32}$/.test(expAClean.meta.replica) &&
+            expASet['fpsLimit'] === 140 && expASet['profileNumber'] === 10 &&
+            expASet['settingsAutoSync'] === undefined && expASet['FacebookIDs'] === undefined && expASet['futureOpt'] === undefined &&
+            expAThm['mainColor'] === '#123456' && expAThm['menuBg'] === undefined &&
+            expAClean.sections['languagemod'] === '4' && expAClean.sections['scale_setting'] === '1.15', J({ expASet, expAThm, sections: expAClean?.sections }));
+        /* Conflicted raw language must be withheld from export rather than sending stale stamped language. */
+        physical.setItem('languagemod', '7');
+        const peerAConf = profileOpen();
+        const expAConflict = peerAConf.run("lmSyncV2ExportRemote()");
+        check('#301 Stage 12a export withholds stale locale.language register when raw language conflict exists', !!expAConflict && expAConflict.sections['languagemod'] === undefined &&
+            !expAConflict.meta.state.rows['locale.language'] &&
+            expAConflict.meta.state.rows['settings.fpsLimit']?.value === '140', J({ lang: expAConflict?.sections['languagemod'], langRow: expAConflict?.meta.state.rows['locale.language'], fpsRow: expAConflict?.meta.state.rows['settings.fpsLimit'] }));
+        /* Peer B starts with distinct replica, its own newer setting (customSkins=false), local menuBg/settingsAutoSync, and hidden pacc binding. */
+        peerReset();
+        const profB = Array.from({ length: 10 }, (_, i) => ({ nick: 'B' + i, clanTag: '', skinURL: '', color: '#010101' }));
+        const bindB = J({ v: 1, b: { '0': { k: 'acc', id: 'g:1' }, '10': { k: 'acc', id: 'g:hidden' } }, p1: 'guest' });
+        const peerB = profileOpen();
+        peerB.run("crypto.getRandomValues = function(a) { a.fill(0x1b); return a; };");
+        peerB.run("lmSyncV2CommitLocal(lmStore.syncV2Snapshot(), { ogarioPlayerProfiles: " + J(J(profB)) + ", ogarioSettings: JSON.stringify({ settingsAutoSync: false, customSkins: false, fpsLimit: 60, profileNumber: 10, futurePeerB: 'keep' }), ogarioThemeSettings: JSON.stringify({ namesColor: '#abcdef', menuBg: 'https://b.example/bg.png', lbTeammateColor: '#00ff00' }), languagemod: '2' }, ['settings.customSkins', 'theme.namesColor', 'locale.language'])");
+        const maxBCtr = Math.max((meta(peerB.snap()).rows['settings.customSkins']?.stamp?.[0] || 0), (meta(peerB.snap()).rows['theme.namesColor']?.stamp?.[0] || 0), (meta(peerB.snap()).rows['locale.language']?.stamp?.[0] || 0));
+        const remotePkg = JSON.parse(J(expAClean));
+        remotePkg.meta.state.rows['settings.fpsLimit'] = { stamp: [maxBCtr + 5, remotePkg.meta.replica], value: '140' };
+        remotePkg.meta.state.rows['theme.mainColor'] = { stamp: [maxBCtr + 5, remotePkg.meta.replica], value: '"#123456"' };
+        remotePkg.meta.state.rows['profiles.visible'] = { stamp: [maxBCtr + 5, remotePkg.meta.replica], value: J([10, profA]) };
+        remotePkg.meta.state.rows['commands.comm0'] = { stamp: [maxBCtr + 5, remotePkg.meta.replica], value: '"Alpha push"' };
+        remotePkg.meta.state.rows['display.scale'] = { stamp: [maxBCtr + 5, remotePkg.meta.replica], value: '1.15' };
+        peerB.set('customSkins', false);
+        peerB.run("var sB=lmStore.syncV2Snapshot(); lmSyncV2CommitLocal(sB, { ogarioSettings: JSON.stringify(Object.assign(JSON.parse(sB.sections.ogarioSettings||'{}'), { fpsLimit: 60, customSkins: false, settingsAutoSync: false, futurePeerB: 'keep' })) }, ['settings.customSkins'])");
+        remotePkg.meta.state.rows['locale.language'] = { stamp: [1, remotePkg.meta.replica], value: '4' };
+        physical.setItem(paccKey, bindB);
+        const peerBLoaded = profileOpen();
+        peerBLoaded.run("window.lmMbPaccForeignText = function(beforeLen, afterLen, hiddenSame) { var text = localStorage.getItem('lmMbProfileAcc'); if (!text) return {}; var o = JSON.parse(text), out = {}; if (hiddenSame && beforeLen === afterLen && o.b) { for (var k of Object.keys(o.b)) if (+k >= beforeLen) out[k] = o.b[k]; } var payload = { v: 1, b: out }; if (o.p1 === 'guest') payload.p1 = 'guest'; var next = (Object.keys(out).length || payload.p1) ? JSON.stringify(payload) : null; return next === text ? {} : { key: 'lmMbProfileAcc', prev: text, next: next }; };");
+        /* Refused storage during foreign profile replacement rolls back lmMbProfileAcc atomically. */
+        const beforeFailStore = physical.getItem('lmStore');
+        refuse = true;
+        const failPull = peerBLoaded.run("lmSyncV2CommitRemote(" + J(remotePkg.meta) + ", " + J(remotePkg.sections) + ")");
+        refuse = false;
+        check('#301 Stage 12a refused remote pull rolls back lmMbProfileAcc without mutating lmStore', !!failPull && failPull.applied === false &&
+            physical.getItem('lmStore') === beforeFailStore &&
+            physical.getItem(paccKey) === bindB, J({ failPull, accSame: physical.getItem(paccKey) === bindB, storeSame: physical.getItem('lmStore') === beforeFailStore, accNow: physical.getItem(paccKey) }));
+        /* Mismatched remoteSections or diverged same-stamp register fails closed cleanly. */
+        const badSections = { ...remotePkg.sections, ogarioSettings: J({ ...expASet, fpsLimit: 240 }) };
+        const badSameStamp = JSON.parse(J(remotePkg.meta));
+        badSameStamp.state.rows['settings.fpsLimit'] = {
+            stamp: meta(peerBLoaded.snap()).rows['settings.fpsLimit'].stamp,
+            value: '200'
+        };
+        check('#301 Stage 12a pull rejects tampered sections, secret keys, and same-stamp divergence before commit', peerBLoaded.run("lmSyncV2CommitRemote(" + J(remotePkg.meta) + ", " + J(badSections) + ")") === null &&
+            peerBLoaded.run("lmSyncV2CommitRemote(" + J(remotePkg.meta) + ", " + J({ ...remotePkg.sections, ogarioWebhook: '"secret"' }) + ")") === null &&
+            peerBLoaded.run("lmSyncV2CommitRemote(" + J(badSameStamp) + ")") === null &&
+            physical.getItem('lmStore') === beforeFailStore);
+        /* Successful remote merge converges cross-domain updates, strips visible pacc while keeping hidden, preserves local keys. */
+        const pullRes = peerBLoaded.run("lmSyncV2CommitRemote(" + J(remotePkg.meta) + ", " + J(remotePkg.sections) + ")");
+        const afterPull = peerBLoaded.snap();
+        const afterSet = settings(afterPull);
+        const afterThm = JSON.parse(afterPull.sections['ogarioThemeSettings'] || '{}');
+        const afterAcc = JSON.parse(physical.getItem(paccKey) || '{}');
+        check('#301 Stage 12a pull merges LWW winners across domains, preserves local extras, and cleans foreign visible pacc', !!pullRes && pullRes.applied === true && pullRes.noop === false &&
+            afterSet['fpsLimit'] === 140 && afterSet['customSkins'] === false &&
+            afterSet['settingsAutoSync'] === false && afterSet['futurePeerB'] === 'keep' && afterSet['profileNumber'] === 10 &&
+            afterThm['mainColor'] === '#123456' && afterThm['namesColor'] === '#abcdef' &&
+            afterThm['menuBg'] === 'https://b.example/bg.png' && afterThm['lbTeammateColor'] === '#00ff00' &&
+            afterPull.sections['scale_setting'] === '1.15' && afterPull.sections['languagemod'] === '2' &&
+            JSON.parse(afterPull.sections['ogarioCommands'] || '{}').comm0 === 'Alpha push' &&
+            JSON.parse(afterPull.sections['ogarioPlayerProfiles'] || '[]')[0].nick === 'A0' &&
+            afterAcc.p1 === 'guest' && afterAcc.b['0'] === undefined && afterAcc.b['10']?.id === 'g:hidden', J({ pullRes, afterSet, afterThm, scale: afterPull.sections['scale_setting'], lang: afterPull.sections['languagemod'], cmds: afterPull.sections['ogarioCommands'], afterAcc }));
+        /* Idempotent repeat pull is a clean noop. */
+        const beforeNoopStore = physical.getItem('lmStore');
+        const noopRes = peerBLoaded.run("lmSyncV2CommitRemote(" + J(remotePkg.meta) + ", " + J(remotePkg.sections) + ")");
+        check('#301 Stage 12a repeat pull is an idempotent noop without rewriting storage', !!noopRes && noopRes.applied === true && noopRes.noop === true &&
+            physical.getItem('lmStore') === beforeNoopStore, J({ noopRes, storeSame: physical.getItem('lmStore') === beforeNoopStore }));
+        if (s12BeforeStore === null)
+            physical.removeItem('lmStore');
+        else
+            physical.setItem('lmStore', s12BeforeStore);
+        if (s12BeforeAcc === null)
+            physical.removeItem('lmMbProfileAcc');
+        else
+            physical.setItem('lmMbProfileAcc', s12BeforeAcc);
+    }
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');

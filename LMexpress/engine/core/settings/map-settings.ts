@@ -2829,6 +2829,268 @@ function lmSyncV2CompositePolicy(): LmSyncStoragePolicy {
         }
     };
 }
+interface LmSyncV2RemotePackage {
+    meta: LmSyncStorageMeta;
+    sections: Record<string, string>;
+}
+interface LmSyncV2RemoteMergePlan {
+    replica: string;
+    state: LmSyncState;
+    updates: Record<string, string | null>;
+    changed: string[];
+    legacyConflicts: string[];
+    noop: boolean;
+}
+function lmSyncV2ReadLocal(snap: LmSyncStorageSnapshot, fit: LmSyncValueCheck): { replica: string; prior: LmSyncState | null } | null {
+    try {
+        if (snap.metadata !== null) {
+            var meta = JSON.parse(snap.metadata) as LmSyncStorageMeta;
+            if (!meta || meta.v !== 2 || typeof meta.replica !== 'string' || !/^[a-f0-9]{32}$/.test(meta.replica)) return null;
+            var prior = window.lmStoreRules.syncV2.read(meta.state, fit);
+            return prior ? { replica: meta.replica, prior: prior } : null;
+        }
+        var bytes = window.crypto.getRandomValues(new Uint8Array(16));
+        return { replica: Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''), prior: null };
+    } catch (e) { return null; }
+}
+function lmSyncV2StateSections(state: LmSyncState, gamePolicy: LmSyncGameplayPolicy,
+    themePolicy?: LmSyncGameplayPolicy): Record<string, string> | null {
+    try {
+        var out: Record<string, string> = Object.create(null);
+        var keys = Object.keys(state.rows);
+        var gameRows = keys.filter(k => k.indexOf('settings.') === 0 && state.rows[k]?.value !== null);
+        var profileReg = state.rows['profiles.visible'];
+        var visibleCount: number | null = null;
+        if (profileReg && profileReg.value !== null) {
+            var pair = JSON.parse(profileReg.value) as [number, unknown[]];
+            visibleCount = pair[0];
+            out['ogarioPlayerProfiles'] = JSON.stringify(pair[1]);
+        }
+        if (gameRows.length || visibleCount !== null) {
+            var gameJson = gamePolicy.materialize(null, state, gameRows);
+            if (gameJson === null) return null;
+            if (visibleCount !== null) {
+                var gameBag = JSON.parse(gameJson) as Record<string, unknown>;
+                gameBag['profileNumber'] = visibleCount;
+                gameJson = JSON.stringify(gameBag);
+            }
+            out['ogarioSettings'] = gameJson;
+        }
+        var themeRows = keys.filter(k => k.indexOf('theme.') === 0 && state.rows[k]?.value !== null);
+        if (themeRows.length && themePolicy) {
+            var themeJson = themePolicy.materialize(null, state, themeRows);
+            if (themeJson === null) return null;
+            out['ogarioThemeSettings'] = themeJson;
+        }
+        var hkReg = state.rows['input.bindings'];
+        if (hkReg && hkReg.value !== null) {
+            var hkPair = JSON.parse(hkReg.value) as [Record<string, unknown> | null, string[] | null];
+            if (hkPair[0] !== null) out['ogarioHotkeys'] = JSON.stringify(hkPair[0]);
+            if (hkPair[1] !== null) out['ogarioHotkeysKnown'] = JSON.stringify(hkPair[1]);
+        }
+        var cmdRows = keys.filter(k => k.indexOf('commands.') === 0 && state.rows[k]?.value !== null).sort();
+        if (cmdRows.length) {
+            var cmdBag = Object.create(null) as Record<string, unknown>;
+            for (var cr of cmdRows) cmdBag[cr.slice(9)] = JSON.parse(state.rows[cr]!.value!);
+            out['ogarioCommands'] = JSON.stringify(cmdBag);
+        }
+        var scaleReg = state.rows['display.scale'];
+        if (scaleReg && scaleReg.value !== null) out['scale_setting'] = scaleReg.value;
+        var langReg = state.rows['locale.language'];
+        if (langReg && langReg.value !== null) out['languagemod'] = langReg.value;
+        return out;
+    } catch (e) { return null; }
+}
+/* #301 Stage 12a: export canonical sync state + safe materialized sections, withholding
+ * local-only secrets/extras and unresolved stale language conflicts. */
+function lmSyncV2ExportRemote(snap?: LmSyncStorageSnapshot | null): LmSyncV2RemotePackage | null {
+    var store = window.lmStore, rules = window.lmStoreRules;
+    if (!store || !rules) return null;
+    try {
+        var source = snap || store.syncV2Snapshot();
+        if (!source) return null;
+        var gamePolicy = lmSyncV2GameplayPolicy();
+        var themePolicy = typeof lmSyncV2ThemePolicy === 'function' ? lmSyncV2ThemePolicy() : undefined;
+        var policy = lmSyncV2CompositePolicy();
+        var local = lmSyncV2ReadLocal(source, policy.fit);
+        var projected = policy.project(source.sections);
+        if (!local || !projected) return null;
+        var base = local.prior || rules.syncV2.seed(projected, policy.fit);
+        if (!base) return null;
+        var rows: Record<string, LmSyncRegister> = Object.create(null);
+        var skipLang = source.metadata !== null && lmSyncV2LanguageConflict(source);
+        for (var k of Object.keys(base.rows)) {
+            if (skipLang && k === 'locale.language') continue;
+            var r = base.rows[k]!;
+            rows[k] = { stamp: r.stamp ? [r.stamp[0], r.stamp[1]] : null, value: r.value };
+        }
+        var state: LmSyncState = { v: 2, rows: rows };
+        var sections = lmSyncV2StateSections(state, gamePolicy, themePolicy);
+        if (!sections) return null;
+        var refused = rules.refused(sections, Object.keys(sections), store.limits);
+        if (!refused || Object.keys(refused).some(rk => !!refused![rk])) return null;
+        return { meta: { v: 2, replica: local.replica, state: state }, sections: sections };
+    } catch (e) { return null; }
+}
+/* #301 Stage 12a: validate remote v2 metadata + optional sections, compute LWW merge
+ * with local registers, and materialize only changed rows without touching local keys. */
+function lmSyncV2PlanRemoteMerge(snap: LmSyncStorageSnapshot, remoteMeta: unknown,
+    remoteSections?: Readonly<Record<string, string>> | null): LmSyncV2RemoteMergePlan | null {
+    var rules = window.lmStoreRules;
+    if (!rules || !remoteMeta || typeof remoteMeta !== 'object' || Array.isArray(remoteMeta)) return null;
+    try {
+        var rm = remoteMeta as LmSyncStorageMeta;
+        if (rm.v !== 2 || typeof rm.replica !== 'string' || !/^[a-f0-9]{32}$/.test(rm.replica)) return null;
+        var gamePolicy = lmSyncV2GameplayPolicy();
+        var themePolicy = typeof lmSyncV2ThemePolicy === 'function' ? lmSyncV2ThemePolicy() : undefined;
+        var policy = lmSyncV2CompositePolicy();
+        var remoteState = rules.syncV2.read(rm.state, policy.fit);
+        if (!remoteState) return null;
+        var own = Object.prototype.hasOwnProperty;
+        var syncKeys = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown',
+            'ogarioCommands', 'ogarioPlayerProfiles', 'scale_setting', 'languagemod'];
+        if (remoteSections !== undefined && remoteSections !== null) {
+            if (typeof remoteSections !== 'object' || Array.isArray(remoteSections)) return null;
+            for (var rsk of Object.keys(remoteSections)) {
+                if (own.call(Object.prototype, rsk) || rsk === 'prototype' || rules.isSecret(rsk)) return null;
+            }
+            var refused = rules.refused(remoteSections, syncKeys, window.lmStore?.limits);
+            if (!refused || syncKeys.some(sk => !!refused![sk])) return null;
+            var cleanRemote: Record<string, string | null> = Object.create(null);
+            for (var sk of syncKeys) if (own.call(remoteSections, sk)) cleanRemote[sk] = remoteSections[sk]!;
+            var rp = policy.project(cleanRemote);
+            if (!rp) return null;
+            for (var rr of Object.keys(remoteState.rows)) {
+                var rv = remoteState.rows[rr]!.value;
+                if (rv === null) { if (own.call(rp, rr)) return null; }
+                else if (rp[rr] !== rv) return null;
+            }
+            for (var pk of Object.keys(rp)) {
+                if (!remoteState.rows[pk] || remoteState.rows[pk]!.value !== rp[pk]) return null;
+            }
+        }
+        var local = lmSyncV2ReadLocal(snap, policy.fit);
+        var projectedLocal = policy.project(snap.sections);
+        if (!local || !projectedLocal) return null;
+        var localState = local.prior || rules.syncV2.seed(projectedLocal, policy.fit);
+        if (!localState) return null;
+        var merged = rules.syncV2.merge(localState, remoteState, policy.fit);
+        if (!merged) return null;
+        var updates: Record<string, string | null> = Object.create(null);
+        var changed = merged.changed.slice();
+        var noop = changed.length === 0 && (!!local.prior ? JSON.stringify(merged.state) === JSON.stringify(local.prior) : Object.keys(merged.state.rows).length === 0);
+        if (noop) return { replica: local.replica, state: merged.state, updates: updates, changed: changed, legacyConflicts: merged.legacyConflicts, noop: true };
+        var gameChanged = changed.filter(r => r.indexOf('settings.') === 0);
+        if (gameChanged.length) {
+            var nextGame = gamePolicy.materialize(snap.sections['ogarioSettings'] ?? null, merged.state, gameChanged);
+            if (nextGame === null) return null;
+            updates['ogarioSettings'] = nextGame;
+        }
+        var themeChanged = changed.filter(r => r.indexOf('theme.') === 0);
+        if (themeChanged.length) {
+            if (!themePolicy) return null;
+            var nextTheme = themePolicy.materialize(snap.sections['ogarioThemeSettings'] ?? null, merged.state, themeChanged);
+            if (nextTheme === null) return null;
+            updates['ogarioThemeSettings'] = nextTheme;
+        }
+        var cmdChanged = changed.filter(r => r.indexOf('commands.') === 0);
+        if (cmdChanged.length) {
+            var rawCmd = snap.sections['ogarioCommands'];
+            var cmdObj = Object.create(null) as Record<string, unknown>;
+            if (rawCmd != null) {
+                var parsedCmd: unknown = JSON.parse(rawCmd);
+                if (!parsedCmd || typeof parsedCmd !== 'object' || Array.isArray(parsedCmd)) return null;
+                for (var ck of Object.keys(parsedCmd as Record<string, unknown>)) {
+                    if (!own.call(Object.prototype, ck) && ck !== 'prototype') cmdObj[ck] = (parsedCmd as Record<string, unknown>)[ck];
+                }
+            }
+            for (var cr of cmdChanged) {
+                var cKey = cr.slice(9), reg = merged.state.rows[cr]!;
+                if (reg.value === null) delete cmdObj[cKey];
+                else cmdObj[cKey] = JSON.parse(reg.value);
+            }
+            updates['ogarioCommands'] = Object.keys(cmdObj).length ? JSON.stringify(cmdObj) : null;
+        }
+        if (changed.indexOf('input.bindings') >= 0) {
+            var hkReg = merged.state.rows['input.bindings']!;
+            if (hkReg.value === null) {
+                updates['ogarioHotkeys'] = null;
+                updates['ogarioHotkeysKnown'] = null;
+            } else {
+                var hkPair = JSON.parse(hkReg.value) as [Record<string, unknown> | null, string[] | null];
+                updates['ogarioHotkeys'] = hkPair[0] === null ? null : JSON.stringify(hkPair[0]);
+                updates['ogarioHotkeysKnown'] = hkPair[1] === null ? null : JSON.stringify(hkPair[1]);
+            }
+        }
+        if (changed.indexOf('profiles.visible') >= 0) {
+            var pReg = merged.state.rows['profiles.visible']!;
+            if (pReg.value === null) return null;
+            var pPair = JSON.parse(pReg.value) as [number, unknown[]];
+            updates['ogarioPlayerProfiles'] = JSON.stringify(pPair[1]);
+            var baseSettingsRaw = own.call(updates, 'ogarioSettings') ? updates['ogarioSettings']! : (snap.sections['ogarioSettings'] ?? null);
+            var settingsObj: Record<string, unknown> = baseSettingsRaw != null ? (JSON.parse(baseSettingsRaw) as Record<string, unknown>) : {};
+            settingsObj['profileNumber'] = pPair[0];
+            updates['ogarioSettings'] = JSON.stringify(settingsObj);
+        }
+        if (changed.indexOf('display.scale') >= 0) {
+            var sReg = merged.state.rows['display.scale']!;
+            updates['scale_setting'] = sReg.value === null ? null : sReg.value;
+        }
+        if (changed.indexOf('locale.language') >= 0) {
+            var lReg = merged.state.rows['locale.language']!;
+            if (lReg.value === null) return null;
+            updates['languagemod'] = lReg.value;
+        }
+        return { replica: local.replica, state: merged.state, updates: updates, changed: changed, legacyConflicts: merged.legacyConflicts, noop: false };
+    } catch (e) { return null; }
+}
+/* #301 Stage 12a: atomically pull-commit merged remote state with foreign profile account cleanup. */
+function lmSyncV2CommitRemote(remoteMeta: unknown, remoteSections?: Readonly<Record<string, string>> | null):
+    { applied: boolean; changed: string[]; legacyConflicts: string[]; noop: boolean } | null {
+    var store = window.lmStore, rules = window.lmStoreRules;
+    if (!store || !rules) return null;
+    var snap = store.syncV2Snapshot();
+    if (!snap) return null;
+    var plan = lmSyncV2PlanRemoteMerge(snap, remoteMeta, remoteSections);
+    if (!plan) return null;
+    if (plan.noop) return { applied: true, changed: [], legacyConflicts: plan.legacyConflicts, noop: true };
+    var own = Object.prototype.hasOwnProperty;
+    var hasProfiles = own.call(plan.updates, 'ogarioPlayerProfiles');
+    var paccStep: LmMbPaccListStep | null = null;
+    var accArea = window.lmStore || window.localStorage;
+    if (hasProfiles && typeof window.lmMbPaccForeignText === 'function') {
+        var beforeLen = 0, afterLen = 0;
+        try {
+            var rawBefore = snap.sections['ogarioPlayerProfiles'];
+            if (rawBefore) { var pb: unknown = JSON.parse(rawBefore); if (Array.isArray(pb)) beforeLen = pb.length; }
+        } catch (eB) { }
+        try {
+            var rawAfter = plan.updates['ogarioPlayerProfiles'];
+            if (rawAfter) { var pa: unknown = JSON.parse(rawAfter); if (Array.isArray(pa)) afterLen = pa.length; }
+        } catch (eA) { return null; }
+        paccStep = window.lmMbPaccForeignText(beforeLen, afterLen, true);
+        if (!paccStep) return { applied: false, changed: [], legacyConflicts: plan.legacyConflicts, noop: false };
+        if (paccStep.key !== undefined) {
+            try {
+                if (paccStep.next === null) accArea.removeItem(paccStep.key);
+                else accArea.setItem(paccStep.key, paccStep.next);
+            } catch (ePacc) { return { applied: false, changed: [], legacyConflicts: plan.legacyConflicts, noop: false }; }
+        }
+    }
+    var ok = false;
+    try {
+        ok = store.syncV2Commit(snap, plan.updates, { v: 2, replica: plan.replica, state: plan.state }, lmSyncV2CompositePolicy(), true);
+    } catch (eCommit) { ok = false; }
+    if (!ok && paccStep && paccStep.key !== undefined) {
+        try {
+            if (accArea.getItem('ogarioPlayerProfiles') !== plan.updates['ogarioPlayerProfiles'] &&
+                accArea.getItem(paccStep.key) === paccStep.next) {
+                accArea.setItem(paccStep.key, paccStep.prev);
+            }
+        } catch (eRb) { }
+    }
+    return { applied: ok, changed: ok ? plan.changed : [], legacyConflicts: plan.legacyConflicts, noop: false };
+}
 function lmSyncV2CommitLocal(snap: LmSyncStorageSnapshot, updates: Record<string, string | null>,
     explicit: readonly string[], legacyMaterialized?: readonly string[], reset?: readonly string[]): boolean {
     var store = window.lmStore;
@@ -2837,17 +3099,9 @@ function lmSyncV2CommitLocal(snap: LmSyncStorageSnapshot, updates: Record<string
         var policy = lmSyncV2CompositePolicy(), core = window.lmStoreRules.syncV2;
         var before = policy.project(snap.sections), after = policy.project({ ...snap.sections, ...updates });
         if (!before || !after) return false;
-        var replica: string, prior: LmSyncState | null = null;
-        if (snap.metadata !== null) {
-            var meta = JSON.parse(snap.metadata) as LmSyncStorageMeta;
-            if (!meta || meta.v !== 2 || typeof meta.replica !== 'string' || !/^[a-f0-9]{32}$/.test(meta.replica)) return false;
-            prior = core.read(meta.state, policy.fit);
-            if (!prior) return false;
-            replica = meta.replica;
-        } else {
-            var bytes = window.crypto.getRandomValues(new Uint8Array(16));
-            replica = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-        }
+        var local = lmSyncV2ReadLocal(snap, policy.fit);
+        if (!local) return false;
+        var replica = local.replica, prior = local.prior;
         var priorLanguage = prior?.rows['locale.language'];
         var resolvingLanguage = false;
         if (priorLanguage && priorLanguage.value !== before['locale.language']) {
