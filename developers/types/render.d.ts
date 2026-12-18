@@ -2456,6 +2456,7 @@ interface DrawRender {
     _lmPixiRingN: number;
     _lmPixiRingAnn(): LmPixiWorldBuffer<Float32Array>;
     _lmPixiRingSeg(P: LmPixiWorldState): LmPixiWorldRingBatch;
+    _lmPixiFoodGeom(X: LmPixiApi, quad: LmPixiWorldBuffer<Float32Array>, buf: LmPixiWorldBuffer<Float32Array>): LmPixiWorldGeometry;
     _lmPixiFoodMesh(P: LmPixiWorldState, k: number): LmPixiWorldFoodBatch;
     _lmPixiFoodRuns(P: LmPixiWorldState, Fd: LmPixiWorldFoodBatch, T: LmFoodFlatOk, fill: boolean): boolean;
     _lmPixiFoodRun(P: LmPixiWorldState, box: LmPixiWorldContainer): LmPixiWorldFoodRun;

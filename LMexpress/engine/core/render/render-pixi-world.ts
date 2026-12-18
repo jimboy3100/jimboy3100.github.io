@@ -229,12 +229,7 @@
                 u_px: { value: 0, type: 'f32' }
             });
             var buf = new X.Buffer({ data: new Float32Array(8192 * 7), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
-            var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
-            var geom = new X.Geometry({
-                attributes: { a_unitPosition: { buffer: P.ringQuad, format: 'float32x2' }, i_center: inst(0, 'float32x2'), i_radius: inst(8, 'float32'), i_color: inst(12, 'float32x4') },
-                topology: 'triangle-strip'
-            });
-            geom.instanceCount = 0;
+            var geom = this._lmPixiFoodGeom(X, P.ringQuad, buf);
             var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-el-food' }), resources: { lmElFood: P.elFoodU } }) });
             m.blendMode = 'normal-npm';
             m.state = X.State.for2d();
@@ -464,14 +459,9 @@
             this._lmGridGlClear = true;
             return true;
         },
-        /* a food mesh (k 0: LM.food; else one more list of the frame), in the food layer */
-        _lmPixiFoodMesh(P, k) {
-            var X = window.PIXI as LmPixiApi, quad = P.foodQuad;
-            /* the buffer's array is the slot's first instance array (_lmFoodInst writes into it; PixiJS
-             * keeps the array it is given): one array, not a second one at the first fill */
-            var data = new Float32Array(8192 * 7);
-            var S: LmFoodInstSlot = { ver: -1, n: 0, data: data, x0: 0, y0: 0, x1: 0, y1: 0 };
-            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+        /* the instanced food geometry (a unit quad, one 28-byte instance: centre, radius, colour) over a
+         * buffer of its own; no instance is drawn until a fill sets instanceCount */
+        _lmPixiFoodGeom(X, quad, buf) {
             var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
             var geom = new X.Geometry({
                 attributes: {
@@ -483,6 +473,17 @@
                 topology: 'triangle-strip'
             });
             geom.instanceCount = 0;
+            return geom;
+        },
+        /* a food mesh (k 0: LM.food; else one more list of the frame), in the food layer */
+        _lmPixiFoodMesh(P, k) {
+            var X = window.PIXI as LmPixiApi, quad = P.foodQuad;
+            /* the buffer's array is the slot's first instance array (_lmFoodInst writes into it; PixiJS
+             * keeps the array it is given): one array, not a second one at the first fill */
+            var data = new Float32Array(8192 * 7);
+            var S: LmFoodInstSlot = { ver: -1, n: 0, data: data, x0: 0, y0: 0, x1: 0, y1: 0 };
+            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var geom = this._lmPixiFoodGeom(X, quad, buf);
             var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.foodProg, resources: { lmFood: P.foodU } }) });
             m.blendMode = 'normal-npm';
             m.state = X.State.for2d();
@@ -646,17 +647,7 @@
             var X = window.PIXI as LmPixiApi, quad = P.foodQuad;
             var data = new Float32Array(1024 * 7);
             var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
-            var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
-            var geom = new X.Geometry({
-                attributes: {
-                    a_unitPosition: { buffer: quad, format: 'float32x2' },
-                    i_center: inst(0, 'float32x2'),
-                    i_radius: inst(8, 'float32'),
-                    i_color: inst(12, 'float32x4')
-                },
-                topology: 'triangle-strip'
-            });
-            geom.instanceCount = 0;
+            var geom = this._lmPixiFoodGeom(X, quad, buf);
             var m = new X.Mesh({ geometry: geom, shader: P.foodSh![0] }) as LmPixiWorldFoodRun['mesh'];
             m.blendMode = 'normal-npm';
             m.state = X.State.for2d();
