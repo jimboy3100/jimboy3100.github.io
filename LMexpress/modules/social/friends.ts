@@ -46,6 +46,18 @@
         activeModal = null;
     }
 
+    /** Centred spinner plus text shown while the friends list is requested. */
+    function buildFriendsLoading(t: Record<string, string>, text: string): HTMLElement {
+        var box = document.createElement('div');
+        box.style.cssText = 'text-align:center;padding:40px;color:' + t['tc2'] + ';';
+        var spin = document.createElement('div');
+        spin.className = 'spinner';
+        spin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t['mc'] + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
+        box.appendChild(spin);
+        box.appendChild(document.createTextNode(text));
+        return box;
+    }
+
     function resetFriends() {
         window.lmIdentitySet({ _friendListData: null }, 'friends-reset');
         var modal = activeModal;
@@ -173,14 +185,7 @@
         var content = document.getElementById('lm-friends-content');
         var t = /** @type {() => Record<string, string>} */ ((/** @type {Record<string, unknown>} */ ((LM.theme) as Record<string, unknown>)['getModalTheme']) as () => Record<string, string>)();
         if (content && (!window._friendListData || !window._friendListData.friends || !window._friendListData.friends.length)) {
-            var loadBox = document.createElement('div');
-            loadBox.style.cssText = 'text-align:center;padding:40px;color:' + t['tc2'] + ';';
-            var loadSpin = document.createElement('div');
-            loadSpin.className = 'spinner';
-            loadSpin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t['mc'] + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
-            loadBox.appendChild(loadSpin);
-            loadBox.appendChild(document.createTextNode(_ur('lmx.ui.requestingFriends')));
-            content.replaceChildren(loadBox);
+            content.replaceChildren(buildFriendsLoading(t, _ur('lmx.ui.requestingFriends')));
         }
 
         /* No answer is not an empty list (#146 LM-FRIENDS-UNKNOWN-EMPTY): false (no list pushed by the
@@ -297,14 +302,7 @@
         bodyDiv.id = 'lm-friends-content';
         bodyDiv.className = 'lm-modal-body';
         bodyDiv.style.cssText = 'padding:12px 16px;min-height:200px;max-height:400px;overflow-y:auto;';
-        var initLoad = document.createElement('div');
-        initLoad.style.cssText = 'text-align:center;padding:40px;color:' + t['tc2'] + ';';
-        var initSpin = document.createElement('div');
-        initSpin.className = 'spinner';
-        initSpin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t['mc'] + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
-        initLoad.appendChild(initSpin);
-        initLoad.appendChild(document.createTextNode(_ur('lmx.ui.requestingFriendsServer')));
-        bodyDiv.appendChild(initLoad);
+        bodyDiv.appendChild(buildFriendsLoading(t, _ur('lmx.ui.requestingFriendsServer')));
         container.appendChild(bodyDiv);
 
         var footer = document.createElement('div');

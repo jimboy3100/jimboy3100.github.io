@@ -519,15 +519,16 @@
         return /^\[(DosAttack|DosFight|DosRun)\]([^,\[\]]+),([^,\[\]]+)\[\/\1\]$/.test(trimmed);
     }
 
-    function runLinkInvite(tag: LmInviteTag, seenId: number, senderNick: string, rawUrl: string) {
+    function runLinkInvite(tag: LmInviteTag, seenId: number, senderNick: string, rawUrl: string, look?: { prefixHtml: string; textKey: 'Premadeletter63' | 'Premadeletter66'; width: string }) {
         var url = normalizeInvitePayload(tag, rawUrl);
         if (!url || inviteSeenRecently(seenId, senderNick, url)) return;
         var tLink = _lmWarnToast(
-            esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
+            (look ? look.prefixHtml : '') +
+            esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window[look ? look.textKey : 'Premadeletter63']) +
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;">' + esc(window.Premadeletter24) + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
-            '250px', INVITE_TOAST_OPTS
+            look ? look.width : '250px', INVITE_TOAST_OPTS
         );
         bindAcceptance(tLink, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
     }
@@ -554,17 +555,11 @@
     function runYoutubeInvite(senderNick: string, rawUrl: string) { runLinkInvite('yut', 10, senderNick, rawUrl); }
 
     function runDiscordInvite(senderNick: string, rawUrl: string) {
-        var url = normalizeInvitePayload('discord', rawUrl);
-        if (!url || inviteSeenRecently(11, senderNick, url)) return;
-        var tDc = _lmWarnToast(
-            '<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">' +
-            esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter66) +
-            ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
-            ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
-            '300px', INVITE_TOAST_OPTS
-        );
-        bindAcceptance(tDc, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
+        runLinkInvite('discord', 11, senderNick, rawUrl, {
+            prefixHtml: '<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">',
+            textKey: 'Premadeletter66',
+            width: '300px'
+        });
     }
 
     function runServerInvite(senderNick: string, rawSrv: string) {
