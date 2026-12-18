@@ -12,16 +12,6 @@
         var aim = conn.sendPosition(undefined, undefined, undefined, false, true);
         return aim === 'sent' || aim === 'held';
     }
-    /* lmDiag decision for a sender that did not send (diagnostics only; never throws). */
-    function lmActDiag(key, verdict, reason) {
-        try {
-            if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                var ep = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
-                window.lmDiag.decision('ws-actions', key, verdict, reason, undefined, undefined, ep || undefined);
-            }
-        }
-        catch (eD) { }
-    }
     window._lmMergeDescriptors(LM, {
         createView(t) {
             return new DataView(new ArrayBuffer(t));
@@ -507,4 +497,14 @@
         },
     });
     window._lmCore_ws_actions = true;
+    /* lmDiag decision for a sender that did not send (diagnostics only; never throws). */
+    function lmActDiag(key, verdict, reason) {
+        try {
+            if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
+                var ep = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+                window.lmDiag.decision('ws-actions', key, verdict, reason, undefined, undefined, ep || undefined);
+            }
+        }
+        catch (eD) { }
+    }
 })();
