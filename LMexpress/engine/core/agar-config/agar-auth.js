@@ -605,6 +605,16 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     };
     /* Reset ALL login state on logout so provider switching works */
     var _origLogout = window.logout;
+    /* One logout reset: clear the auth state machine, then restore the signed-out login UI. */
+    function _lwResetLoginState() {
+        window._lwResetAuthState();
+        var hello = document.getElementById('helloContainer');
+        if (hello)
+            hello.removeAttribute('data-logged-in');
+        var slc = document.getElementById('socialLoginContainer');
+        if (slc)
+            slc.style.display = '';
+    }
     window.logout = function (logoutOpts) {
         /* who keeps logging out (the 'Logged out!' toast comes from here): the stack is
          * printed on every call with localStorage.lmDebugLogout = '1', otherwise once
@@ -693,14 +703,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 logoutView.setUint8(0, 207); // 0xCF account logout
                 legendmod.sendMessage(logoutView);
             }
-            window._lwResetAuthState();
-            /* Reset UI */
-            var hello = document.getElementById('helloContainer');
-            if (hello)
-                hello.removeAttribute('data-logged-in');
-            var slc = document.getElementById('socialLoginContainer');
-            if (slc)
-                slc.style.display = '';
+            _lwResetLoginState();
             console.log('[LW AUTH] Logout — all login state cleared');
             if (_origLogout) {
                 window._lmQuietLogout = _lmQuietLogout;
@@ -940,13 +943,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         }
         window._loginRetryCount = 0;
         window._lw_loginNotifShown = false;
-        window._lwResetAuthState();
-        var hello2 = document.getElementById('helloContainer');
-        if (hello2)
-            hello2.removeAttribute('data-logged-in');
-        var slc2 = document.getElementById('socialLoginContainer');
-        if (slc2)
-            slc2.style.display = '';
+        _lwResetLoginState();
         if (_origLogout)
             _origLogout.apply(this, arguments);
     };
