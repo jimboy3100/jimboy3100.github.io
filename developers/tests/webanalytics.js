@@ -789,7 +789,7 @@ const we = require(path.join(root, 'server/lm-server/web-events.js'));
         d15.funnel.overall['entry'] === 0 && d15.funnel.overall['play'] === 2 && d15.funnel.byCampaign.some((c) => c['key'] === 'late-code' && c['play'] === 1 && c['entry'] === 0), { d14: d14.funnel, d15: d15.funnel });
     check('monitor (WA-R03): no conversion rate is computed from stage totals (no clamp, no share of entries)', !/pctOf|Math\.min\(part, whole\)|ofEntries/.test(read('lib/lm-monitor-website.ts')));
     const service = read('server/lm-server/web-events-service.ts');
-    check('service: 127.0.0.1 only, measurements only from the site origins, bounded bodies, atomic saves', /server\.listen\(PORT, '127\.0\.0\.1'/.test(service) && /u\.pathname === '\/wa\/v1\/collect' && SITE_ORIGINS\.indexOf\(origin\) < 0/.test(service) && /renameSync/.test(service) && /size > limit/.test(service));
+    check('service: 127.0.0.1 only, measurements only from the site origins, bounded bodies, atomic saves', /server\.listen\(PORT, '127\.0\.0\.1'/.test(service) && /u\.pathname === '\/wa\/v1\/collect' && SITE_ORIGINS\.indexOf\(origin\) < 0/.test(service) && /renameSync/.test(service) && /readCappedBody\(req, limit/.test(service) && /size > limit/.test(read('server/lm-server/moderation.ts')));
     const privacy = read('privacy.html');
     check('privacy.html: the opt-in measurement section and its allow / stop controls', /id="website-measurement"/.test(privacy) && /data-lm-wa-choice="1"/.test(privacy) && /data-lm-wa-choice="0"/.test(privacy));
 }
