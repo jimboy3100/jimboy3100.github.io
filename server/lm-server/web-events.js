@@ -22,7 +22,7 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RETENTION_DAYS = exports.MAX_CAMPAIGNS = exports.MAX_KEYS_PER_DAY = exports.MAX_EVENTS = exports.MAX_BODY_BYTES = exports.LANDING_GROUPS = exports.MEDIUMS = exports.SOURCES = exports.VISIBLE = exports.FUNNEL = exports.EVENTS = void 0;
+exports.RETENTION_DAYS = exports.MAX_CAMPAIGNS = exports.MAX_KEYS_PER_DAY = exports.MAX_EVENTS = exports.MAX_BODY_BYTES = exports.MEDIUMS = exports.SOURCES = exports.VISIBLE = exports.FUNNEL = exports.EVENTS = void 0;
 exports.emptyData = emptyData;
 exports.loadData = loadData;
 exports.landingGroup = landingGroup;
@@ -58,7 +58,6 @@ const LANDINGS = [
     [/^\/(?:privacy|terms)\.html$/i, 'legal'],
     [/^\/compare\.html$/i, 'compare']
 ];
-exports.LANDING_GROUPS = Object.freeze(LANDINGS.map((l) => l[1]).concat(['other']));
 exports.MAX_BODY_BYTES = 1024;
 exports.MAX_EVENTS = 12;
 exports.MAX_KEYS_PER_DAY = 4000;

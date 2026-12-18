@@ -1263,7 +1263,6 @@ const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore'
 export const ISSUE_REPOSITORY = 'jimboy3100/jimboy3100.github.io';
 const COMPONENTS = Object.freeze(['render', 'multibox', 'world', 'settings', 'app', 'loader', 'rooms', 'modules', 'challenges', 'replay', 'voice', 'relay', 'perf', 'other']);
 const SEVERITIES = Object.freeze(['low', 'normal', 'high']);
-export const STATUSES = Object.freeze(['new', 'triage', 'reported', 'regression', 'failed-fix', 'ignored', 'resolved']);
 /* the statuses an incident without an issue may be published from (a resolved or ignored one is reopened first) */
 const PUBLISHABLE_STATUSES = Object.freeze(['new', 'triage', 'regression', 'failed-fix']);
 /* a fixed incident: a report of the fixed build or a newer one is for review */
@@ -1372,47 +1371,6 @@ export function tsMapOf(tsMapsText: string | null | undefined, jsPath: string, l
 /** One frame's places: the built file as reported, the module's built .js through the bundle's map (a bundle frame
  *  only; '' when it could not be verified), and the registered .ts file (with line:col when release TS map exists). */
 export interface FramePlace { frame: string; module: string; ts: string; commit?: string; artifactVerified?: boolean }
-/** The places of up to 10 frames at the release commit sha. */
-export async function locateFrames(github: GithubClient, sha: string, frames: readonly string[]): Promise<FramePlace[]> {
-  const read = github.readFileAt;
-  if (!/^[0-9a-f]{40}$/.test(sha) || typeof read !== 'function') return [];
-  const maps: Record<string, string | null> = {};
-  let registry: string | null | undefined;
-  let tsMaps: string | null | undefined;
-  const out: FramePlace[] = [];
-  for (const f of frames.slice(0, MAX_FRAMES)) {
-    const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
-    if (!m) continue;
-    const file = m[1] || '', line = Number(m[2]), col = m[3] ? Number(m[3]) : 0;
-    let js = file, jsLine = line, jsCol = col, module = '';
-    if (BUNDLE_FILE.test(file)) {
-      if (!Object.prototype.hasOwnProperty.call(maps, file)) {
-        try { maps[file] = await read.call(github, sha, file + '.map'); } catch (e) { maps[file] = null; }
-      }
-      const text = maps[file];
-      const hit = text && col ? mapBundleFrame(text, file, line, col) : null;
-      js = hit ? hit.path : '';
-      jsLine = hit ? hit.line : 0;
-      jsCol = hit ? hit.column : 0;
-      module = hit ? hit.path + ':' + hit.line + ':' + hit.column : '';
-    }
-    let ts = '';
-    if (js) {
-      if (tsMaps === undefined) {
-        try { tsMaps = await read.call(github, sha, 'knowledge/ts-source-maps.json'); } catch (e) { tsMaps = null; }
-      }
-      if (tsMaps && jsLine >= 1) ts = tsMapOf(tsMaps, js, jsLine, jsCol);
-      if (!ts) {
-        if (registry === undefined) {
-          try { registry = await read.call(github, sha, 'developers/typescript.sources.json'); } catch (e) { registry = null; }
-        }
-        ts = registry ? tsSourceOf(registry, js) : '';
-      }
-    }
-    out.push({ frame: f, module, ts });
-  }
-  return out;
-}
 
 export interface DiagnosticsOptions {
   adminKey: string;

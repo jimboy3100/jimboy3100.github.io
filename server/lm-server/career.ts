@@ -225,11 +225,6 @@ export function maskTrophies(mask: number): number {
   for (let s = 1; s <= 5; s++) if (mask & (1 << (s - 1))) n += s;
   return n;
 }
-export function maskTrials(mask: number): number {
-  let n = 0;
-  for (let s = 0; s < 5; s++) if (mask & (1 << s)) n++;
-  return n;
-}
 export const FULL_MASK = 31;
 
 /** the 31-slot collection of a month: one slot per day of the month (the monthly categories 01-01 ... 01-31

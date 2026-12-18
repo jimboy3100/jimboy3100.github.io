@@ -57,7 +57,7 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RECOVERABLE_RESOURCE_ASSETS = exports.OPTIONAL_RESOURCE_ASSETS = exports.RESOURCE_ASSETS = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_CONFIG_BYTES = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.MIN_SCHEMA_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RECOVERABLE_RESOURCE_ASSETS = exports.OPTIONAL_RESOURCE_ASSETS = exports.RESOURCE_ASSETS = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_CONFIG_BYTES = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.MIN_SCHEMA_VERSION = exports.SCHEMA_VERSION = void 0;
 exports.safeErrorText = safeErrorText;
 exports.cleanEvidence = cleanEvidence;
 exports.actionableLead = actionableLead;
@@ -68,7 +68,6 @@ exports.sourceMapAt = sourceMapAt;
 exports.mapBundleFrame = mapBundleFrame;
 exports.tsSourceOf = tsSourceOf;
 exports.tsMapOf = tsMapOf;
-exports.locateFrames = locateFrames;
 exports.addVariant = addVariant;
 exports.normalizeText = normalizeText;
 exports.compareBuilds = compareBuilds;
@@ -1369,7 +1368,6 @@ const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore'
 exports.ISSUE_REPOSITORY = 'jimboy3100/jimboy3100.github.io';
 const COMPONENTS = Object.freeze(['render', 'multibox', 'world', 'settings', 'app', 'loader', 'rooms', 'modules', 'challenges', 'replay', 'voice', 'relay', 'perf', 'other']);
 const SEVERITIES = Object.freeze(['low', 'normal', 'high']);
-exports.STATUSES = Object.freeze(['new', 'triage', 'reported', 'regression', 'failed-fix', 'ignored', 'resolved']);
 /* the statuses an incident without an issue may be published from (a resolved or ignored one is reopened first) */
 const PUBLISHABLE_STATUSES = Object.freeze(['new', 'triage', 'regression', 'failed-fix']);
 /* a fixed incident: a report of the fixed build or a newer one is for review */
@@ -1480,65 +1478,6 @@ function tsMapOf(tsMapsText, jsPath, line, col) {
     catch (e) {
         return '';
     }
-}
-/** The places of up to 10 frames at the release commit sha. */
-async function locateFrames(github, sha, frames) {
-    const read = github.readFileAt;
-    if (!/^[0-9a-f]{40}$/.test(sha) || typeof read !== 'function')
-        return [];
-    const maps = {};
-    let registry;
-    let tsMaps;
-    const out = [];
-    for (const f of frames.slice(0, MAX_FRAMES)) {
-        const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
-        if (!m)
-            continue;
-        const file = m[1] || '', line = Number(m[2]), col = m[3] ? Number(m[3]) : 0;
-        let js = file, jsLine = line, jsCol = col, module = '';
-        if (BUNDLE_FILE.test(file)) {
-            if (!Object.prototype.hasOwnProperty.call(maps, file)) {
-                try {
-                    maps[file] = await read.call(github, sha, file + '.map');
-                }
-                catch (e) {
-                    maps[file] = null;
-                }
-            }
-            const text = maps[file];
-            const hit = text && col ? mapBundleFrame(text, file, line, col) : null;
-            js = hit ? hit.path : '';
-            jsLine = hit ? hit.line : 0;
-            jsCol = hit ? hit.column : 0;
-            module = hit ? hit.path + ':' + hit.line + ':' + hit.column : '';
-        }
-        let ts = '';
-        if (js) {
-            if (tsMaps === undefined) {
-                try {
-                    tsMaps = await read.call(github, sha, 'knowledge/ts-source-maps.json');
-                }
-                catch (e) {
-                    tsMaps = null;
-                }
-            }
-            if (tsMaps && jsLine >= 1)
-                ts = tsMapOf(tsMaps, js, jsLine, jsCol);
-            if (!ts) {
-                if (registry === undefined) {
-                    try {
-                        registry = await read.call(github, sha, 'developers/typescript.sources.json');
-                    }
-                    catch (e) {
-                        registry = null;
-                    }
-                }
-                ts = registry ? tsSourceOf(registry, js) : '';
-            }
-        }
-        out.push({ frame: f, module, ts });
-    }
-    return out;
 }
 const VARIANTS_MAX = 3;
 /* a stack's shape without its lines and columns (they change with every build: not a new variant) */

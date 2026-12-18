@@ -53,7 +53,6 @@ const LANDINGS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/(?:privacy|terms)\.html$/i, 'legal'],
   [/^\/compare\.html$/i, 'compare']
 ];
-export const LANDING_GROUPS = Object.freeze(LANDINGS.map((l) => l[1]).concat(['other']));
 
 export const MAX_BODY_BYTES = 1024;
 export const MAX_EVENTS = 12;

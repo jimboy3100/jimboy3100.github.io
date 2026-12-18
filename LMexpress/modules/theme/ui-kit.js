@@ -52,11 +52,7 @@
      * @returns {number}
      */
     function rgbLum(c) {
-        var v = [c[0] || 0, c[1] || 0, c[2] || 0];
-        if (LM.utils && typeof LM.utils.rgbLuminance === 'function')
-            return LM.utils.rgbLuminance(v[0], v[1], v[2]);
-        v = v.map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
-        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+        return LM.utils.rgbLuminance(c[0] || 0, c[1] || 0, c[2] || 0); /* owner: utils/css-color.js, loaded first */
     }
     /** @param {number} a @param {number} b */
     function ratio(a, b) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
