@@ -82,7 +82,7 @@
                 return;
             }
             /* Mixed gameplay/connection messages: they belong to the live socket, not to an account */
-            var gameplayType = function (t) { return t === 20 || t === 31 || t === 33 || t === 62 || t === 66 || t === 68 || t === 196; };
+            var gameplayType = function (t) { return t === 20 || t === 31 || t === 33 || t === 62 || t === 63 || t === 64 || t === 66 || t === 68 || t === 196; };
             /* a 102 of a recording played back (Replay Studio, a replay file) is not this page's account: only
              * its gameplay types are read, and a game over without its account part (stats, XP, level,
              * challenges, products), as one whose account changed (LM-B27). The recorded login, wallet, gifts,
@@ -303,8 +303,17 @@
                 case 33:
                     this._lmProtoConfigChange(r.uncompressedData.configurationChangeField);
                     break;
+                case 41:
+                    this._lmProtoGameEnterResponse(r.uncompressedData.gameEnterResponseField, r._lmAccountOk === false);
+                    break;
                 case 62:
                     this._lmProtoGameOver(r.uncompressedData.gameOverField, typeof r._lmFromLife === 'number' && (+(this._lmLife || 0) !== r._lmFromLife), r._lmAccountOk);
+                    break;
+                case 63:
+                    this._lmProtoPartyCellUpdates(r.uncompressedData.gameArenaPartyCellUpdatesField);
+                    break;
+                case 64:
+                    this._lmProtoPartyLeaderboard(r.uncompressedData.gameArenaPartyLeaderboardEntriesUpdatesField);
                     break;
                 case 71:
                     this._lmProtoSoftPurchase(r.uncompressedData.softPurchaseResponseField);
@@ -905,6 +914,98 @@
             }
             catch (pmuErr) {
                 console.warn("[LM] Error parsing party membership update:", pmuErr);
+            }
+        },
+        /* #311: official arena enter response (unpackageMessage case 41, agario/mc/agario.js: 1 success, 2 user_party_full). */
+        _lmProtoGameEnterResponse(ger, fromReplay) {
+            try {
+                var own = Object.prototype.hasOwnProperty;
+                if (fromReplay || !ger || this !== window.legendmod || LM.isLegendWorld || LM.serverType !== 'agario')
+                    return;
+                if (!own.call(ger, 'result') || typeof ger.result !== 'number' || !Number.isFinite(ger.result))
+                    return;
+                if (ger.result === 2) {
+                    this._lmUiNotice('error', lmT('agario.page_party_is_full_message'));
+                }
+                this._lmUiDocEvent('gameEnterResponse', ger);
+            }
+            catch (gerErr) {
+                console.warn("[LM] Error parsing game enter response:", gerErr);
+            }
+        },
+        /* #311: official party cell updates (unpackageMessage case 63). Stored by verified server ownerId only (never nickname matching, no minimap changes). */
+        _lmProtoPartyCellUpdates(pcu) {
+            try {
+                if (!pcu || this !== window.legendmod || LM.isLegendWorld || LM.serverType !== 'agario' || this.gameMode !== ':party')
+                    return;
+                var own = Object.prototype.hasOwnProperty;
+                var seq = this._connectSeq || 0;
+                var st = this._lmNativePartyState;
+                if (!st || st.seq !== seq) {
+                    st = this._lmNativePartyState = {
+                        seq: seq, ownerIds: new Set(), lbOwnerIds: new Set(),
+                        members: new Map(), lbPositions: new Map(), totalInArena: 0
+                    };
+                }
+                if (own.call(pcu, 'totalPartyMembersInArena') && typeof pcu.totalPartyMembersInArena === 'number' &&
+                    Number.isFinite(pcu.totalPartyMembersInArena) && pcu.totalPartyMembersInArena >= 0) {
+                    st.totalInArena = pcu.totalPartyMembersInArena | 0;
+                }
+                if (Array.isArray(pcu.gameArenaPartyCells)) {
+                    st.ownerIds.clear();
+                    st.members.clear();
+                    for (var i = 0; i < pcu.gameArenaPartyCells.length && st.ownerIds.size < 64; i++) {
+                        var c = pcu.gameArenaPartyCells[i];
+                        var oid = c && typeof c.ownerId === 'number' && Number.isFinite(c.ownerId) && c.ownerId > 0 ? c.ownerId : 0;
+                        if (!oid)
+                            continue;
+                        st.ownerIds.add(oid);
+                        var m = c && c.userPartyMember;
+                        if (m && typeof m === 'object') {
+                            st.members.set(oid, {
+                                displayName: typeof m.displayName === 'string' ? m.displayName.slice(0, 64) : '',
+                                userId: typeof m.userId === 'string' ? m.userId.slice(0, 64) : ''
+                            });
+                        }
+                    }
+                }
+                this._lmUiDocEvent('partyCellUpdates', pcu);
+            }
+            catch (pcuErr) {
+                console.warn("[LM] Error parsing party cell updates:", pcuErr);
+            }
+        },
+        /* #311: official party leaderboard entries (unpackageMessage case 64). Verified by ownerId only, distinct from LM clan. */
+        _lmProtoPartyLeaderboard(plu) {
+            try {
+                if (!plu || this !== window.legendmod || LM.isLegendWorld || LM.serverType !== 'agario' || this.gameMode !== ':party')
+                    return;
+                var seq = this._connectSeq || 0;
+                var st = this._lmNativePartyState;
+                if (!st || st.seq !== seq) {
+                    st = this._lmNativePartyState = {
+                        seq: seq, ownerIds: new Set(), lbOwnerIds: new Set(),
+                        members: new Map(), lbPositions: new Map(), totalInArena: 0
+                    };
+                }
+                if (Array.isArray(plu.gameArenaPartyLeaderboardEntries)) {
+                    st.lbOwnerIds.clear();
+                    st.lbPositions.clear();
+                    for (var i = 0; i < plu.gameArenaPartyLeaderboardEntries.length && st.lbOwnerIds.size < 100; i++) {
+                        var e = plu.gameArenaPartyLeaderboardEntries[i];
+                        var oid = e && typeof e.ownerId === 'number' && Number.isFinite(e.ownerId) && e.ownerId > 0 ? e.ownerId : 0;
+                        if (!oid)
+                            continue;
+                        st.lbOwnerIds.add(oid);
+                        if (typeof e.playerPosition === 'number' && Number.isFinite(e.playerPosition) && e.playerPosition > 0) {
+                            st.lbPositions.set(oid, e.playerPosition | 0);
+                        }
+                    }
+                }
+                this._lmUiDocEvent('partyLeaderboardUpdates', plu);
+            }
+            catch (pluErr) {
+                console.warn("[LM] Error parsing party leaderboard updates:", pluErr);
             }
         },
         /* #80 C4: Expanding Land match history (unpackageMessage case 1081) */

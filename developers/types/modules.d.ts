@@ -273,7 +273,8 @@ interface LmUiNotice {
 }
 /* the DOM events the protobuf responses dispatch on document (uiDocEvent) */
 type LmUiDocEventName = 'noProperResponse' | 'userRewardsActivated' | 'lm-potion-reward' | 'lm-potions-updated' |
-    'friendListUpdate' | 'leaguesInfoUpdate' | 'leaguesPassUpdate' | 'partyMembershipUpdate' | 'battleRoyalePhaseUpdate';
+    'friendListUpdate' | 'leaguesInfoUpdate' | 'leaguesPassUpdate' | 'partyMembershipUpdate' | 'battleRoyalePhaseUpdate' |
+    'gameEnterResponse' | 'partyCellUpdates' | 'partyLeaderboardUpdates';
 /* what lmSetFreeSpectate writes: the main connection (LmConnection) or a spect.js unit (Spect); the
  * flag is readonly to every other reader (a freeSpectateChange listener too) */
 type LmFreeSpectateConn = { readonly isFreeSpectate?: boolean | undefined };

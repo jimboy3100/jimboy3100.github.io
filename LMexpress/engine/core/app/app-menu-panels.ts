@@ -334,9 +334,14 @@
         },
         /* a sign-in, sign-up or refresh answered: its short note under the form (none when it worked) */
         _lmDeltaResult(r) {
+            if (r.code === 'ok' || r.code === 'cancelled') {
+                this._lmDeltaMsg = '';
+                this.renderDeltaHud();
+                return;
+            }
             var keys: Partial<Record<LmDeltaResultCode, string>> = { network: 'lmx.dh.err.network', refused: 'lmx.dh.err.refused', busy: 'lmx.dh.err.busy' };
             var k = r.code === 'refused' && r.message ? '' : keys[r.code] || 'lmx.dh.err.failed';
-            this._lmDeltaMsg = r.code === 'ok' ? '' : k ? lmT(k) : r.message;
+            this._lmDeltaMsg = k ? lmT(k) : r.message;
             this.renderDeltaHud();
         },
         /* Delta's use result (DeltaItems.tsx: a toast per new result): Used / Removed / on / off, or why it failed */

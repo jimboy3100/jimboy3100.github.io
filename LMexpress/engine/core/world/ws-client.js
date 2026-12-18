@@ -665,6 +665,7 @@
                     if (typeof this._lmUiDocEvent === 'function')
                         this._lmUiDocEvent('battleRoyalePhaseUpdate', null);
                 }
+                this._lmNativePartyState = null;
             }
             this.imsoloPartyFriend = null;
             if (this.arrowFB && this.arrowFB[0])

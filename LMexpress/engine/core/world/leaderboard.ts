@@ -41,8 +41,15 @@
             var _lmMbRows = this._lmMbLbRows || (this._lmMbLbRows = []);
             if (LM.multiBoxPlayerExists) lmMbLeaderboardRows(this.leaderboard, _lmMbRows);
             else _lmMbRows.length = 0;
+            /* #311: official party membership/leaderboard identity by verified wireId/ownerId only (never nickname matching, distinct from LM clan). */
+            var _lmNativeParty = (this === window.legendmod && !LM.isLegendWorld && LM.serverType === 'agario' && this.gameMode === ':party' &&
+                this._lmNativePartyState && this._lmNativePartyState.seq === (this._connectSeq || 0)) ? this._lmNativePartyState : null;
+            var _lmIsNativePartyRow = function (row: LmLbRow | undefined): boolean {
+                if (!_lmNativeParty || !row || row.id === 'isPlayer' || row.hasWireId !== true || !(typeof row.wireId === 'number' && row.wireId > 0)) return false;
+                return _lmNativeParty.ownerIds.has(row.wireId) || _lmNativeParty.lbOwnerIds.has(row.wireId);
+            };
             /* LB-R16: _lmBotOwn counts a nick's never-collapsed rows (own, multibox unit, teammate,
-             * friend: the name loop's rule), so "xN" shows only the rows the collapsed line stands
+             * friend, official party member: the name loop's rule), so "xN" shows only the rows the collapsed line stands
              * for; the 3+ threshold still counts every row (same rule as the bot counter) */
             var _lmBotCnt: Record<string, number> | null = null, _lmBotOwn: Record<string, number> | null = null, _lmBotSeen: Record<string, number> | null = null, _lmLbHidden: Record<number, number> | null = null;
             if (defaultmapsettings.lbHideBots) {
@@ -52,7 +59,8 @@
                     var _lmBk = '#' + _lmBe.nick;
                     _lmBotCnt[_lmBk] = (_lmBotCnt[_lmBk] || 0) + 1;
                     if (_lmBe.id === 'isPlayer' || (_lmMbRows.length && _lmMbRows.indexOf(_lmBi) >= 0) ||
-                        (ogarcopythelb.clanTag.length && window.teammatenicks.includes(_lmBe.nick)) || _lmBe.isFriend) {
+                        (ogarcopythelb.clanTag.length && window.teammatenicks.includes(_lmBe.nick)) || _lmBe.isFriend ||
+                        _lmIsNativePartyRow(_lmBe)) {
                         _lmBotOwn[_lmBk] = (_lmBotOwn[_lmBk] || 0) + 1;
                     }
                 }
@@ -69,6 +77,8 @@
                         html = '<span class=\"teammate\">';
                     } else if (this.leaderboard[temp].isFriend) {
                         html = '<span class=\"teammate\">';
+                    } else if (_lmIsNativePartyRow(this.leaderboard[temp])) {
+                        html = '<span class=\"party-member\">';
                     }
 
                 }
@@ -164,6 +174,9 @@
 
                     if (defaultmapsettings.FBTracking && legendmod.friends && legendmod.friends > 0) {
                         teamText += '<span class="teammate">' + lmT('game2.friends') + ': ' + legendmod.friends + '</span>';
+                    }
+                    if (_lmNativeParty && _lmNativeParty.totalInArena > 0) {
+                        teamText += '<span class="party-member">' + lmT('game2.modeParty') + ': ' + _lmNativeParty.totalInArena + '</span>';
                     }
                 } else if (defaultmapsettings.showLbTotal !== false) {
                     teamText += '<span class="me">' + Premadeletter130 + ': ' + this.leaderboard.length + '</span>';

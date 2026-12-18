@@ -1281,6 +1281,9 @@ input.hide-url::selection,input.stream-mode::selection{
 #leaderboard-positions .clan-color{
     color:#018cf6 
 }
+#leaderboard-positions .party-member{
+    color:#38bdf8 
+}
 #leaderboard-data{
     font-size:17px;
     text-align:right;

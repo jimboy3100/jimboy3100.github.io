@@ -15183,7 +15183,7 @@ if (groups.on()) {
     const paccSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/spect/mb-login.js'), 'utf8'), 'mb-login.js');
     vm.createContext(sc);
     vm.runInContext(paccSrc.symbol('lmMbPaccRealm') + '\nwindow.lmMbPaccRealm = lmMbPaccRealm;', sc);
-    const sq = vm.runInContext('({' + ['_lmSyncDeltaHud', 'syncQuickPanels', 'quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', 'toggleQuickPanel', 'renderDeltaHud'].map((n) => mainAst.symbol(n)).join(',\n') + '})', sc) as
+    const sq = vm.runInContext('({' + ['_lmSyncDeltaHud', 'syncQuickPanels', 'quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', 'toggleQuickPanel', 'renderDeltaHud', '_lmDeltaResult'].map((n) => mainAst.symbol(n)).join(',\n') + '})', sc) as
         Record<string, unknown> & { syncQuickPanels(): void; toggleQuickPanel(w: string): void; quickOpenPanel(): string | null; renderDeltaHud(): void };
     Object.assign(sq, { _lmQuickBotsShown: () => false, _lmQuickInBR: false, _lmQuickBR: false, saveSettings() { },
         _lmQuickIds: { menu: ['#quick-menu', '.quick.quick-menu'], bots: ['#quick-bots', '.quick.quick-bots'], br: ['#quick-br', '.quick.quick-br'], delta: ['#quick-delta', '.quick.quick-purchase'] } });
@@ -15202,13 +15202,15 @@ if (groups.on()) {
     const pending = accB.innerHTML;
     deltaAccount['pending'] = false; sq['_lmDeltaMsg'] = 'Sign-in failed'; sq.renderDeltaHud();
     const retry = accB.innerHTML;
+    (sq['_lmDeltaResult'] as (r: unknown) => void)({ ok: false, code: 'cancelled', message: '' });
+    const clearedCancel = !accB.innerHTML.includes('Sign-in failed') && !accB.innerHTML.includes('lmx.dh.err.failed');
     sq['_lmDeltaMsg'] = ''; deltaAccount['signedIn'] = true; sq.renderDeltaHud();
     const official = 'href="https://i.delt.io/login" target="_blank" rel="noopener noreferrer"';
-    check('#316 Delta HUD explains unavailable and pending login, offers separate official sign-in, and clears fallback when signed in',
+    check('#316 Delta HUD explains unavailable and pending login, offers separate official sign-in, clears cancel error, and clears fallback when signed in',
         empty.includes('lmx.dh.unavailable') && empty.includes(official) && empty.includes('lmx.dh.officialSignInNote') &&
         pending.includes('lmx.dh.signingIn') && pending.includes(' disabled data-delta-act="google"') && pending.includes(official) &&
         retry.includes('Sign-in failed') && retry.includes('role="status"') && retry.includes(official) && !retry.includes(' disabled data-delta-act="google"') &&
-        !full.includes(official) && !accB.innerHTML.includes(official) && accB.innerHTML.includes('lmx.dh.signedIn'), J({ empty, pending, retry, full }));
+        clearedCancel && !full.includes(official) && !accB.innerHTML.includes(official) && accB.innerHTML.includes('lmx.dh.signedIn'), J({ empty, pending, retry, clearedCancel, full }));
     sq.toggleQuickPanel('delta');
     const closed = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
     sq.toggleQuickPanel('delta');

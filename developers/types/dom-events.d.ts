@@ -40,6 +40,9 @@ interface DocumentEventMap {
     /* agar-config/agar-auth.js: the account's domain changed (logout or another login) */
     'accountDomainRuntimeReset': CustomEvent<{ previousDomain: unknown }>;
     'battleRoyalePhaseUpdate': CustomEvent<LmBattleRoyalePhaseDetail | null>;
+    'gameEnterResponse': CustomEvent<LmProtoFields>;
+    'partyCellUpdates': CustomEvent<LmProtoFields>;
+    'partyLeaderboardUpdates': CustomEvent<LmProtoFields>;
     /* world/proto-account.js (opcode 102 friend list), app/app-skin-upload.js (the cached list again) */
     'friendListUpdate': CustomEvent<{ friends: LmProtoFields[]; totalOnline: number } | null>;
     'leaguesInfoUpdate': CustomEvent<LmLeaguesInfoDetail>;

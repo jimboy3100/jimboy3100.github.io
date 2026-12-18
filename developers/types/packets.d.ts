@@ -82,7 +82,12 @@ type LmProtoFields = {
     finalXpForLevel?: number;
     friends?: LmProtoFields[];
     gameArenaCurrentSafeAreaField?: LmProtoFields | null;
+    gameArenaPartyCellUpdatesField?: LmProtoFields | null;
+    gameArenaPartyCells?: LmProtoFields[];
+    gameArenaPartyLeaderboardEntriesUpdatesField?: LmProtoFields | null;
+    gameArenaPartyLeaderboardEntries?: LmProtoFields[];
     gameBattleRoyaleArenaPhaseField?: LmProtoFields | null;
+    gameEnterResponseField?: LmProtoFields | null;
     gameOverField?: LmProtoFields | null;
     gameSessionStats?: LmProtoFields | null;
     gameType?: number;
@@ -114,12 +119,15 @@ type LmProtoFields = {
     newUserPotion?: LmProtoFields | null;
     nextAvailableInSeconds?: number;
     nick?: string;
+    nickname?: string;
     noProperResponseField?: LmProtoFields | null;
     offerBundleResponseField?: LmProtoFields | null;
     openPotionForProductResponseField?: LmProtoFields | null;
     openPotionForSlotResponseField?: LmProtoFields | null;
     origin?: number;
+    ownerId?: number;
     pingId?: number;
+    playerPosition?: number;
     playerThatPassed?: LmProtoFields | null;
     playerThatWasPassed?: LmProtoFields | null;
     pongField?: LmProtoFields | null;
@@ -150,6 +158,7 @@ type LmProtoFields = {
     token?: string;
     tokens?: LmProtoFields | null;
     totalOnlineFriends?: number;
+    totalPartyMembersInArena?: number;
     transactionId?: number | LmProtoLong;
     type?: number | string;
     updateType?: number;
@@ -166,6 +175,7 @@ type LmProtoFields = {
     userLeaguesInfo?: LmProtoFields | null;
     userLeaguesInfoResponseField?: LmProtoFields | null;
     userLeaguesPassUpdateField?: LmProtoFields | null;
+    userPartyMember?: LmProtoFields | null;
     userPartyMembershipUpdateField?: LmProtoFields | null;
     userPotions?: LmProtoFields[];
     userQuest?: LmProtoUserQuest | null;
@@ -352,6 +362,18 @@ type LmPacketOp =
     | '_lmOp253'
     | '_lmOp254'
     | '_lmOp255';
+interface LmNativePartyMember {
+    displayName: string;
+    userId: string;
+}
+interface LmNativePartyState {
+    seq: number;
+    ownerIds: Set<number>;
+    lbOwnerIds: Set<number>;
+    members: Map<number, LmNativePartyMember>;
+    lbPositions: Map<number, number>;
+    totalInArena: number;
+}
 interface LmConnection {
     /* opcode 203 Section 2 (the personal decay stats) at offset into target, for the main connection and
      * the multibox units; false (target's danger tail cleared, nothing else) when too short or its 4-byte
@@ -452,6 +474,9 @@ interface LmConnection {
     _lmCommitLeaguesSnapshot(lr: LmLeaguesInfoDetail, type: number): void;
     _lmProtoLeaguesPass(lpu: LmProtoFields | null | undefined): void;
     _lmProtoPartyMembership(pmu: LmProtoFields | null | undefined): void;
+    _lmProtoGameEnterResponse(ger: LmProtoFields | null | undefined, fromReplay?: boolean): void;
+    _lmProtoPartyCellUpdates(pcu: LmProtoFields | null | undefined): void;
+    _lmProtoPartyLeaderboard(plu: LmProtoFields | null | undefined): void;
     _lmProtoMatchHistory(lmh: LmProtoFields | null | undefined): void;
     _lmProtoDailyChallenges(dch: LmProtoFields | null | undefined): void;
     _lmProtoServerEvents(lmEv: LmProtoFields | null | undefined): void;
@@ -478,6 +503,7 @@ interface LmConnection {
     /* the safe area of the protobuf game arena message (gameArenaCurrentSafeAreaField; its centre:
      * the raw server frame) and when it came (performance.now()) */
     _lmNativeSafeArea?: { seq: ConnectionGeneration | 0; at: number; x: number; y: number; radius: number };
+    _lmNativePartyState?: LmNativePartyState | null;
 }
 
 /* Page globals the dispatcher uses by their bare name. legendmod5 (window.legendmod5 =

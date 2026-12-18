@@ -4102,6 +4102,80 @@ groups.on() && (() => {
         JSON.stringify({ events, notices: clicks.length, joined }));
 })();
 
+/* #311: official case 41 (gameEnterResponseField) & cases 63/64 (native party cells + leaderboard) -> verified ownerId highlighting & capacity notice. */
+(() => {
+    const noticeCalls: Array<{ kind: string; msg: string }> = [];
+    const docEvs: Array<{ name: string; detail: unknown }> = [];
+    let displayed = '';
+    const rootSchema = {
+        lmProto: null as unknown
+    };
+    const appStub = {
+        escapeHTML: (s: string) => s,
+        displayLeaderboard(pos: string) { displayed = pos; }
+    };
+    const lbMod = {
+        serverType: 'agario', isLegendWorld: false, gameMode: ':party', ws: 'wss://live.agar.io', integrity: true,
+        _connectSeq: 1, playerNick: 'Me', playerPosition: 1, fbOnline: [], leaderboard: [] as unknown[], friends: 0,
+        multiBoxPlayerExists: false, play: true, _lmConnState: 'open',
+        _lmUiNotice(kind: string, msg: string) { noticeCalls.push({ kind, msg }); },
+        _lmUiDocEvent(name: string, detail: unknown) { docEvs.push({ name, detail }); },
+        _lmFullMapCrowdCheck() { }, _lmRefreshPredictedGhosts() { }, _lmBuildLbGhostData() { return ''; },
+        botNicks: [] as unknown[],
+        isSocketOpen() { return true; }
+    };
+    const ctx: Record<string, unknown> = {
+        LM: lbMod, legendmod: lbMod, application: appStub, LMEvents: { _has: () => false }, ogario: { clanTag: '[CLAN]' }, ogarcopythelb: { clanTag: '[CLAN]' },
+        teammatenicks: ['[CLAN]Mate'], defaultmapsettings: { leaderboardlimit: 20, showLbTotal: true, showLbData: false, lbHideBots: true, FBTracking: false },
+        lmT: (k: string) => k, Languageletter313: 'Players', Premadeletter130: 'Players', lmMbLeaderboardRows: () => [],
+        findOcc: () => [], performance: { now: () => 1000 },
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    for (const p of ['LMexpress/vendor/protobuf.min.js', 'LMexpress/proto.decoder.js', 'LMexpress/engine/core/world/proto-account.js', 'LMexpress/engine/core/world/leaderboard.js']) {
+        vm.runInContext(_lmReadSource(p), ctx);
+    }
+    rootSchema.lmProto = ctx['_lmProtoRoot'];
+    const pMod = lbMod as typeof lbMod & {
+        _lmProtoGameEnterResponse(g: unknown, r?: boolean): void;
+        _lmProtoPartyCellUpdates(p: unknown): void;
+        _lmProtoPartyLeaderboard(p: unknown): void;
+        handleLeaderboard(): void;
+        _lmNativePartyState?: { totalInArena: number; ownerIds: Set<number>; lbOwnerIds: Set<number> } | null;
+    };
+    pMod._lmProtoGameEnterResponse({ result: 2 }, false);
+    const fullNoticed = noticeCalls.length === 1 && noticeCalls[0]!.msg === 'agario.page_party_is_full_message';
+    pMod._lmProtoGameEnterResponse({ result: 2 }, true);
+    pMod._lmProtoGameEnterResponse({ result: 1 }, false);
+    pMod._lmProtoGameEnterResponse({}, false);
+    const ignoredReplayAndOk = noticeCalls.length === 1 && docEvs.filter((d) => d.name === 'gameEnterResponse').length === 2;
+    pMod._lmProtoPartyCellUpdates({ totalPartyMembersInArena: 3, gameArenaPartyCells: [{ ownerId: 101, nickname: 'AllyA', userPartyMember: { displayName: 'Alice', userId: 'u1' } }] });
+    pMod._lmProtoPartyLeaderboard({ gameArenaPartyLeaderboardEntries: [{ ownerId: 102, playerPosition: 3, nickname: 'AllyB' }] });
+    lbMod.leaderboard = [
+        { nick: 'Me', id: 'isPlayer', wireId: 100, hasWireId: true, isFriend: false, isFBFriend: false },
+        { nick: 'AllyA', id: 101, wireId: 101, hasWireId: true, isFriend: false, isFBFriend: false },
+        { nick: 'AllyA', id: 999, wireId: 999, hasWireId: true, isFriend: false, isFBFriend: false },
+        { nick: 'AllyB', id: 102, wireId: 102, hasWireId: true, isFriend: false, isFBFriend: false },
+        { nick: '[CLAN]Mate', id: 103, wireId: 103, hasWireId: true, isFriend: false, isFBFriend: false },
+        { nick: 'AllyA', id: 0, wireId: 0, hasWireId: false, isFriend: false, isFBFriend: false }
+    ];
+    pMod.handleLeaderboard();
+    const partyDisplayed = displayed;
+    const partyShownOk = partyDisplayed.includes('<span class="party-member">2. <bdi>AllyA</bdi></span>') &&
+        partyDisplayed.includes('<span>3. <bdi>AllyA</bdi> <span class="top5-mass-color">\u00d72</span></span>') &&
+        partyDisplayed.includes('<span class="party-member">4. <bdi>AllyB</bdi></span>') &&
+        partyDisplayed.includes('<span class="teammate">5. <bdi>[CLAN]Mate</bdi></span>') &&
+        !partyDisplayed.includes('6. <bdi>AllyA</bdi>') &&
+        partyDisplayed.includes('<span class="party-member">game2.modeParty: 3</span>');
+    lbMod.gameMode = ':ffa';
+    pMod.handleLeaderboard();
+    const clearedOffParty = !displayed.includes('class="party-member"') && !displayed.includes('game2.modeParty: 3');
+    check('#311: case 41 party-full capacity notification & cases 63/64 official party identity by verified ownerId only (distinct from LM clan)',
+        fullNoticed && ignoredReplayAndOk && partyShownOk && clearedOffParty,
+        JSON.stringify({ fullNoticed, ignoredReplayAndOk, partyShownOk, clearedOffParty, partyDisplayed, displayed }));
+})();
+
 /* A full (QuotaExceededError) or blocked storage on agar.io's login (102 type 11) and Game Over (102 type 62):
  * the saved config id and LegendModDeath's total mass threw out of the packet before the rest of the login
  * (skin map, wallet, stats, user info) and before the death screen (application.onPlayerDeath). The real

@@ -634,6 +634,7 @@
             if (this === window.legendmod) {
                 this._lmBrPhaseSeq = 0;
                 if (this.battleRoyalePhase) { this.battleRoyalePhase = null; if (typeof this._lmUiDocEvent === 'function') this._lmUiDocEvent('battleRoyalePhaseUpdate', null); }
+                this._lmNativePartyState = null;
             }
             this.imsoloPartyFriend = null;
             if (this.arrowFB && this.arrowFB[0]) this.arrowFB[0].visible = false;
