@@ -582,6 +582,14 @@ if (!(window as LmStandbyWindow).recovery) {
             pendingMasterExtras = {};
             pendingMasterExtrasCount = 0;
         }
+        function resetSockFlags(so: LmInnerSocket): void {
+            so._lmOpened = false;
+            so._lmAltFullActive = false;
+            so._lmProtoReady = false;
+            so._lmAliasSentPid = 0;
+            so._lmMetaMirrorSeq = -1;
+            so._lmSpfxNickSent = false;
+        }
         function retireAllAgileOnly(): void {
             for (var k in altBufferedPeers) {
                 if (Object.prototype.hasOwnProperty.call(altBufferedPeers, k)) retireAgileOnly(Number(k));
@@ -1999,12 +2007,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 }
                 constructorFailed = false;
                 self.sockets[i] = so;
-                so._lmOpened = false;
-                so._lmAltFullActive = false;
-                so._lmProtoReady = false;
-                so._lmAliasSentPid = 0;
-                so._lmMetaMirrorSeq = -1;
-                so._lmSpfxNickSent = false;
+                resetSockFlags(so);
                 so._lmConnGen = ++_lmRelaySockSeq;
                 so._lmDiagEp = window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
                 if (so._lmConnGen > maxInnerGen) maxInnerGen = so._lmConnGen;
@@ -2112,12 +2115,7 @@ if (!(window as LmStandbyWindow).recovery) {
                     clearEchoTimer(so);
                     clearPongTimer(so);
                     clearDrainTimer(so);
-                    so._lmOpened = false;
-                    so._lmAltFullActive = false;
-                    so._lmProtoReady = false;
-                    so._lmAliasSentPid = 0;
-                    so._lmMetaMirrorSeq = -1;
-                    so._lmSpfxNickSent = false;
+                    resetSockFlags(so);
                     so.playerID = 0;
                     if (isAlt) {
                         clearAltSpfxTimer();

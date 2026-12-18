@@ -33,7 +33,7 @@
         },
         setMainButtons() {
             var app = this;
-            $(document).on("click", ".btn-play", /** @this {HTMLElement} */ function () {
+            var onPlayClick = function () {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
                 if ($(this).closest('#toast-container, .toast').length)
                     return;
@@ -45,20 +45,10 @@
                     return;
                 }
                 app.onPlay();
-            });
-            $(document).on("click", ".btn-play-guest", /** @this {HTMLElement} */ function () {
-                /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
-                if ($(this).closest('#toast-container, .toast').length)
-                    return;
-                var _lmConn = window.legendmod || {};
-                var isLegend = _lmOnLegend(app);
-                /* app.play is the play() method; the alive flag lives on legendmod.play */
-                if (isLegend && _lmConn.play === true) {
-                    app.hideMenu();
-                    return;
-                }
-                app.onPlay();
-            });
+            };
+            /* Two bindings, not one combined selector: an element with both classes must not double-fire. */
+            $(document).on("click", ".btn-play", /** @this {HTMLElement} */ onPlayClick);
+            $(document).on("click", ".btn-play-guest", /** @this {HTMLElement} */ onPlayClick);
             if ($(".btn-full-map-spec").length === 0) {
                 /* World Spectate — same inline style as .btn-spectate needs:
                  * width:100% + margin overrides required by the parent container. */

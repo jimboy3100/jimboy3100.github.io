@@ -388,6 +388,8 @@ interface LmConnection {
     _lmConnCloseStart(): void;
     /* the end of onClose: master's decision (master.onDisconnect's result) when it was told */
     _lmConnCloseEnd(master?: LmMasterRecovery | null): void;
+    /* retries are over: the closed ws stays reopenable, the player is told, state gave-up */
+    _lmReconnGaveUp(lastWs: string | null): void;
     /* reopens the private server whose retries wait or gave up ('online', Play after the give-up); whether it connected */
     _lmReopenLost(): boolean;
     _lmConnRx(): void;
@@ -451,6 +453,7 @@ interface LmConnection {
     _lmFbAckSeq?: number; _lmFbAckGen?: number; _lmFbIdsSentSeq?: number; _lmFbIdsSentGen?: number;
     /* protocol readiness for main-connection spawn, and last dispatch outcome */
     _lmSpawnReady(): boolean;
+    _lmSkinForJoin(): string;
     _lmLastSpawnDispatch?: LmSpawnDispatch | null;
     /* the captcha the server asked for holds a pending Quick Respawn: its answer (sendRecaptcha) hands it back */
     _lmCaptchaDone?: ((ok: boolean) => void) | null;

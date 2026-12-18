@@ -513,12 +513,7 @@
                 if (_lmRetryTimedOut) {
                     console.log(consoleMsgLM + ' Auto-reconnect timed out after ' + Math.round(_reconnElapsed / 1000) + 's — server appears offline');
                     this._reconnAttempts = 0;
-                    this._reconnStartTime = 0;
-                    this._lmReconnWs = null;
-                    /* the network coming back ('online') still reopens this server */
-                    this._lmReconnGaveUpWs = lastWs;
-                    if (window.toastr) toastr.warning(lmT('game1.conn.lost'));
-                    this._lmConnTo('gave-up', 'retries over');
+                    this._lmReconnGaveUp(lastWs);
                     /* #146 LM-B39: no early return: the close ends below (connectionCloseEnd) as an
                      * exhausted attempt count does */
                 } else if (_lmRetryAllowed) {
@@ -561,11 +556,7 @@
                 } else {
                     console.log(consoleMsgLM + ' Auto-reconnect exhausted (' + maxAttempts + ' attempts)');
                     this._reconnAttempts = 0;
-                    this._reconnStartTime = 0;
-                    this._lmReconnWs = null;
-                    this._lmReconnGaveUpWs = lastWs;
-                    if (window.toastr) toastr.warning(lmT('game1.conn.lost'));
-                    this._lmConnTo('gave-up', 'retries over');
+                    this._lmReconnGaveUp(lastWs);
                 }
             }
             this._lmConnCloseEnd(_lmMasterRecovery);
@@ -653,6 +644,15 @@
             ['closing', 'client outdated', 'outdated'], ['closing', 'no reconnect', 'idle'], ['*', 'disconnect', 'idle'],
             ['*', 'practice start', 'practice'], ['practice', 'practice end', 'idle']
         ],
+        /* retries are over: forget the retry window, keep the closed ws so the network coming back
+         * ('online') still reopens this server, tell the player, and enter 'gave-up' */
+        _lmReconnGaveUp(lastWs) {
+            this._reconnStartTime = 0;
+            this._lmReconnWs = null;
+            this._lmReconnGaveUpWs = lastWs;
+            if (window.toastr) toastr.warning(lmT('game1.conn.lost'));
+            this._lmConnTo('gave-up', 'retries over');
+        },
         /* the one writer of _lmConnState; onlyFrom: apply only when the state is that one (master's
          * late give-ups); returns whether it was applied. A step not in the table is refused
          * (the state stays), counted and warned once per pair; window._lmConnLenient = true (the

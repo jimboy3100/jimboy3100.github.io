@@ -19,6 +19,17 @@
             if (this.serverType === 'garix' && this.garixHandshakeDone === false) return false;
             return true;
         },
+        /* the skin the join packet carries: the custom skin URL, else the equipped vanilla skin ('%' + its name) */
+        _lmSkinForJoin() {
+            var skinForJoin = ogarcopythelb.skinURL || '';
+            if (!skinForJoin && window.UserVanillaSkin) {
+                /* Use equipped vanilla skin if no custom URL set */
+                var vs = window.UserVanillaSkin;
+                if (vs.startsWith('skin_')) vs = vs.substring(5);
+                if (vs && vs !== 'empty') skinForJoin = '%' + vs;
+            }
+            return skinForJoin;
+        },
         sendNick(nick) {
             /* The newest request owns the existing fallback, even when it cannot be dispatched.
              * Otherwise a refused request can leave an older callback sending the new nickname. */
@@ -167,12 +178,7 @@
             };
             var _getSkinPrefix = function () {
                 if (!_isElTokenHost()) return '';
-                var skinForJoin = ogarcopythelb.skinURL || '';
-                if (!skinForJoin && window.UserVanillaSkin) {
-                    var vs = window.UserVanillaSkin;
-                    if (vs.startsWith('skin_')) vs = vs.substring(5);
-                    if (vs && vs !== 'empty') skinForJoin = '%' + vs;
-                }
+                var skinForJoin = self._lmSkinForJoin();
                 return skinForJoin ? ('<' + skinForJoin + '>') : '';
             };
 
@@ -343,13 +349,7 @@
             /* Include skin in the join packet as <skin>nick format.
              * The server parses this at client.c:302 to store player->skin.
              * Without this, the server has no skin to broadcast in cell ADD packets. */
-            var skinForJoin = ogarcopythelb.skinURL || '';
-            if (!skinForJoin && window.UserVanillaSkin) {
-                /* Use equipped vanilla skin if no custom URL set */
-                var vs = window.UserVanillaSkin;
-                if (vs.startsWith('skin_')) vs = vs.substring(5);
-                if (vs && vs !== 'empty') skinForJoin = '%' + vs;
-            }
+            var skinForJoin = this._lmSkinForJoin();
             /* #146 LM-B04: the whole '<skin>nick' is one UTF-8 encoding (the skin URL went out one
              * UTF-16 unit per byte); a pure-ASCII packet is byte for byte the same */
             var joinBytes = new TextEncoder().encode(skinForJoin ? ('<' + skinForJoin + '>' + rawNick) : rawNick);
