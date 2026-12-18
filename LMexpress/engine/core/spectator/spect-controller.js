@@ -143,13 +143,23 @@
             return this.gameMode === ':teams';
         },
         /* #317: in Battle Royale lobby/countdown Full Map stays requested but pending until the round
-         * is active (opcode 177 started, opcode 178 arena state > 0, or phaseId >= 3). */
+         * is confirmed active: opcode 177 started, active opcode 178 ring (state > 0 with radius > 0),
+         * or same-connection phaseId >= 3 when not waiting/starting/in countdown. */
         _lmFullMapWaitRound() {
             if (this.gameMode !== ':battleroyale')
                 return false;
             var br = this.battleRoyale;
-            var ph = this.battleRoyalePhase;
-            return !(br && (br.started || br.state > 0)) && !(ph && (ph.phaseId || 0) >= 3);
+            var ph = this._lmBrPhaseSeq === (this._connectSeq || 0) ? this.battleRoyalePhase : null;
+            var pid = ph ? (ph.phaseId || 0) : 0;
+            if ((pid === 1 || pid === 2) && !(br && br.started))
+                return true;
+            if (br && br.started)
+                return false;
+            if (br && br.state > 0 && br.radius > 0)
+                return false;
+            if (pid >= 3 && !(br && br.countdown))
+                return false;
+            return true;
         },
         /* a replay or Practice session (no game server to spectate) */
         _lmSpecLocal() {

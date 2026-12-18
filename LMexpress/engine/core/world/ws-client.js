@@ -658,10 +658,13 @@
             }
             /* AP-13: the native phase (type 68) was the old server's: its banner goes too */
             /* (the banner: the uiDocEvent hook, core/ui/match-results.js) */
-            if (this === window.legendmod && this.battleRoyalePhase) {
-                this.battleRoyalePhase = null;
-                if (typeof this._lmUiDocEvent === 'function')
-                    this._lmUiDocEvent('battleRoyalePhaseUpdate', null);
+            if (this === window.legendmod) {
+                this._lmBrPhaseSeq = 0;
+                if (this.battleRoyalePhase) {
+                    this.battleRoyalePhase = null;
+                    if (typeof this._lmUiDocEvent === 'function')
+                        this._lmUiDocEvent('battleRoyalePhaseUpdate', null);
+                }
             }
             this.imsoloPartyFriend = null;
             if (this.arrowFB && this.arrowFB[0])

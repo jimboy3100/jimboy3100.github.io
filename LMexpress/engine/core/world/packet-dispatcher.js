@@ -2483,13 +2483,18 @@
                 window._brUpdateSection();
         },
         _lmOp177(data) {
-            /* The battle has begun (the payload is a timestamp, not "joined"). */
+            /* The battle has begun (the payload is a 4-byte timestamp after the opcode). */
             window.testobjectsOpcode177 = data;
+            if (!data || data.byteLength < 5) {
+                if (this === window.legendmod)
+                    window._lmLive?.competitionBR?.(this, 'invalid', 0);
+                return;
+            }
             this.battleRoyale.joined = true;
             this.battleRoyale.started = true;
             this.battleRoyale.countdown = false;
             if (this === window.legendmod)
-                window._lmLive?.competitionBR?.(this, data.byteLength === 5 ? 'start' : 'invalid', data.byteLength === 5 ? data.getUint32(1, true) : 0);
+                window._lmLive?.competitionBR?.(this, 'start', data.getUint32(1, true));
             if (this === window.legendmod && window._brUpdateSection)
                 window._brUpdateSection();
             if (this === window.legendmod && typeof this._lmSpecReconcile === 'function')
@@ -2508,7 +2513,7 @@
                 return;
             }
             var brSt = this.battleRoyale;
-            var brWasActive = !!(brSt.started || brSt.state > 0);
+            var brWasActive = !!(brSt.started || (brSt.state > 0 && brSt.radius > 0));
             brSt.players = br178.players;
             if (!br178.flags) {
                 /* #305: a lobby has no active arena overlay. Discard its previous circle and
@@ -2528,6 +2533,10 @@
                 if (brWasActive) {
                     this._lmSpecRetryAt = 0;
                     this._lmSpecRetryFailures = 0;
+                }
+                /* Discard any stale in-round protobuf phase when an explicit lobby 178 arrives. */
+                if (this === window.legendmod && this.battleRoyalePhase && (this.battleRoyalePhase.phaseId || 0) >= 3 && typeof this._lmProtoArenaPhase === 'function') {
+                    this._lmProtoArenaPhase(null);
                 }
             }
             if ((br178.flags & 3) && br178.state !== undefined && br178.x !== undefined && br178.y !== undefined && br178.radius !== undefined && br178.shrinkTime !== undefined) {
@@ -2562,7 +2571,7 @@
              * so this connection's player count is current here before handleLeaderboard runs _lmFullMapCrowdCheck. */
             this._lmLbSeq = this._connectSeq || 0;
             this.handleLeaderboard();
-            if (brWasActive !== !!(brSt.started || brSt.state > 0) && this === window.legendmod && typeof this._lmSpecReconcile === 'function') {
+            if (brWasActive !== !!(brSt.started || (brSt.state > 0 && brSt.radius > 0)) && this === window.legendmod && typeof this._lmSpecReconcile === 'function') {
                 this._lmSpecReconcile();
             }
         },

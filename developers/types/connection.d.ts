@@ -1478,6 +1478,7 @@ interface LmConnection {
     _lmConnWatch(sock?: WebSocket | null | undefined, phase?: "open" | "data" | undefined): void;
     _lmConnWatchTimer?: number | null | undefined;
     battleRoyalePhase?: LmBattleRoyalePhaseDetail | null | undefined;
+    _lmBrPhaseSeq?: number | undefined;
     garixPingCounter: number;
     /* LMexpress/engine/core/world/ws-close.ts */
     _clearKeepalives(): void;

@@ -225,6 +225,7 @@
                     /* #311: an absent phase must clear the existing banner as well as state. */
                     var phase = brp || null;
                     LM.battleRoyalePhase = phase;
+                    LM._lmBrPhaseSeq = LM._connectSeq || 0;
                     console.log("[LM] Battle Royale Arena Phase updated:", phase);
                     this._lmUiDocEvent('battleRoyalePhaseUpdate', phase);
                     if (window.lmSpecMode === 'full' && LM.gameMode === ':battleroyale' && typeof LM._lmSpecReconcile === 'function') {

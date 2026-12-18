@@ -4056,7 +4056,22 @@ if (groups.on()) {
     /* Round completion closes round spectators and preserves 'full' preference pending next round */
     brLm._lmOp180(mkBr180());
     const endClosesPreservesPref = !brLm.battleRoyale.started && brLm.battleRoyale.state === 0 && brCtx['lmSpecMode'] === 'full' && spects.length === 0;
-    /* Next round: crowded lobby stays locked through 175, opens at 170 once started, and stays open down to 1 */
+    /* Truncated/malformed opcode 177 and stale/wrong-conn phaseId cannot prematurely start round */
+    brLm.battleRoyale.started = false; brLm.battleRoyale.state = 0; brLm.battleRoyale.countdown = false;
+    brLm.battleRoyalePhase = { phaseId: 5 }; brLm['_lmBrPhaseSeq'] = 1;
+    brLm._lmSpecReconcile();
+    const stalePhaseIgnored = spects.length === 0;
+    brLm._lmOp177(new DataView(new ArrayBuffer(3)));
+    const malformed177Ignored = !brLm.battleRoyale.started && spects.length === 0;
+    /* Lobby 178 clears stale phaseId >= 3; explicit pre-round phase 1/2 holds even if state leaked */
+    brLm._lmProtoArenaPhase({ phaseId: 5 });
+    brLm._lmOp178(mkBr178(80));
+    const lobbyClearedPhase = brLm.battleRoyalePhase === null && spects.length === 0;
+    brLm.battleRoyale.state = 2; brLm.battleRoyale.radius = 3000;
+    brLm._lmProtoArenaPhase({ phaseId: 2 });
+    const phase2Blocked = brLm._lmFullMapWaitRound() === true && spects.length === 0;
+    brLm.battleRoyale.state = 0; brLm.battleRoyale.radius = 0; brLm._lmProtoArenaPhase(null);
+    /* Next round: crowded lobby stays locked through 175, opens at 170 once started, stays open down to 1 */
     brLm._lmOp178(mkBr178(185));
     brLm._lmOp177(mkBr177());
     const crowdedStartLocked = brLm._lmFullMapCrowd === true && spects.length === 0;
@@ -4065,13 +4080,15 @@ if (groups.on()) {
     brLm._lmOp178(mkBr178(170, 2));
     brLm._lmOp178(mkBr178(1, 2));
     const reopenedAndKept = brLm._lmFullMapCrowd === false && spects.length === 6;
-    check('#305/#317 Battle Royale Full Map: defers lobby/countdown until round start, supports mid-round enable & disable, handles falling population & round end cleanly',
+    check('#305/#317 Battle Royale Full Map: defers lobby/countdown until round start, rejects malformed/stale signals, supports mid-round & hysteresis cleanly',
         brEnabled && brModeFull && uncachedPreBorder && teamsStillOff && smallAccepted && lobbyHeld &&
         smallTileCountOk && smallOpenOk && tileSmallOk && tileJitterScaledOk && safeZonePreservesPlan && clippedOk &&
         waitPopClosed && lobbyStillPending && countdownStillPending && disabledStartIgnored && midRoundEnabled &&
-        activeDropKept && endClosesPreservesPref && crowdedStartLocked && hysteresisHeld && reopenedAndKept,
+        activeDropKept && endClosesPreservesPref && stalePhaseIgnored && malformed177Ignored && lobbyClearedPhase && phase2Blocked &&
+        crowdedStartLocked && hysteresisHeld && reopenedAndKept,
         JSON.stringify({ brEnabled, brModeFull, uncachedPreBorder, teamsStillOff, smallAccepted, lobbyHeld, smallTileCountOk, smallOpenOk, tileSmallOk, tileJitterScaledOk, safeZonePreservesPlan, clippedOk,
-            waitPopClosed, lobbyStillPending, countdownStillPending, disabledStartIgnored, midRoundEnabled, activeDropKept, endClosesPreservesPref, crowdedStartLocked, hysteresisHeld, reopenedAndKept, spectsLen: spects.length }));
+            waitPopClosed, lobbyStillPending, countdownStillPending, disabledStartIgnored, midRoundEnabled, activeDropKept, endClosesPreservesPref, stalePhaseIgnored, malformed177Ignored, lobbyClearedPhase, phase2Blocked,
+            crowdedStartLocked, hysteresisHeld, reopenedAndKept, spectsLen: spects.length }));
     /* #317 complementary stability & health diagnostics: changed BR arena border re-plans, wait-round blocks passive retry,
      * world-alive clamped tile resists false stall close, CONFLICTED timeout resets on _lmCalibrate, and health records loss/recovery. */
     const spSym2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'spect.js'), 'utf8').replace(/\r\n/g, '\n'), 'spect.js');
@@ -4081,7 +4098,7 @@ if (groups.on()) {
     Object.assign(brCtx, {
         Date: BrFakeDate2, performance: { now: () => mono2 },
         LM_CAM_FRESH_MS: 1000, LM_TILE_STALE_MS: 3000, LM_TILE_SETTLED: 4, LM_TILE_MOVING_MS: 500, LM_TILE_REFRESH_MS: 1000,
-        LM_TILE_UNVERIFIED_MS: 5000, LM_TILE_CLAMP_MS: 1500, LM_TILE_CLAMP_SPAN: 1500, LM_ORI: [[1, 1], [-1, 1], [1, -1], [-1, -1]],
+        LM_TILE_UNVERIFIED_MS: 5000, LM_TILE_CLAMP_MS: 1500, LM_TILE_CLAMP_WORLD: 64, LM_ORI: [[1, 1], [-1, 1], [1, -1], [-1, -1]],
         lmMainScale: () => 1, lmDisplayFlip: (v: number) => v, lmFoodReference: () => ({ grid: { n: 0 } }),
         lmRawToWorld: (r: number, c: number, s: number, d: number, k: number) => s * k * (r - c) + d,
         lmWorldToRaw: (w: number, c: number, s: number, d: number, k: number) => c + s * (w - d) / k
@@ -4102,7 +4119,7 @@ if (groups.on()) {
         _lmTileGroup: { ws: '', seq: 0, grid: 0, at: 0, eligible: 0, silent: 0, stalled: 0, mainSilent: false, gap: false, correlated: false, since: 0, holdAt: 0, renewAt: 0 },
         _lmTileGroupScope: () => false, _lmTileGroupNow: () => (BrSpect as unknown as Record<string, unknown>)['_lmTileGroup']
     });
-    const spMethods2 = ['_lmTileRaw', '_lmCamAtTarget', '_lmTileArrived', '_lmCamFresh', '_lmFresh', '_lmCoverageOk', '_lmTileStateNow', '_lmCovSync', '_lmTileTick'].map((n) => spSym2.members(n));
+    const spMethods2 = ['_lmTileRaw', '_lmCamBrClamped', '_lmCamAtTarget', '_lmTileArrived', '_lmCamFresh', '_lmFresh', '_lmCoverageOk', '_lmTileStateNow', '_lmCovSync', '_lmTileTick'].map((n) => spSym2.members(n));
     vm.runInContext('_lmMergeDescriptors(Spect.prototype, {\n' + spMethods2.join(',\n') + ',\n' + usSym2.members('_lmPassiveRetryAllowed') + '});', brCtx);
     vm.runInContext(utSrc + '\n' + fs.readFileSync(path.join(root, 'spect', 'fullmap-health.js'), 'utf8'), brCtx);
     const health2 = brCtx['lmFullMapHealth'] as () => { brPending?: boolean; reason: string; perTile: Array<{ lossReason?: string; lossDurationMs?: number; losses?: number }> };

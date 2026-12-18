@@ -110,8 +110,8 @@ var LM_TILE_SETTLED = 4, LM_TILE_MOVING_MS = 500, LM_TILE_REFRESH_MS = 1000;
 var LM_CAM_FRESH_MS = 1000, LM_TILE_STALE_MS = 3000;
 /* a tile target waits this long after the border for the orientation (Spect._lmTileRaw) */
 var LM_TILE_UNVERIFIED_MS = 5000;
-/* a clamped/stationary outer camera held near its target while world updates keep arriving */
-var LM_TILE_CLAMP_MS = 1500, LM_TILE_CLAMP_SPAN = 1500;
+/* a clamped/stationary outer Battle Royale camera held within overlap seam of its planned world target */
+var LM_TILE_CLAMP_MS = 1500, LM_TILE_CLAMP_WORLD = 64;
 /* a unit's own death (opcode 16) waits this long for the server's game over (102 type 62) before
  * its Background auto-respawn goes out without it (Spect._lmArmAutoResp) */
 var LM_MB_AUTORESP_FALLBACK_MS = 1500;
@@ -684,10 +684,11 @@ class Spect {
     _lmTileRaw(now, out) {
         if (!this.mapOffsetFixed || this.staticX == null || this.staticY == null || !legendmod || !legendmod.mapOffsetFixed)
             return null;
-        /* Wait for ghost-cell verification only when ghost cells exist; in Battle Royale (no ghost
-         * cells / hidden leaderboard) move immediately so food-based verification and coverage start at once. */
-        var hasGhosts = !!(legendmod.ghostCells && legendmod.ghostCells.length);
-        if (!this._lmFeedOk() && hasGhosts && !((now || performance.now()) - (this._lmOffsetFixedAt || 0) >= LM_TILE_UNVERIFIED_MS))
+        /* In Battle Royale (where leaderboard/ghost cells are absent), move immediately when no ghost
+         * cells exist so food-based verification and coverage start at once; ordinary modes preserve
+         * the full LM_TILE_UNVERIFIED_MS wait even when ghostCells is temporarily empty. */
+        var skipUnverifiedWait = legendmod.gameMode === ':battleroyale' && !(legendmod.ghostCells && legendmod.ghostCells.length);
+        if (!this._lmFeedOk() && !skipUnverifiedWait && !((now || performance.now()) - (this._lmOffsetFixedAt || 0) >= LM_TILE_UNVERIFIED_MS))
             return null;
         /* canonical world -> this connection's raw (scale, mirror and offset; Rotate Map is
          * display only, so it does not move the tile) */
@@ -700,17 +701,35 @@ class Spect {
         out[1] = y;
         return out;
     }
+    /** @param {number} tx @param {number} ty @param {number} now @returns {boolean} */
+    /* Battle-Royale boundary clamp: only when a post-target camera sample arrived on this
+     * tile in :battleroyale, stopped moving for >= LM_TILE_CLAMP_MS, and its world-space
+     * footprint center still sits within LM_TILE_CLAMP_WORLD (64, the neighbor seam overlap) of
+     * its planned tile center (never treats wrong-position/stale cameras or FFA/Party as settled). */
+    _lmCamBrClamped(tx, ty, now) {
+        if (typeof legendmod === 'undefined' || !legendmod || legendmod.gameMode !== ':battleroyale')
+            return false;
+        if (!this._lmPassiveView() || !this.mapOffsetFixed || !legendmod.mapOffsetFixed)
+            return false;
+        if (!(this._lmCamAt > (this._lmTileChangedAt || 0)) || !Number.isFinite(this.viewX) || !Number.isFinite(this.viewY))
+            return false;
+        if (!(this._lmTileSentX === tx && this._lmTileSentY === ty && (this._lmTileChangedAt || 0) > 0))
+            return false;
+        if (now - (this._lmTileChangedAt || 0) < LM_TILE_CLAMP_MS || now - (this._lmCamMoveAt || this._lmCamAt) < LM_TILE_CLAMP_MS)
+            return false;
+        if (this.staticX == null || this.staticY == null)
+            return false;
+        var wx = this.rawToWorldX(this.viewX), wy = this.rawToWorldY(this.viewY);
+        return Number.isFinite(wx) && Number.isFinite(wy) &&
+            Math.abs(wx - this.staticX) <= LM_TILE_CLAMP_WORLD && Math.abs(wy - this.staticY) <= LM_TILE_CLAMP_WORLD;
+    }
+    /** @param {number[]} raw @param {number} now @returns {boolean} */
     _lmCamAtTarget(raw, now) {
         if (!(this._lmCamAt > 0) || !Number.isFinite(this.viewX) || !Number.isFinite(this.viewY))
             return false;
         if (Math.abs(this.viewX - raw[0]) <= LM_TILE_SETTLED && Math.abs(this.viewY - raw[1]) <= LM_TILE_SETTLED)
             return true;
-        /* Boundary-clamped / corner target: if the server stopped moving the camera near our sent
-         * target while world updates are still arriving, treat it as settled rather than spinning in 'moving'. */
-        return this._lmPassiveView() && this._lmTileSentX === raw[0] && this._lmTileSentY === raw[1] &&
-            (this._lmTileChangedAt || 0) > 0 && now - (this._lmTileChangedAt || 0) >= LM_TILE_CLAMP_MS &&
-            now - (this._lmCamMoveAt || this._lmCamAt) >= LM_TILE_CLAMP_MS &&
-            Math.abs(this.viewX - raw[0]) <= LM_TILE_CLAMP_SPAN && Math.abs(this.viewY - raw[1]) <= LM_TILE_CLAMP_SPAN;
+        return this._lmCamBrClamped(raw[0], raw[1], now);
     }
     /** the server camera on the tile (raw target, default the current one)
      * @param {number[] | null} [raw] @param {number} [now] @returns {boolean} */
@@ -724,9 +743,9 @@ class Spect {
     }
     /** @param {number} [now] @returns {boolean} */
     /* Is the server camera (opcode 17) current? It is at most LM_CAM_FRESH_MS old, or it is a
-     * Full Map tile camera that sits on (or clamped near) the last target sent while the socket is
-     * open and world updates keep coming (LM_TILE_STALE_MS). How often agar.io sends 17 to a camera
-     * that does not move is not measured: if only on change, age alone made stationary tiles stall. */
+     * Full Map tile camera that sits on the last target sent (or boundary-clamped within
+     * LM_TILE_CLAMP_WORLD in Battle Royale) while the socket is open and world updates keep
+     * coming (LM_TILE_STALE_MS). */
     _lmCamFresh(now) {
         if (!(this._lmCamAt > 0))
             return false;
@@ -742,10 +761,7 @@ class Spect {
             Math.abs(this.viewX - this._lmTileSentX) <= LM_TILE_SETTLED && Math.abs(this.viewY - this._lmTileSentY) <= LM_TILE_SETTLED) {
             return true;
         }
-        return Number.isFinite(this._lmTileSentX) && Number.isFinite(this._lmTileSentY) &&
-            (this._lmTileChangedAt || 0) > 0 && now - (this._lmTileChangedAt || 0) >= LM_TILE_CLAMP_MS &&
-            now - (this._lmCamMoveAt || this._lmCamAt) >= LM_TILE_CLAMP_MS &&
-            Math.abs(this.viewX - this._lmTileSentX) <= LM_TILE_CLAMP_SPAN && Math.abs(this.viewY - this._lmTileSentY) <= LM_TILE_CLAMP_SPAN;
+        return this._lmCamBrClamped(this._lmTileSentX, this._lmTileSentY, now);
     }
     /** @returns {number} */
     /* time of the last whole world update (_lmWorldAt, set by updateCells once it is parsed to

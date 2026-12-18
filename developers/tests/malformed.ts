@@ -2567,28 +2567,51 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         const Sp = vm.runInContext('Spect', ctx) as { LM_TILE_Q_MS: number };
         Sp.LM_TILE_Q_MS = 0;
         ctx.lmSpecMode = 'full';
-        const LM = ctx.legendmod as unknown as { mapOffsetFixed: boolean; ghostCells: unknown[] };
+        const LM = ctx.legendmod as unknown as { mapOffsetFixed: boolean; ghostCells: unknown[]; gameMode: string };
         LM.mapOffsetFixed = true;
+        LM.gameMode = ':ffa';
         LM.ghostCells = [];
         const t = mk(ctx, { tile: 0 }) as unknown as FmTile & {
             staticX: number; staticY: number; connectionOpened: boolean; clientKey: number;
             mapOffsetFixed: boolean; _lmOri: string; _lmSameFrame: boolean; _lmOffsetFixedAt: number;
             worldToRawX(v: number): number; worldToRawY(v: number): number;
+            rawToWorldX(v: number): number; rawToWorldY(v: number): number;
             _lmTileRaw(n?: number): number[] | null; _lmTileArrived(r?: number[] | null, n?: number): boolean;
-            _lmTileStateNow(n?: number): string; sendPosition(x: number, y: number): boolean;
+            _lmCamFresh(n?: number): boolean;
+            _lmTileStateNow(n?: number): string; _lmFeedOk(): boolean; _lmCoverageOk(n?: number): boolean;
+            _lmTileChangedAt: number; _lmCamAt: number; _lmCamPrevX: number; _lmCamPrevY: number; _lmCamMoveAt: number;
+            viewX: number; viewY: number; _lmTileSentX: number; _lmTileSentY: number;
         };
         t.staticX = -1473; t.staticY = -2520;
         t.mapOffsetFixed = true; t._lmOri = 'PROVISIONAL'; t._lmSameFrame = false; t._lmOffsetFixedAt = clock;
         t.integrity = true; t.connectionOpened = true; t.clientKey = 1;
         t.worldToRawX = (v: number) => v; t.worldToRawY = (v: number) => v;
-        const immediateRaw = t._lmTileRaw(clock);
-        const rawMovedOk = !!immediateRaw && immediateRaw[0] === -1473 && immediateRaw[1] === -2520;
-        t._lmSameFrame = true; t._lmOri = 'VERIFIED';
+        t.rawToWorldX = (v: number) => v; t.rawToWorldY = (v: number) => v;
+        const camMsg = (vx: number, vy: number) => {
+            const b = new ArrayBuffer(13), d = new DataView(b);
+            d.setUint8(0, 17); d.setFloat32(1, vx, true); d.setFloat32(5, vy, true); d.setFloat32(9, 0.4, true);
+            return { data: b };
+        };
+        /* In :ffa, temporarily empty ghostCells preserves the 5000 ms unverified wait; in :battleroyale it moves at once without poisoning coverage */
+        const ffaEmptyGhostHeld = t._lmTileRaw(clock) === null;
+        LM.gameMode = ':battleroyale';
         t._openedAt = clock - 60000;
-        const camClamped = () => { const b = new ArrayBuffer(13), d = new DataView(b); d.setUint8(0, 17); d.setFloat32(1, -1440, true); d.setFloat32(5, -2485, true); d.setFloat32(9, 0.4, true); return { data: b }; };
         t.socket!.onmessage!(msg(wu16({ recs: [] })));
-        t.socket!.onmessage!(camClamped());
+        t.socket!.onmessage!(camMsg(0, 0));
+        const immediateRaw = t._lmTileRaw(clock);
+        const brProvisionalIsolated = !!immediateRaw && immediateRaw[0] === -1473 && immediateRaw[1] === -2520 &&
+            !t._lmFeedOk() && !t._lmCoverageOk(clock) && t._lmTileStateNow(clock) === 'calibrating';
+        t._lmSameFrame = true; t._lmOri = 'VERIFIED';
+        /* Pre-target camera sample must NOT settle the clamped check */
+        t.socket!.onmessage!(msg(wu16({ recs: [] })));
+        t.socket!.onmessage!(camMsg(-1440, -2485));
         t._lmTileTick(clock);
+        clock += 2000;
+        t.socket!.onmessage!(msg(wu16({ recs: [] })));
+        const preTargetNotSettled = !t._lmCamFresh(clock) && !t._lmTileArrived(null, clock);
+        /* Post-target clamped sample within LM_TILE_CLAMP_WORLD (64) stays live/covering in :battleroyale */
+        clock += 100;
+        t.socket!.onmessage!(camMsg(-1440, -2485));
         let stayedOpen = true;
         for (let step = 1; step <= 140; step++) {
             clock += 100;
@@ -2597,9 +2620,20 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
             if (t.socket!.closed > 0) { stayedOpen = false; break; }
         }
         const liveAfterClamp = stayedOpen && t._lmFresh(clock) && t._lmTileArrived(null, clock) && t._lmTileStateNow(clock) === 'live';
-        check('#317: no-ghost provisional tile moves immediately and clamped outer camera stays live/covering with empty world updates (' +
-            JSON.stringify({ rawMovedOk, stayedOpen, fresh: t._lmFresh(clock), arrived: t._lmTileArrived(null, clock), state: t._lmTileStateNow(clock) }) + ')',
-            rawMovedOk && liveAfterClamp);
+        /* In :ffa, clamped camera > 4 units from target is NOT treated as settled (no cross-mode regression) */
+        LM.gameMode = ':ffa';
+        const ffaStrictSettled = !t._lmTileArrived(null, clock) && !t._lmCamFresh(clock);
+        /* Stationary wrong-position camera (> 64 world units away) in :battleroyale is NOT covering */
+        LM.gameMode = ':battleroyale';
+        clock += 2000;
+        t.socket!.onmessage!(msg(wu16({ recs: [] })));
+        t.socket!.onmessage!(camMsg(-900, -2000));
+        clock += 2000;
+        t.socket!.onmessage!(msg(wu16({ recs: [] })));
+        const wrongPosRejected = !t._lmCamFresh(clock) && !t._lmTileArrived(null, clock) && !t._lmCoverageOk(clock);
+        check('#317: BR-only unverified move/clamp stays isolated, rejects obsolete & wrong-pos cameras, and keeps FFA strict (' +
+            JSON.stringify({ ffaEmptyGhostHeld, brProvisionalIsolated, preTargetNotSettled, liveAfterClamp, ffaStrictSettled, wrongPosRejected }) + ')',
+            ffaEmptyGhostHeld && brProvisionalIsolated && preTargetNotSettled && liveAfterClamp && ffaStrictSettled && wrongPosRejected);
     }
     /* hunt3: onclose resets the reconnect budget of a socket that stayed open over 60 s (its backoff then
      * starts again at 1 s). resetConnectionState, which onclose runs before that check, clears _openedAt
