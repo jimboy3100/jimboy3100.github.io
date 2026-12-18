@@ -17,6 +17,15 @@ function _lmMT(key, en, vars) {
     catch (e) { }
     return window.LMi18n ? window.LMi18n.format(en, vars) : en;
 }
+/* HTML escape of the toast texts. _lmG1e (engine/core/stats/history-badges.js) can load after the master
+ * scripts (the Facebook SDK may call fbAsyncInit early): then LM.utils.escapeHtml, else the same set inline
+ * (owner: utils/html-escape.js) */
+function _lmMEsc(s) {
+    if (typeof window._lmG1e === 'function')
+        return window._lmG1e(s);
+    var e = window.LM && window.LM.utils && window.LM.utils.escapeHtml;
+    return e ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;');
+}
 /* "[Master]:" / "[SERVER]:" in front of a toast, in the chosen language */
 /* "server" for [SERVER], else [Master] */
 function _lmMTag(which) {

@@ -228,7 +228,7 @@
 					$("#helloContainer").attr("data-logged-in", "1");
 					$("#login-google").attr("class", "menu-bar-button");
 					$("#login-facebook").attr("class", "menu-bar-button barf");
-					toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Facebook"])));
+					toastr.info('<b>[' + _lmMEsc(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmMEsc(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Facebook"])));
 				}
             } else {
                 if (!forMulti && f < 3 && !window.loggedIn && !window._lwReconnecting && !window._lwAuthRetrying) {
@@ -521,7 +521,7 @@
             $("#helloContainer").attr("data-logged-in", "1");
             $("#login-facebook").attr("class", "menu-bar-button");
             $("#login-google").attr("class", "menu-bar-button barf");
-            toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
+            toastr.info('<b>[' + _lmMEsc(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmMEsc(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
             _lmSetLoggedIn(true, 'google id token');
         }
 
@@ -678,7 +678,7 @@
                         paccMainRestoreFailed();
                         paccMainMarkFailed();
                         $("#helloContainer").attr("data-logged-in", "0");
-                        toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
+                        toastr.info('<b>[' + _lmMEsc(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmMEsc(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
                     };
                     endStartup();
                     startupOpen = true;
@@ -846,7 +846,7 @@
         paccMainMarkFailed();
         _lmGapiNoLoginShown = true;
         $("#helloContainer").attr("data-logged-in", "0");
-        if (window.toastr) toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
+        if (window.toastr) toastr.info('<b>[' + _lmMEsc(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmMEsc(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
     }
 
     /* the multibox unit of the last Google click (gapi.auth2; spect.js lmMbLoginReq), until answered */
@@ -912,7 +912,7 @@
 				//$(".progress-bar-striped").width("100%");
 				$("#login-facebook").attr("class", "menu-bar-button");
 				$("#login-google").attr("class", "menu-bar-button barf");
-				toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
+				toastr.info('<b>[' + _lmMEsc(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmMEsc(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
 				_lmSetLoggedIn(true, 'google login');
 			}
         }
@@ -1567,7 +1567,7 @@
          * for a burst of logout() calls. */
         if (!window._lmQuietLogout && !askedQuiet && !(Date.now() - (self._lmLogoutToastAt || 0) < 3000)) {
             self._lmLogoutToastAt = Date.now();
-            toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedOut", "Logged out!")));
+            toastr.info('<b>[' + _lmMEsc(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmMEsc(_lmMT("misc.login.loggedOut", "Logged out!")));
         }
 		potionsLogout();
         master.logout();
