@@ -108,7 +108,7 @@ function page(opts) {
         consoleMsgLMMaster: '[Master]',
         _lmMT: (k, en) => k + ':' + en,
         _lmMTag: () => '',
-        _lmG1e: (v) => String(v == null ? '' : v),
+        _lmMEsc: (v) => String(v == null ? '' : v),
         _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
         potionsLogout() { }, fancyCount2: (t) => t.length,
         core: { sendFbToken: (t) => { sent.push(t); }, sendGplusToken() { } },
@@ -485,7 +485,7 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         legendmod: { serverType: 'agario', isLegendWorld: false, play: false, _connectSeq: 1, clientKey: 1, ws, loginConfirmed: false, accessTokenSent: false, isSocketOpen: () => true },
         application: {},
         profiles: [{ nick: 'P1', clanTag: '', skinURL: '' }],
-        lmT: (k) => k, _lmG1e: (s) => String(s), toastr: null, LM: {},
+        lmT: (k) => k, _lmMEsc: (s) => String(s), toastr: null, LM: {},
         lmMbProfileIdx: () => 0, lmMbAccRefresh() { }
     };
     mbCtx['window'] = mbCtx;
