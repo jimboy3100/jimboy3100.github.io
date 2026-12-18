@@ -3875,12 +3875,16 @@ if (groups.on()) {
     const rmSrc = fs.readFileSync(path.join(root, 'core', 'render', 'render-2d-map.js'), 'utf8');
     const spects = [];
     const toasts = [];
+    const pdSym = sourceAst.symbols(fs.readFileSync(path.join(root, 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
     const brLm = {
         gameMode: ':battleroyale', integrity: true, connectionIntegrity: true, isLegendWorld: false, serverType: 'agario',
         ws: 'wss://live.example', _connectSeq: 1, _lmLbSeq: 1, _lmFullMapCrowd: false, mapOffsetFixed: false,
         mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, mapSize: 14142, mapOffset: 7071,
-        battleRoyale: { radius: 4000, targetRadius: 2000, maxRadius: 4000 },
-        isSocketOpen: () => true, _lmConnIs: () => true, _lmSpecLocal: () => false, addSpect() { return brLm._lmSpecReconcile(); }
+        leaderboard: [],
+        battleRoyale: { players: 0, state: 0, joined: false, started: false, radius: 4000, targetRadius: 2000, maxRadius: 4000, shrinkTime: 0, timeLeft: 0, x: 0, y: 0, targetX: 0, targetY: 0 },
+        isSocketOpen: () => true, _lmConnIs: () => true, _lmSpecLocal: () => false,
+        addSpect() { return brLm._lmSpecReconcile(); },
+        handleLeaderboard() { brLm._lmFullMapCrowdCheck(); }
     };
     function BrSpect() { }
     BrSpect.prototype = {};
@@ -3913,6 +3917,9 @@ if (groups.on()) {
     vm.runInContext(scSrc, brCtx);
     vm.runInContext(utSrc, brCtx);
     vm.runInContext(rmSrc, brCtx);
+    const brOps = vm.runInContext('({' + pdSym.members('_lmParseBr178') + ',\n' + pdSym.members('_lmOp178') + '})', brCtx);
+    brLm['_lmParseBr178'] = brOps._lmParseBr178;
+    brLm['_lmOp178'] = brOps._lmOp178;
     brCtx['addFullSpectator'] = (idx) => {
         const plan = brCtx['lmFullMapTilePlan']();
         const t = plan.tiles[idx];
@@ -3968,8 +3975,29 @@ if (groups.on()) {
     const vp1 = drawnVps.find(v => v[0] === 'Viewport# 1'), vp2 = drawnVps.find(v => v[0] === 'Viewport# 2'), vpP1 = drawnVps.find(v => v[0] === 'P1');
     const clippedOk = !!vp1 && vp1[1] === -4000 && vp1[2] === -4000 && vp1[3] === -500 && vp1[4] === -500 &&
         !vp2 && !!vpP1 && vpP1[1] === -4000 && vpP1[4] === 4000;
-    check('#305 Battle Royale Full Map: official mode is enabled, :teams stays off, smaller authoritative bounds constrain tile plan/transform and drawViewPorts clipping', brEnabled && brModeFull && uncachedPreBorder && teamsStillOff && smallAccepted &&
-        smallTileCountOk && smallOpenOk && tileSmallOk && safeZonePreservesPlan && clippedOk, JSON.stringify({ brEnabled, brModeFull, uncachedPreBorder, teamsStillOff, smallAccepted, smallTileCountOk, smallOpenOk, tileSmallOk, safeZonePreservesPlan, clippedOk, tiles: smallPlan && smallPlan.tiles.length, drawnVps }));
+    /* 5. Real opcode 178 drives _lmLbSeq + _lmFullMapCrowdCheck via battleRoyale.players (with empty leaderboard[]) */
+    const mkBr178 = (players) => {
+        const dv = new DataView(new ArrayBuffer(3));
+        dv.setUint8(0, 178);
+        dv.setUint16(1, players, true);
+        return dv;
+    };
+    brLm._connectSeq = 2;
+    brLm._lmFullMapCrowd = undefined;
+    brLm._lmSpecReconcile();
+    const waitPopClosed = spects.length === 0;
+    brLm._lmOp178(mkBr178(90));
+    const op178Opened = brLm._lmLbSeq === 2 && brLm._lmFullMapCrowd === false && brLm.battleRoyale.players === 90 && spects.length === 6;
+    brLm._lmOp178(mkBr178(185));
+    const op178CrowdedClosed = brLm._lmFullMapCrowd === true && spects.length === 0;
+    brLm._lmOp178(mkBr178(175));
+    const op178HysteresisHeld = brLm._lmFullMapCrowd === true && spects.length === 0;
+    brLm._lmOp178(mkBr178(170));
+    const op178Reopened = brLm._lmFullMapCrowd === false && spects.length === 6;
+    check('#305 Battle Royale Full Map: official mode is enabled, :teams stays off, opcode 178 updates crowd gate from battleRoyale.players, bounds constrain tiles/clipping', brEnabled && brModeFull && uncachedPreBorder && teamsStillOff && smallAccepted &&
+        smallTileCountOk && smallOpenOk && tileSmallOk && safeZonePreservesPlan && clippedOk &&
+        waitPopClosed && op178Opened && op178CrowdedClosed && op178HysteresisHeld && op178Reopened, JSON.stringify({ brEnabled, brModeFull, uncachedPreBorder, teamsStillOff, smallAccepted, smallTileCountOk, smallOpenOk, tileSmallOk, safeZonePreservesPlan, clippedOk,
+        waitPopClosed, op178Opened, op178CrowdedClosed, op178HysteresisHeld, op178Reopened, tiles: smallPlan && smallPlan.tiles.length, spectsLen: spects.length }));
 }
 /* CARRY (#137 gap 1, multibox README "Main connection lost, server change"): the real world-session.js
  * members in a vm with stubs: the decision LM._lmMbCarryFor, the connection-level flush with the units

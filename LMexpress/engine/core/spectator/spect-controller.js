@@ -92,17 +92,19 @@
                 this.addSpect();
         },
         /* Full Map only on a server with at most LM_FULLMAP_MAX_PLAYERS players (owner: its 15 extra
-         * connections must not overload a crowded server), counted as the whole agar.io leaderboard
-         * (opcode 53 lists every player; the bots panel counts the same). Once over, it opens again at
-         * LM_FULLMAP_REOPEN_PLAYERS or fewer (no flapping at the limit). _lmFullMapCrowd: undefined
-         * until the first leaderboard of a server, then true / false; the grid is re-checked on crowd
-         * transitions and with missing slots outside retry cooldown. An empty list is a
-         * count only when a whole board of this connection came with nobody in it (opcode 53, _lmLbSeq):
-         * 0 players, the grid may open; stale boards from prior connections never decide. */
+         * connections must not overload a crowded server), counted from the whole agar.io leaderboard
+         * (opcode 53 lists every player) or battleRoyale.players in Battle Royale (opcode 178). Once over,
+         * it opens again at LM_FULLMAP_REOPEN_PLAYERS or fewer (no flapping at the limit). _lmFullMapCrowd:
+         * undefined until the first population packet of a server, then true / false; the grid is re-checked
+         * on crowd transitions and with missing slots outside retry cooldown. An empty list is a count only
+         * when a population packet of this connection arrived (_lmLbSeq): 0 players, the grid may open; stale
+         * counts from prior connections never decide. */
         _lmFullMapCrowdCheck() {
             if (this._lmLbSeq !== (this._connectSeq || 0))
                 return;
-            var n = this.leaderboard ? this.leaderboard.length : 0;
+            var n = this.gameMode === ':battleroyale'
+                ? (this.battleRoyale && Number.isFinite(this.battleRoyale.players) ? this.battleRoyale.players : 0)
+                : (this.leaderboard ? this.leaderboard.length : 0);
             var max = typeof LM_FULLMAP_MAX_PLAYERS === 'number' ? LM_FULLMAP_MAX_PLAYERS : 180;
             var reopen = typeof LM_FULLMAP_REOPEN_PLAYERS === 'number' ? LM_FULLMAP_REOPEN_PLAYERS : 170;
             var crowd = this._lmFullMapCrowd === true ? n > reopen : n > max;

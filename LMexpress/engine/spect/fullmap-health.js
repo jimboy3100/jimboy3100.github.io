@@ -10,9 +10,8 @@
 /* Full Map state per tile, for the console: lmFullMapHealth() counts the tiles per state
  * (Spect._lmTileStateNow: live / moving / calibrating / stalled / connecting / failed / refused /
  * captcha) and lists them; perTile ages are ms (-1: none yet). crowd / reason: the grid is held
- * closed (LM._lmSpecReconcile) by the player limit (LM._lmFullMapCrowdCheck), by Teams / Battle
- * Royale, by a replay or Practice (no game server) or until the main border is known, so the
- * planned tiles are not open. A replay or Practice showed 15 planned with no tile and no reason.
+ * closed (LM._lmSpecReconcile) by the player limit (LM._lmFullMapCrowdCheck), by Teams, by a replay
+ * or Practice (no game server) or until the main border is known, so the planned tiles are not open.
  * Four different tests, counted and listed per tile (perTile connected / calibrated / covers /
  * contributes), each the predicate the code that uses it runs; they are not the same:
  * - connected: the socket is open (isSocketOpen).
@@ -44,7 +43,7 @@ window.lmFullMapHealth = function () {
     if (plan && LM && typeof LM._lmSpecLocal === 'function' && LM._lmSpecLocal())
         h.reason = 'replay or Practice (no game server)';
     else if (plan && LM && typeof LM._lmFullMapModeOff === 'function' && LM._lmFullMapModeOff())
-        h.reason = 'Teams / Battle Royale';
+        h.reason = 'Teams';
     /* A1: the grid held closed on a private server, the mode kept (LM._lmSpecReconcile) */
     else if (plan && LM && (!LM.integrity || LM.serverType === 'sigmally' || LM.serverType === 'senpa' ||
         LM.serverType === 'raga' || LM.serverType === 'deltio' || (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws))))

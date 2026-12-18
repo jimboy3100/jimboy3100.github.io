@@ -2549,6 +2549,9 @@
                 window._lmLive?.competitionBR?.(this, 'state', br178.players);
             if (this === window.legendmod && window._brUpdateSection)
                 window._brUpdateSection();
+            /* #305: Battle Royale reports population in opcode 178 rather than opcode 53/54,
+             * so this connection's player count is current here before handleLeaderboard runs _lmFullMapCrowdCheck. */
+            this._lmLbSeq = this._connectSeq || 0;
             this.handleLeaderboard();
         },
         _lmOp179(data) {
