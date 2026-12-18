@@ -60,6 +60,12 @@
         return;
     }
     var headers = window.LMagarioheaders;
+    function _lmSetLoggedIn(loggedIn, why) {
+        if (typeof window.lmIdentitySet === 'function')
+            window.lmIdentitySet({ loggedIn: loggedIn }, why);
+        else
+            window.loggedIn = loggedIn;
+    }
     var l = false;
     var f = 0;
     /* The Facebook SDK. l: ready (fbAsyncInit ran, once: our FB.init, the login popup works; also when the
@@ -237,7 +243,7 @@
                     paccMainForget();
                     master.doLoginWithFB(accessToken, response.authResponse.expiresIn, response.authResponse.userID);
                     paccMainAcceptRestored(restore);
-                    window.lmIdentitySet({ loggedIn: true }, 'facebook login');
+                    _lmSetLoggedIn(true, 'facebook login');
                     self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function (images) {
                         var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                         if (nowAuthGen !== fbLiveGen || options.loginIntent !== "1" || options.context !== "facebook")
@@ -261,7 +267,7 @@
                     /* logout first: it bumps authGeneration (here and in master.logout()), so a
                      * popup opened before it always had its answer dropped as stale */
                     self.logout();
-                    window.lmIdentitySet({ loggedIn: false }, 'facebook relogin');
+                    _lmSetLoggedIn(false, 'facebook relogin');
                     self.facebookRelogin();
                 }
             }
@@ -590,7 +596,7 @@
             $("#login-facebook").attr("class", "menu-bar-button");
             $("#login-google").attr("class", "menu-bar-button barf");
             toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
-            window.lmIdentitySet({ loggedIn: true }, 'google id token');
+            _lmSetLoggedIn(true, 'google id token');
         }
         /* google.accounts.id set up with a login hint ('' none) and auto select; set up again (the last
          * set-up counts) only when one of them changes */
@@ -1017,7 +1023,7 @@
                 $("#login-facebook").attr("class", "menu-bar-button");
                 $("#login-google").attr("class", "menu-bar-button barf");
                 toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
-                window.lmIdentitySet({ loggedIn: true }, 'google login');
+                _lmSetLoggedIn(true, 'google login');
             }
         }
     }
@@ -1973,8 +1979,9 @@
             _lmSetProfileName(firstName);
             $("#UserProfileUID1").val(facebookID);
             $("#replayuid").val(facebookID);
-            if (userid == facebookID) {
-                setLevelProgressBar();
+            if (window.userid == facebookID) {
+                if (typeof setLevelProgressBar === 'function')
+                    setLevelProgressBar();
             }
             userfirstname = firstName;
             userlastname = lastName;
@@ -2019,8 +2026,9 @@
         _lmSetProfileName(GgProfileName);
         $("#UserProfileUID1").val(GgUID);
         $("#replayuid").val(GgUID);
-        if (GgUID && userid == GgUID) {
-            setLevelProgressBar();
+        if (GgUID && window.userid == GgUID) {
+            if (typeof setLevelProgressBar === 'function')
+                setLevelProgressBar();
         }
         userfirstname = GgProfileName;
         userid = GgUID;
@@ -2037,8 +2045,9 @@
         _lmSetProfileName(GgProfileName);
         $("#UserProfileUID1").val(GgUID);
         $("#replayuid").val(GgUID);
-        if (userid == GgUID) {
-            setLevelProgressBar();
+        if (window.userid == GgUID) {
+            if (typeof setLevelProgressBar === 'function')
+                setLevelProgressBar();
         }
         userfirstname = GgProfileName;
         userid = GgUID;

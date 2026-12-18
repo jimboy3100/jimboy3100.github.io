@@ -18,6 +18,12 @@
      * quiet retry per NET_OFFLINE_RETRY_MS, and the network coming back ('online', profiler.js ->
      * _lmNetworkBack) reconnects at once */
     var NET_OFFLINE_RETRY_MS = 15000;
+    function _lmSetLoggedIn(loggedIn, why) {
+        if (typeof window.lmIdentitySet === 'function')
+            window.lmIdentitySet({ loggedIn: loggedIn }, why);
+        else
+            window.loggedIn = loggedIn;
+    }
     function _lmRecordMasterHist(gen, tok) {
         var lm = self.legendmod;
         if (lm && Array.isArray(lm._lmAttemptHist) && (lm._lmAttemptHistGen == null || lm._lmAttemptHistGen === gen)) {
@@ -1293,7 +1299,7 @@
             if (dropToken) {
                 var droppedToken = this.accessToken;
                 this.accessToken = null;
-                window.lmIdentitySet({ loggedIn: false }, 'token dropped');
+                _lmSetLoggedIn(false, 'token dropped');
                 /*
                  * Reason 14/15: the token expired, but the Google/FB session is
                  * usually still valid (Delta requests a refresh here). Get a fresh
@@ -1317,7 +1323,7 @@
                         return;
                     }
                     if (ok) {
-                        window.lmIdentitySet({ loggedIn: true }, 'token refreshed');
+                        _lmSetLoggedIn(true, 'token refreshed');
                         if (window.legendmod)
                             window.legendmod.accessTokenSent = false;
                         refreshMaster.login();
@@ -1833,7 +1839,7 @@
             window._lwReconnecting = false;
             this._unexpectedFails = 0;
             console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " logout called, not reconnecting");
-            window.lmIdentitySet({ loggedIn: false }, 'master logout');
+            _lmSetLoggedIn(false, 'master logout');
         },
         setUI() {
             var chat = this;

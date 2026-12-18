@@ -109,14 +109,17 @@ function page(opts) {
         _lmMT: (k, en) => k + ':' + en,
         _lmMTag: () => '',
         _lmG1e: (v) => String(v == null ? '' : v),
-        /* agar-identity.js's owner of the account identity (STATE-9a): writes the names onto the page */
-        lmIdentitySet: (partial) => { const keys = Object.keys(partial); for (const k of keys)
-            s[k] = partial[k]; return keys; },
         _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
-        setLevelProgressBar() { }, potionsLogout() { }, fancyCount2: (t) => t.length,
+        potionsLogout() { }, fancyCount2: (t) => t.length,
         core: { sendFbToken: (t) => { sent.push(t); }, sendGplusToken() { } },
         legendmod: { loginConfirmed: false, accessTokenSent: false, serverType: 'agario' }
     };
+    if (!opts.noIdentity) {
+        /* agar-identity.js's owner of the account identity (STATE-9a): writes the names onto the page */
+        s['lmIdentitySet'] = (partial) => { const keys = Object.keys(partial); for (const k of keys)
+            s[k] = partial[k]; return keys; };
+        s['setLevelProgressBar'] = () => { };
+    }
     s['window'] = s;
     s['self'] = s;
     if (opts.fb === 'before')
@@ -1065,6 +1068,38 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const pots = user['potions'];
     check('    ... agar-auth.js defines the reset on agar.io too, and it empties the old account: level, XP, coins, potions, rewards, quests, the identity\'s level', defined && !rerr && user['level'] === 0 && user['xp'] === 0 && user['coins'] === 0 && Object.keys(pots).length === 0 &&
         user['rewards'].length === 0 && user['quests'].length === 0 && user['displayName'] === '' && ids['agarioLEVEL'] === 0 && ids['agarioUID'] === '', JSON.stringify({ defined, rerr, user, ids }));
+}
+/* Early OAuth before core-06.js (agar-identity.js lmIdentitySet) or core-07.js (setLevelProgressBar) runs:
+ * play.html loads master-oauth.js and injects facebook-jssdk before core-06.js, so FB.getLoginStatus -> init()
+ * can resolve while window.lmIdentitySet is still undefined. */
+{
+    const e = page({ fb: 'before', noIdentity: true, stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+    e.s['userid'] = '42';
+    let initErr = '', meErr = '', logoutErr = '';
+    try {
+        nth(e.fb.statuses, 0, 'FB.getLoginStatus').cb(ok('early-tok', 3600));
+    }
+    catch (err) {
+        initErr = String(err);
+    }
+    const loggedAtInit = e.s['loggedIn'];
+    try {
+        const meCb = e.fb.apiCbs.find((c) => c.p === '/me');
+        if (meCb)
+            meCb.cb({ id: '42', first_name: 'Early', last_name: 'User', gender: '' });
+    }
+    catch (err) {
+        meErr = String(err);
+    }
+    try {
+        e.s['_isUserManualLogout'] = true;
+        call(e, 'logout');
+        e.s['_isUserManualLogout'] = false;
+    }
+    catch (err) {
+        logoutErr = String(err);
+    }
+    check('9b2. early Facebook login before core-06.js/core-07.js: init(), doFB() and logout() do not throw when lmIdentitySet/setLevelProgressBar are absent yet', !initErr && !meErr && !logoutErr && loggedAtInit === true && e.s['loggedIn'] === false && e.m().accessToken === null && hello(e) === '0', JSON.stringify({ initErr, meErr, logoutErr, loggedAtInit, loggedAfterLogout: e.s['loggedIn'], tok: e.m().accessToken, hello: hello(e) }));
 }
 /* 9c. (owner 2026-12-16) The menu showed Play As Guest alone, no Login And Play, the Google / Facebook panel always
  * shown: the loaders on agar.io ran their saved play.html of the release before (the single Play button of #240)

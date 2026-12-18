@@ -98,7 +98,7 @@ interface Page {
 }
 /* opts.fb: 'before' (the SDK was in the page before master-oauth.js ran), 'none' (not yet);
  * opts.stored: the saved login (storeObjectInfo) of a returning player; opts.host: the page's host */
-function page(opts: { fb: 'before' | 'none'; stored?: Record<string, unknown>; pacc?: Record<string, unknown>; host?: string; bootStatus?: Record<string, unknown>; boot?: Record<string, unknown> }): Page {
+function page(opts: { fb: 'before' | 'none'; stored?: Record<string, unknown>; pacc?: Record<string, unknown>; host?: string; bootStatus?: Record<string, unknown>; boot?: Record<string, unknown>; noIdentity?: boolean }): Page {
     let now = 1e6, tid = 0;
     const timers: Page['timers'] = [], toasts: Toast[] = [], logs: string[] = [], attrs: Record<string, string> = {}, sent: string[] = [];
     const storage = new Map<string, string>(), scripts: PageEl[] = [], els: Record<string, PageEl> = {};
@@ -137,13 +137,16 @@ function page(opts: { fb: 'before' | 'none'; stored?: Record<string, unknown>; p
         _lmMT: (k: string, en: string) => k + ':' + en,
         _lmMTag: () => '',
         _lmG1e: (v: unknown) => String(v == null ? '' : v),
-        /* agar-identity.js's owner of the account identity (STATE-9a): writes the names onto the page */
-        lmIdentitySet: (partial: Record<string, unknown>) => { const keys = Object.keys(partial); for (const k of keys) s[k] = partial[k]; return keys; },
         _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
-        setLevelProgressBar() { }, potionsLogout() { }, fancyCount2: (t: string) => t.length,
+        potionsLogout() { }, fancyCount2: (t: string) => t.length,
         core: { sendFbToken: (t: string) => { sent.push(t); }, sendGplusToken() { } },
         legendmod: { loginConfirmed: false, accessTokenSent: false, serverType: 'agario' }
     };
+    if (!opts.noIdentity) {
+        /* agar-identity.js's owner of the account identity (STATE-9a): writes the names onto the page */
+        s['lmIdentitySet'] = (partial: Record<string, unknown>) => { const keys = Object.keys(partial); for (const k of keys) s[k] = partial[k]; return keys; };
+        s['setLevelProgressBar'] = () => { };
+    }
     s['window'] = s; s['self'] = s;
     if (opts.fb === 'before') s['FB'] = fb;
     /* the loader's boot status (_lmBootStatus) and LM.boot when the page's boot failed */
@@ -1078,6 +1081,25 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         defined && !rerr && user['level'] === 0 && user['xp'] === 0 && user['coins'] === 0 && Object.keys(pots).length === 0 &&
         (user['rewards'] as unknown[]).length === 0 && (user['quests'] as unknown[]).length === 0 && user['displayName'] === '' && ids['agarioLEVEL'] === 0 && ids['agarioUID'] === '',
         JSON.stringify({ defined, rerr, user, ids }));
+}
+
+/* Early OAuth before core-06.js (agar-identity.js lmIdentitySet) or core-07.js (setLevelProgressBar) runs:
+ * play.html loads master-oauth.js and injects facebook-jssdk before core-06.js, so FB.getLoginStatus -> init()
+ * can resolve while window.lmIdentitySet is still undefined. */
+{
+    const e = page({ fb: 'before', noIdentity: true, stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+    e.s['userid'] = '42';
+    let initErr = '', meErr = '', logoutErr = '';
+    try { nth(e.fb.statuses, 0, 'FB.getLoginStatus').cb(ok('early-tok', 3600)); } catch (err) { initErr = String(err); }
+    const loggedAtInit = e.s['loggedIn'];
+    try {
+        const meCb = e.fb.apiCbs.find((c) => c.p === '/me');
+        if (meCb) meCb.cb({ id: '42', first_name: 'Early', last_name: 'User', gender: '' });
+    } catch (err) { meErr = String(err); }
+    try { e.s['_isUserManualLogout'] = true; call(e, 'logout'); e.s['_isUserManualLogout'] = false; } catch (err) { logoutErr = String(err); }
+    check('9b2. early Facebook login before core-06.js/core-07.js: init(), doFB() and logout() do not throw when lmIdentitySet/setLevelProgressBar are absent yet',
+        !initErr && !meErr && !logoutErr && loggedAtInit === true && e.s['loggedIn'] === false && e.m().accessToken === null && hello(e) === '0',
+        JSON.stringify({ initErr, meErr, logoutErr, loggedAtInit, loggedAfterLogout: e.s['loggedIn'], tok: e.m().accessToken, hello: hello(e) }));
 }
 
 /* 9c. (owner 2026-12-16) The menu showed Play As Guest alone, no Login And Play, the Google / Facebook panel always
