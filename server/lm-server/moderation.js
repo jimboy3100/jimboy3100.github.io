@@ -24,9 +24,13 @@ exports.subjectUid = subjectUid;
 exports.adminInputUid = adminInputUid;
 exports.decodeLegacyList = decodeLegacyList;
 exports.ensureSchema = ensureSchema;
+exports.inTransaction = inTransaction;
 exports.header = header;
 exports.sameKey = sameKey;
 exports.isRecord = isRecord;
+exports.requestIp = requestIp;
+exports.readCappedBody = readCappedBody;
+exports.makeRateLimiter = makeRateLimiter;
 exports.importLegacy = importLegacy;
 exports.createModeration = createModeration;
 const crypto = require("crypto");
@@ -190,6 +194,46 @@ function sameKey(given, key) {
 }
 function isRecord(v) {
     return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+/** The client address for the in-memory rate limit: X-Real-IP only when the socket is loopback (the proxy on this host sets it). */
+function requestIp(req) {
+    const sock = req.socket.remoteAddress || '';
+    const local = sock === '127.0.0.1' || sock === '::1' || sock === '::ffff:127.0.0.1';
+    return local ? String(req.headers['x-real-ip'] || sock) : sock;
+}
+/** Collect a request body up to limit bytes: onBody gets the text at the end; past limit, onTooLarge runs once, the request is destroyed and onBody never runs. */
+function readCappedBody(req, limit, onTooLarge, onBody) {
+    const chunks = [];
+    let size = 0, tooLarge = false;
+    req.on('data', (c) => {
+        size += c.length;
+        if (size > limit) {
+            tooLarge = true;
+            onTooLarge();
+            req.destroy();
+            return;
+        }
+        chunks.push(c);
+    });
+    req.on('end', () => {
+        if (tooLarge)
+            return;
+        onBody(Buffer.concat(chunks).toString('utf8'));
+    });
+}
+/** Fixed-window in-memory rate limiter: true once a key has made more than max requests in windowMs; a full map is cleared. */
+function makeRateLimiter(windowMs, mapMax, now) {
+    return (map, key, max) => {
+        const t = now();
+        let e = map.get(key);
+        if (!e || t - e.start > windowMs) {
+            if (map.size >= mapMax)
+                map.clear();
+            e = { start: t, n: 0 };
+            map.set(key, e);
+        }
+        return ++e.n > max;
+    };
 }
 function digestOf(...parts) {
     return crypto.createHash('sha256').update(parts.join('\u0000')).digest('hex');

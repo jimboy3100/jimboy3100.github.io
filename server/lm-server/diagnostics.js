@@ -2530,21 +2530,6 @@ function ensureSchema(db) {
         db.exec("ALTER TABLE diag_incidents ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'");
     db.exec('CREATE INDEX IF NOT EXISTS diag_incidents_merged_idx ON diag_incidents(merged_into)');
 }
-function inTransaction(db, fn) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-        const out = fn();
-        db.exec('COMMIT');
-        return out;
-    }
-    catch (err) {
-        try {
-            db.exec('ROLLBACK');
-        }
-        catch (e) { /* already rolled back */ }
-        throw err;
-    }
-}
 function createDiagnostics(db, opts) {
     ensureSchema(db);
     const now = opts.now || Date.now;
@@ -2608,17 +2593,7 @@ function createDiagnostics(db, opts) {
         }
         return meta('writesToday') < WRITES_PER_DAY;
     };
-    const limited = (map, key, max) => {
-        const t = now();
-        let e = map.get(key);
-        if (!e || t - e.start > RATE_WINDOW_MS) {
-            if (map.size >= RATE_MAP_MAX)
-                map.clear();
-            e = { start: t, n: 0 };
-            map.set(key, e);
-        }
-        return ++e.n > max;
-    };
+    const limited = (0, moderation_1.makeRateLimiter)(RATE_WINDOW_MS, RATE_MAP_MAX, now);
     const addressKey = (ip) => crypto.createHash('sha256').update(salt + ip).digest('hex').slice(0, 16);
     function suppressed(r, build, t) {
         if (r.status !== 'ignored')
@@ -2841,7 +2816,7 @@ function createDiagnostics(db, opts) {
         sessionRefresh: db.prepare('UPDATE diag_sessions SET last_at = ? WHERE incident = ? AND session = ?')
     };
     function ingest(b) {
-        return inTransaction(db, () => {
+        return (0, moderation_1.inTransaction)(db, () => {
             const t = now();
             if (intakeSql.batchSeen.get(b.batchId)) {
                 addMeta('duplicateBatches', 1);
@@ -3346,7 +3321,7 @@ function createDiagnostics(db, opts) {
      *  known yet is never cut off: the delete waits for its reconciliation (409). A new report of the same fault
      *  is collected again as a new incident, and a later create finds an earlier issue by its marker first. */
     function remove(r) {
-        return inTransaction(db, () => {
+        return (0, moderation_1.inTransaction)(db, () => {
             const p = pubRow(r.id);
             if (p && (p.state === 'uncertain' || p.state === 'reconcile'))
                 return { status: 409, body: { error: 'a GitHub create is not confirmed yet', code: 'pending' } };
@@ -3372,7 +3347,7 @@ function createDiagnostics(db, opts) {
         const build = typeof body['build'] === 'string' && /^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(body['build']) ? body['build'] : '';
         const issue = Number(body['issue']);
         const t = now();
-        return inTransaction(db, () => {
+        return (0, moderation_1.inTransaction)(db, () => {
             switch (action) {
                 case 'approve': {
                     if (r.private_review)
@@ -3655,7 +3630,7 @@ function createDiagnostics(db, opts) {
     /** Publish the approved incidents (or, with autoPublish, the candidates): idempotent by marker, budgeted,
      *  pausable, one run at a time (in this process a flag, across processes a lease in diag_meta). */
     let publishing = false;
-    const takeLease = () => inTransaction(db, () => {
+    const takeLease = () => (0, moderation_1.inTransaction)(db, () => {
         if (meta('publisherLease') > now())
             return false;
         setMeta('publisherLease', now() + LEASE_MS);
@@ -3687,7 +3662,7 @@ function createDiagnostics(db, opts) {
     /* an issue that exists on GitHub (created now, or found by its marker): the mapping is recorded, and a newer
      * admin decision (another issue linked, ignored, resolved, merged) is never overwritten (#254 BGI-R01) */
     function recordIssue(id, number, action, created) {
-        inTransaction(db, () => {
+        (0, moderation_1.inTransaction)(db, () => {
             db.prepare("UPDATE diag_publish SET state = 'done', issue_number = ?, at = ? WHERE incident = ?").run(number, now(), id);
             const r = row(id);
             if (!r)
@@ -3860,7 +3835,7 @@ function createDiagnostics(db, opts) {
                 return refuse(502, 'pending', 'GitHub did not confirm the create; its marker is searched before any retry');
             /* not created (budget, a GitHub failure before the create, a newer decision): no approval waits for a later run */
             if (p && p.state === 'approved')
-                inTransaction(db, () => { retireQueued(id, 'not created now'); });
+                (0, moderation_1.inTransaction)(db, () => { retireQueued(id, 'not created now'); });
             if (out.skipped.some(s => /budget/.test(s)))
                 return refuse(429, 'budget', 'the daily GitHub budget is used up');
             return refuse(502, 'failed', 'GitHub did not create the issue');
@@ -3910,7 +3885,7 @@ function createDiagnostics(db, opts) {
      *  issue or an unreconciled GitHub write; the queue, session and audit rows of an expired incident with it. */
     function expire() {
         const t = now(), cutoff = t - INCIDENT_KEEP_MS;
-        return inTransaction(db, () => {
+        return (0, moderation_1.inTransaction)(db, () => {
             const batches = Number(db.prepare('DELETE FROM diag_batches WHERE at < ?').run(t - BATCH_KEEP_MS).changes);
             const sessions = Number(db.prepare('DELETE FROM diag_sessions WHERE last_at < ?').run(t - SESSION_KEEP_MS).changes);
             /* a member whose canonical is gone is its own canonical again */

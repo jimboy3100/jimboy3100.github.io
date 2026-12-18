@@ -317,6 +317,16 @@ const stmtUpsertProfile = db.prepare(`
     last_name = COALESCE(NULLIF(excluded.last_name, ''), player_profiles.last_name),
     last_seen = unixepoch()
 `);
+function upsertProfile(playerId, data, nickname) {
+    stmtUpsertProfile.run({
+        player_id: playerId,
+        agario_uid: sanitize(data.agarioUID, 200),
+        aid: sanitize(data.AID, 200),
+        first_name: sanitize(data.userfirstname, 100),
+        last_name: sanitize(data.userlastname, 100),
+        first_nickname: nickname
+    });
+}
 const stmtCreateSession = db.prepare(`
   INSERT INTO player_sessions (player_id, ws_session_id, connected_at, ip_address, country)
   VALUES (@player_id, @ws_session_id, unixepoch(), @ip_address, @country)
@@ -1713,14 +1723,7 @@ const updateHistoryTransaction = db.transaction((info, data, sid, clientIP, coun
         info.lastServer = server;
         info.lastIsPlaying = isPlaying;
         // Upsert player profile
-        stmtUpsertProfile.run({
-            player_id: playerId,
-            agario_uid: sanitize(data.agarioUID, 200),
-            aid: sanitize(data.AID, 200),
-            first_name: sanitize(data.userfirstname, 100),
-            last_name: sanitize(data.userlastname, 100),
-            first_nickname: nickname
-        });
+        upsertProfile(playerId, data, nickname);
         // Create history session
         const result = stmtCreateSession.run({
             player_id: playerId,
@@ -1780,14 +1783,7 @@ const updateHistoryTransaction = db.transaction((info, data, sid, clientIP, coun
         }
         // Update profile last_seen
         if (events.length > 0) {
-            stmtUpsertProfile.run({
-                player_id: playerId,
-                agario_uid: sanitize(data.agarioUID, 200),
-                aid: sanitize(data.AID, 200),
-                first_name: sanitize(data.userfirstname, 100),
-                last_name: sanitize(data.userlastname, 100),
-                first_nickname: nickname
-            });
+            upsertProfile(playerId, data, nickname);
         }
         info.lastNickname = nickname;
         info.lastServer = server;

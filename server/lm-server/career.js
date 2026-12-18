@@ -391,21 +391,6 @@ function ensureSchema(db) {
         db.exec('ALTER TABLE career_profiles ADD COLUMN withdrawn INTEGER NOT NULL DEFAULT 0');
     db.prepare("INSERT INTO career_meta(name, value) VALUES ('schema', ?) ON CONFLICT(name) DO UPDATE SET value = MAX(value, excluded.value)").run(exports.STORE_VERSION);
 }
-function inTransaction(db, fn) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-        const out = fn();
-        db.exec('COMMIT');
-        return out;
-    }
-    catch (err) {
-        try {
-            db.exec('ROLLBACK');
-        }
-        catch (e) { /* already rolled back */ }
-        throw err;
-    }
-}
 const PROFILE_COLS = 'acct, public_id, public, nick, ranked, friends, hide, withdrawn';
 /** the category names of a hide mask */
 function hiddenOf(mask) {
@@ -422,17 +407,7 @@ function createCareer(db, opts) {
     const perAddress = new Map();
     const cache = new Map();
     let minute = { start: 0, n: 0 };
-    const limited = (map, key, max) => {
-        const t = now();
-        let e = map.get(key);
-        if (!e || t - e.start > RATE_WINDOW_MS) {
-            if (map.size >= RATE_MAP_MAX)
-                map.clear();
-            e = { start: t, n: 0 };
-            map.set(key, e);
-        }
-        return ++e.n > max;
-    };
+    const limited = (0, moderation_1.makeRateLimiter)(RATE_WINDOW_MS, RATE_MAP_MAX, now);
     const acctOf = (account) => crypto.createHash('sha256').update(opts.salt + '|' + account).digest('hex').slice(0, 40);
     const scopeHash = (scope) => crypto.createHash('sha256').update(opts.salt + '|scope|' + scope).digest('hex').slice(0, 32);
     /* the verified account of a request (the gate's header), or null */
@@ -521,7 +496,7 @@ function createCareer(db, opts) {
         return res;
     }
     function syncWrite(acct, b, t0) {
-        return inTransaction(db, () => {
+        return (0, moderation_1.inTransaction)(db, () => {
             /* LL-R03: a deleted career stays deleted until its owner enrols again; what was before the delete stays out */
             const tomb = db.prepare('SELECT at, active FROM career_deleted WHERE acct = ?').get(acct);
             if (tomb && Number(tomb.active) && !b.enrol)
@@ -679,7 +654,7 @@ function createCareer(db, opts) {
                 hide |= exports.HIDE_BITS[c];
             }
         }
-        return inTransaction(db, () => {
+        return (0, moderation_1.inTransaction)(db, () => {
             const old = profileOf(acct, true);
             /* #259 LL-R35: a withdrawal is the account's, not one device's: no publication (another device's automatic one
              * after its sync, a reload) brings the profile back; only an explicit enrolment (a sync with enrol) ends it */
@@ -702,7 +677,7 @@ function createCareer(db, opts) {
      * place is kept (each player's rank history, ties at any place whole); the public season pages show the first
      * RESULTS_KEPT. Bounded by the ranked profiles of the season, once per season and category, in the hourly job. */
     function archiveOne(season, category, t0) {
-        return inTransaction(db, () => {
+        return (0, moderation_1.inTransaction)(db, () => {
             if (db.prepare('SELECT 1 AS x FROM career_seasons WHERE season = ? AND category = ?').get(season, category))
                 return 0;
             const value = category === 'trophies' ? 's.trophies' : 's.days', at = category === 'trophies' ? 's.trophies_at' : 's.days_at';
@@ -1039,7 +1014,7 @@ function createCareer(db, opts) {
         if (!(0, moderation_1.isRecord)(j) || ['add', 'remove', 'block', 'unblock'].indexOf(String(j['op'])) < 0 || !isPublicId(j['id']))
             return { status: 400, body: { error: 'op or id' } };
         const op = String(j['op']), id = j['id'];
-        return inTransaction(db, () => {
+        return (0, moderation_1.inTransaction)(db, () => {
             const me = profileOf(acct, true), other = byPublicId(id);
             if (!other || other.acct === acct)
                 return { status: 404, body: { error: 'not found' } };
@@ -1160,7 +1135,7 @@ function createCareer(db, opts) {
         };
     }
     function deleteAll(acct) {
-        inTransaction(db, () => {
+        (0, moderation_1.inTransaction)(db, () => {
             for (const t of ['career_profiles', 'career_coverage', 'career_lives', 'career_awards', 'career_days', 'career_stats', 'career_dc', 'career_batches', 'career_results'])
                 db.prepare('DELETE FROM ' + t + ' WHERE acct = ?').run(acct);
             /* friendships both ways and blocks: nothing of the account stays */
