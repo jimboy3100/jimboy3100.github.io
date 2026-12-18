@@ -344,6 +344,14 @@
             searchPlayer(str);
         }
     }
+    function searchDone() {
+        $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+        if (typeof window.hideSearchHud === 'function')
+            window.hideSearchHud();
+        if (typeof window.showMenu2 === 'function')
+            window.showMenu2();
+        return true;
+    }
     /* a ws:// or wss:// address that is no IPv4:port (those keep the arena scan of findIP): the
      * address is connected (#server-connect, which also opens a private room), never searched for as
      * a nickname with server hops (#146 LM-SEARCH-05) @param {string} str */
@@ -366,12 +374,7 @@
         /* gameServerAddress accepts lowercase schemes; preserve every byte after the scheme. */
         $('#server-ws').val(str.replace(/^wss?:\/\//i, function (scheme) { return scheme.toLowerCase(); }));
         $('#server-connect').click();
-        $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-        if (typeof window.hideSearchHud === 'function')
-            window.hideSearchHud();
-        if (typeof window.showMenu2 === 'function')
-            window.showMenu2();
-        return true;
+        return searchDone();
     }
     /* Only the legacy bare arena envelope is unwrapped. A direct endpoint's
      * path/query may itself contain "live-arena-" or ".agar.io". */
@@ -402,12 +405,7 @@
         if (window.master)
             window.master.setServerToken(sipToken(sipValue));
         $('#server-join').click();
-        $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-        if (typeof window.hideSearchHud === 'function')
-            window.hideSearchHud();
-        if (typeof window.showMenu2 === 'function')
-            window.showMenu2();
-        return true;
+        return searchDone();
     }
     /** @param {string} str */
     function searchTKHandler(str) {
@@ -422,12 +420,7 @@
         else
             joinToken(String(link[2]));
         realmodereturn();
-        $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-        if (typeof window.hideSearchHud === 'function')
-            window.hideSearchHud();
-        if (typeof window.showMenu2 === 'function')
-            window.showMenu2();
-        return true;
+        return searchDone();
     }
     function realmodereturn() {
         if (window.master)

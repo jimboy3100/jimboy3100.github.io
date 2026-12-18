@@ -23,6 +23,13 @@
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme: () => Partial<LmShopTheme> = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
 
+    function reenableDeals(refresh?: boolean) {
+        if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+            LM.shop.setDealButtonsEnabled(true);
+        }
+        if (refresh && LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
+    }
+
     /* owner: deal-utils.js (LM.shop._showDealBuyConfirmationModal, window alias), loaded before this
      * file; onConfirm runs only after its Confirm button, never without a confirmation. */
     /** @param {string} title @param {string | null} priceText @param {() => void} onConfirm */
@@ -1302,10 +1309,7 @@
             function reenableDealButtons() {
                 if (dealReleased) return;
                 dealReleased = true;
-                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
-                    LM.shop.setDealButtonsEnabled(true);
-                }
-                if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
+                reenableDeals(true);
             }
 
             toastr.info(lmShopMsg('shop', 'lmx.sd.sendingPurchase'));
@@ -1407,9 +1411,7 @@
             } catch (error) {
                 console.error('[SHOP] Official offer purchase failed:', error);
                 toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.bundleSendFailed'));
-                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
-                    LM.shop.setDealButtonsEnabled(true);
-                }
+                reenableDeals();
                 return;
             }
 
@@ -1417,10 +1419,7 @@
             var timer = setTimeout(function() {
                 if (window._dealBundleTimeout !== timer) return;
                 window._dealBundleTimeout = null;
-                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
-                    LM.shop.setDealButtonsEnabled(true);
-                }
-                if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
+                reenableDeals(true);
             }, 10000);
             window._dealBundleTimeout = timer;
         });
@@ -1454,7 +1453,7 @@
              * is reported once, by the owner (failMsg: the request was not sent) */
             var sent = window.useConfiguredBoost(productId, { unlisted: true, failMsg: lmShopMsg('shop', 'lmx.sd.boostFailed') });
             if (!sent) {
-                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) { LM.shop.setDealButtonsEnabled(true); }
+                reenableDeals();
                 return;
             }
 
@@ -1462,10 +1461,7 @@
             var timer = setTimeout(function() {
                 if (window._boostTimeout !== timer) return;
                 window._boostTimeout = null;
-                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
-                    LM.shop.setDealButtonsEnabled(true);
-                }
-                if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
+                reenableDeals(true);
             }, 10000);
             window._boostTimeout = timer;
         });

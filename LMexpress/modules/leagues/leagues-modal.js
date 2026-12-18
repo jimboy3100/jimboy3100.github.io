@@ -349,10 +349,7 @@
             return;
         if (window._leaguesRequestState === 'loading')
             return;
-        if (window._leaguesTimeoutTimer) {
-            clearTimeout(window._leaguesTimeoutTimer);
-            window._leaguesTimeoutTimer = null;
-        }
+        clearLeaguesTimeout();
         window._leaguesRequestState = 'idle';
         if (!_hasUsableCurrentLeaguesCache())
             window._renderCurrentLeaguesRequestState('⏳', _lmUE('lmx.ui.pleaseWait'));
@@ -880,10 +877,7 @@
         window._lmLeaguesResetTimer = resetTimer;
         // Start a new current-week request generation for this modal.
         window._leaguesModalToken = (window._leaguesModalToken || 0) + 1;
-        if (window._leaguesTimeoutTimer) {
-            clearTimeout(window._leaguesTimeoutTimer);
-            window._leaguesTimeoutTimer = null;
-        }
+        clearLeaguesTimeout();
         window._leaguesRequestState = 'idle';
         // Load cached data and start exactly one background request.
         window.switchLeagueTab(openTab);
@@ -941,10 +935,7 @@
             return;
         }
         if (!refresh) {
-            if (window._leaguesTimeoutTimer) {
-                clearTimeout(window._leaguesTimeoutTimer);
-                window._leaguesTimeoutTimer = null;
-            }
+            clearLeaguesTimeout();
             window._leaguesRequestState = 'success';
         }
         else if (unconfirmed(window._leaguesRequestState)) {
@@ -989,10 +980,7 @@
         }
         if (window._leaguesRequestState !== 'loading')
             return;
-        if (window._leaguesTimeoutTimer) {
-            clearTimeout(window._leaguesTimeoutTimer);
-            window._leaguesTimeoutTimer = null;
-        }
+        clearLeaguesTimeout();
         window._leaguesRequestState = 'failure';
         if (!_hasUsableCurrentLeaguesCache()) {
             window._renderCurrentLeaguesRequestState('⚠️', window._leaguesNoDataMessage(_lmUE('lmx.ui.lbNoData')), true);
@@ -1039,3 +1027,9 @@
     });
     legendDataLink();
 })();
+function clearLeaguesTimeout() {
+    if (window._leaguesTimeoutTimer) {
+        clearTimeout(window._leaguesTimeoutTimer);
+        window._leaguesTimeoutTimer = null;
+    }
+}

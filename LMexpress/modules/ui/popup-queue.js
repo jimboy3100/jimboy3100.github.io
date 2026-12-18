@@ -61,6 +61,17 @@
              */
         }
     }
+    function popupDetail(entry) {
+        return {
+            id: entry.id,
+            popupId: entry.popupId,
+            stateId: entry.stateId,
+            priority: entry.priority,
+            showImmediately: entry.showImmediately,
+            configuredPriority: entry.configuredPriority,
+            entry: entry
+        };
+    }
     /* ---- resolve configured priority ----------------------------------- */
     /**
      * State is mandatory for configured lookup because popupId alone is not
@@ -286,15 +297,7 @@
             if (entry._finished) {
                 return false;
             }
-            window._lmDispatchConfigPopupEvent('lm-config-popup-opened', {
-                id: entry.id,
-                popupId: entry.popupId,
-                stateId: entry.stateId,
-                priority: entry.priority,
-                showImmediately: entry.showImmediately,
-                configuredPriority: entry.configuredPriority,
-                entry: entry
-            });
+            window._lmDispatchConfigPopupEvent('lm-config-popup-opened', popupDetail(entry));
             return true;
         }
         catch (popupOpenError) {
@@ -358,15 +361,7 @@
         window._lmConfigPopupQueue.push(entry);
         window._lmSortConfigPopupQueue();
         window._lmEnsureConfigPopupObserver();
-        window._lmDispatchConfigPopupEvent('lm-config-popup-enqueued', {
-            id: entry.id,
-            popupId: entry.popupId,
-            stateId: entry.stateId,
-            priority: entry.priority,
-            showImmediately: entry.showImmediately,
-            configuredPriority: entry.configuredPriority,
-            entry: entry
-        });
+        window._lmDispatchConfigPopupEvent('lm-config-popup-enqueued', popupDetail(entry));
         window._lmPumpConfigPopupQueue();
         return entry.id;
     }

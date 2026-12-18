@@ -82,6 +82,18 @@
         }
     }
 
+    function popupDetail(entry: LmConfigPopupEntry & { configuredPriority?: unknown }) {
+        return {
+            id: entry.id,
+            popupId: entry.popupId,
+            stateId: entry.stateId,
+            priority: entry.priority,
+            showImmediately: entry.showImmediately,
+            configuredPriority: entry.configuredPriority,
+            entry: entry
+        };
+    }
+
     /* ---- resolve configured priority ----------------------------------- */
 
     /**
@@ -370,15 +382,7 @@
                 return false;
             }
 
-            window._lmDispatchConfigPopupEvent('lm-config-popup-opened', {
-                id: entry.id,
-                popupId: entry.popupId,
-                stateId: entry.stateId,
-                priority: entry.priority,
-                showImmediately: entry.showImmediately,
-                configuredPriority: entry.configuredPriority,
-                entry: entry
-            });
+            window._lmDispatchConfigPopupEvent('lm-config-popup-opened', popupDetail(entry));
 
             return true;
         } catch (popupOpenError) {
@@ -469,15 +473,7 @@
 
         window._lmEnsureConfigPopupObserver();
 
-        window._lmDispatchConfigPopupEvent('lm-config-popup-enqueued', {
-            id: entry.id,
-            popupId: entry.popupId,
-            stateId: entry.stateId,
-            priority: entry.priority,
-            showImmediately: entry.showImmediately,
-            configuredPriority: entry.configuredPriority,
-            entry: entry
-        });
+        window._lmDispatchConfigPopupEvent('lm-config-popup-enqueued', popupDetail(entry));
 
         window._lmPumpConfigPopupQueue();
 

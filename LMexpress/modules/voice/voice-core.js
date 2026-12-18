@@ -903,16 +903,7 @@ var LmVoiceCoreLib = (function () {
             this.txState.microphoneEnabled = true;
             applyTransmission(track, this.txState);
             this.updateTracks();
-            try {
-                this.sendMembershipFn('speak', this.isRelayOnlyFn(), this.passphrase);
-                this.armConfirmTimer();
-            }
-            catch (err) {
-                // The server may still hold the listen membership this join was to replace.
-                this.reset();
-                this.requestOff(0);
-                this.onErrorFn(err instanceof Error ? err.message : tr('signalFailed'));
-            }
+            this.sendSpeakMembership();
             this.onUpdateFn();
         }
         listen() {
@@ -975,15 +966,7 @@ var LmVoiceCoreLib = (function () {
             this.txState.microphoneEnabled = false;
             this.txState.keyHeld = false;
             this.updateTracks();
-            try {
-                this.sendMembershipFn('speak', this.isRelayOnlyFn(), this.passphrase);
-                this.armConfirmTimer();
-            }
-            catch (err) {
-                this.reset();
-                this.requestOff(0);
-                this.onErrorFn(err instanceof Error ? err.message : tr('signalFailed'));
-            }
+            this.sendSpeakMembership();
             this.onUpdateFn();
         }
         // #246: the camera, only on a side that supports it. Off by default; on only by this explicit call (the
@@ -1270,6 +1253,18 @@ var LmVoiceCoreLib = (function () {
             this.confirmLate = false;
             if (this.mode === 'listen' && !this.membershipConfirmed && this.confirmTimer === null)
                 this.armConfirmTimer(0);
+        }
+        sendSpeakMembership() {
+            try {
+                this.sendMembershipFn('speak', this.isRelayOnlyFn(), this.passphrase);
+                this.armConfirmTimer();
+            }
+            catch (err) {
+                // The server may still hold the listen membership this join was to replace.
+                this.reset();
+                this.requestOff(0);
+                this.onErrorFn(err instanceof Error ? err.message : tr('signalFailed'));
+            }
         }
         armConfirmTimer(ms) {
             this.clearConfirmTimer();

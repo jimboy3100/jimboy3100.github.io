@@ -855,6 +855,12 @@
     var _lmParseWorker = null;
     var _lmParseWorkerUrl = '';
     var _lmParseWorkerIdleTimer = null;
+    function clearParseIdle() {
+        if (_lmParseWorkerIdleTimer) {
+            clearTimeout(_lmParseWorkerIdleTimer);
+            _lmParseWorkerIdleTimer = null;
+        }
+    }
     var _lmParseWorkerSeq = 0;
     var _lmParseWorkerBroken = false;
     var _lmParseWorkerPending = {};
@@ -872,10 +878,7 @@
             }
             catch (e) { }
         }
-        if (_lmParseWorkerIdleTimer) {
-            clearTimeout(_lmParseWorkerIdleTimer);
-            _lmParseWorkerIdleTimer = null;
-        }
+        clearParseIdle();
         if (revoke && _lmParseWorkerUrl && typeof URL === 'function' && typeof URL.revokeObjectURL === 'function') {
             try {
                 URL.revokeObjectURL(_lmParseWorkerUrl);
@@ -890,10 +893,7 @@
             return;
         var map = _lmParseWorkerPending;
         _lmParseWorkerPending = {};
-        if (_lmParseWorkerIdleTimer) {
-            clearTimeout(_lmParseWorkerIdleTimer);
-            _lmParseWorkerIdleTimer = null;
-        }
+        clearParseIdle();
         for (var i = 0; i < ids.length; i++)
             map[ids[i]].reject(err);
     }
@@ -1026,10 +1026,7 @@
                 reject(initErr);
                 return;
             }
-            if (_lmParseWorkerIdleTimer) {
-                clearTimeout(_lmParseWorkerIdleTimer);
-                _lmParseWorkerIdleTimer = null;
-            }
+            clearParseIdle();
             _lmParseWorkerPending[id] = { resolve: resolve, reject: reject, current: current };
             try {
                 worker.postMessage({ id: id, text: text, limits: LIMITS });

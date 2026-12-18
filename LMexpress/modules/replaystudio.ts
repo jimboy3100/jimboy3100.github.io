@@ -693,6 +693,12 @@
     var _lmParseWorker: Worker | null = null;
     var _lmParseWorkerUrl = '';
     var _lmParseWorkerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+    function clearParseIdle() {
+        if (_lmParseWorkerIdleTimer) {
+            clearTimeout(_lmParseWorkerIdleTimer);
+            _lmParseWorkerIdleTimer = null;
+        }
+    }
     var _lmParseWorkerSeq = 0;
     var _lmParseWorkerBroken = false;
     var _lmParseWorkerPending: Record<string, RsParseJob> = {};
@@ -708,10 +714,7 @@
             worker.onmessage = worker.onerror = worker.onmessageerror = null;
             try { worker.terminate(); } catch (e) { }
         }
-        if (_lmParseWorkerIdleTimer) {
-            clearTimeout(_lmParseWorkerIdleTimer);
-            _lmParseWorkerIdleTimer = null;
-        }
+        clearParseIdle();
         if (revoke && _lmParseWorkerUrl && typeof URL === 'function' && typeof URL.revokeObjectURL === 'function') {
             try { URL.revokeObjectURL(_lmParseWorkerUrl); } catch (e) { }
             _lmParseWorkerUrl = '';
@@ -722,10 +725,7 @@
         if (!ids.length) return;
         var map = _lmParseWorkerPending;
         _lmParseWorkerPending = {};
-        if (_lmParseWorkerIdleTimer) {
-            clearTimeout(_lmParseWorkerIdleTimer);
-            _lmParseWorkerIdleTimer = null;
-        }
+        clearParseIdle();
         for (var i = 0; i < ids.length; i++) map[ids[i]].reject(err);
     }
     function cancelStaleParseWorkers(): void {
@@ -843,10 +843,7 @@
                 reject(initErr);
                 return;
             }
-            if (_lmParseWorkerIdleTimer) {
-                clearTimeout(_lmParseWorkerIdleTimer);
-                _lmParseWorkerIdleTimer = null;
-            }
+            clearParseIdle();
             _lmParseWorkerPending[id] = { resolve: resolve, reject: reject, current: current };
             try {
                 worker.postMessage({ id: id, text: text, limits: LIMITS });
