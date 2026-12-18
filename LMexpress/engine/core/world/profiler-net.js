@@ -1579,7 +1579,7 @@ window._lmProfilerNet = (function () {
         loafCount = 0;
         loafListener = null;
     }
-    function clampN(v, d, lo, hi) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
+    function clampInt(v, d, lo, hi) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
     /* #225 PROF-R16: the incidents kept within maxIncidents now (the smallest stalls give way, counted as dropped).
      * Incidents stay across runs (each with its run and context) until reset() */
     function fzCap() {
@@ -1634,10 +1634,10 @@ window._lmProfilerNet = (function () {
             }
         },
         start: function (o) {
-            fzTrig = clampN(o && o.triggerMs, 250, 50, 5000);
-            fzMax = clampN(o && o.maxIncidents, 4, 1, 8);
-            fzPre = clampN(o && o.preMs, 5000, 1000, 5000);
-            fzPost = clampN(o && o.postMs, 2000, 500, 2000);
+            fzTrig = clampInt(o && o.triggerMs, 250, 50, 5000);
+            fzMax = clampInt(o && o.maxIncidents, 4, 1, 8);
+            fzPre = clampInt(o && o.preMs, 5000, 1000, 5000);
+            fzPost = clampInt(o && o.postMs, 2000, 500, 2000);
             fzCap();
             if (!frT) {
                 frT = new Float64Array(FR);
@@ -1830,7 +1830,7 @@ window._lmProfilerNet = (function () {
         /* the capture's number (one more at each start / reset; bench meta and tests) */
         get epoch() { return epoch; },
         /* the histogram sets of another owner (profiler.js gpu): made once, cleared, filled, read */
-        histNew: hNew, histClear: hClear, histPut: hPut, histRow: hRow, histInvalid: hInvalid,
+        clampInt: clampInt, histNew: hNew, histClear: hClear, histPut: hPut, histRow: hRow, histInvalid: hInvalid,
         /* #225 3B: the freeze recorder (its doc above) */
         freeze: freeze,
         /* a new capture; auto: the developer mode's switch (sync), which leaves one started by hand on and

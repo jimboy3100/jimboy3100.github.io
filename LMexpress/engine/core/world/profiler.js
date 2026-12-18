@@ -772,7 +772,6 @@
             function setOn(v) { var p = window.clientProfiler; if (p)
                 p.gpuOn = v; }
             function netEpoch() { return H ? H.epoch : 0; }
-            function clamp(v, d, lo, hi) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
             function disarm() { if (tmr && typeof window.clearTimeout === 'function')
                 window.clearTimeout(tmr); tmr = 0; }
             /* a timer in d ms that checks the time (none without window.setTimeout: report() and issue() still check it) */
@@ -816,8 +815,8 @@
                     sealed = false;
                     sealAt = 0;
                     started = true;
-                    maxFrames = clamp(o && o.frames, 600, 1, 3600);
-                    ms = clamp(o && o.ms, 10000, 100, 60000);
+                    maxFrames = H.clampInt(o && o.frames, 600, 1, 3600);
+                    ms = H.clampInt(o && o.ms, 10000, 100, 60000);
                     openAt = performance.now();
                     setOn(1);
                     arm(ms);

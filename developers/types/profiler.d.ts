@@ -344,6 +344,8 @@ interface LmClientNet {
     histNew(n: number): LmHistSet;
     histClear(s: LmHistSet): void;
     histPut(s: LmHistSet, m: number, ms: number): void;
+    /* a finite number rounded and clamped to lo..hi, else d (the one owner; profiler.js gpu takes it) */
+    clampInt(v: unknown, d: number, lo: number, hi: number): number;
     histRow(s: LmHistSet, m: number): LmNetRow | null;
     histInvalid(s: LmHistSet, names: readonly string[]): Record<string, number>;
     /* auto: the developer mode's switch (sync) */

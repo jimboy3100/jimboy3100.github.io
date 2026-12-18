@@ -627,7 +627,6 @@
             function on(): 0 | 1 | 2 { var p = window.clientProfiler; return p ? p.gpuOn : 0; }
             function setOn(v: 0 | 1 | 2) { var p = window.clientProfiler; if (p) p.gpuOn = v; }
             function netEpoch() { return H ? H.epoch : 0; }
-            function clamp(v: number | undefined, d: number, lo: number, hi: number) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
             function disarm() { if (tmr && typeof window.clearTimeout === 'function') window.clearTimeout(tmr); tmr = 0; }
             /* a timer in d ms that checks the time (none without window.setTimeout: report() and issue() still check it) */
             function arm(d: number) { disarm(); if (typeof window.setTimeout === 'function') tmr = window.setTimeout(function () { tmr = 0; try { tick(performance.now()); } catch (e) { } }, Math.max(0, d)); }
@@ -645,7 +644,7 @@
                 start: function (o) {
                     st.fill(0); H.histClear(HS); cnt = zero();
                     epoch++; netEp = netEpoch(); reason = ''; issued = 0; frames = 0; sealed = false; sealAt = 0; started = true;
-                    maxFrames = clamp(o && o.frames, 600, 1, 3600); ms = clamp(o && o.ms, 10000, 100, 60000);
+                    maxFrames = H.clampInt(o && o.frames, 600, 1, 3600); ms = H.clampInt(o && o.ms, 10000, 100, 60000);
                     openAt = performance.now();
                     setOn(1);
                     arm(ms);
