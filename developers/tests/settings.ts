@@ -928,13 +928,17 @@ if (groups.on()) {
     const at60 = cam.scale;
     cam.scale = 1; cam._lmFrameF = 0.5; cam.setScale(0, 1); cam.setScale(0, 1);
     check('zoom glide: (9*scale + target)/10 per 60 fps frame whatever an old save had, the same over two 120 fps frames', Math.abs(at60 - 1.1) < 1e-12 && Math.abs(cam.scale - 1.1) < 1e-12 && zctx.LM.viewScale === cam.scale);
+    /* #311 "Original-feel camera": the official cameraScaleSnapRate 2 per second, over a 60 fps frame; off (above) is unchanged */
+    (zctx.defaultmapsettings as { cameraOriginalFeel?: boolean }).cameraOriginalFeel = true;
+    cam.scale = 1; cam._lmFrameF = 1; cam.setScale(0, 1);
+    check('original-feel camera: the zoom glides 1 - e^(-2/60) of the way per 60 fps frame', Math.abs(cam.scale - (1 + (1 - Math.exp(-2 / 60)))) < 1e-12);
 }
 /* #116 B3: Auto zoom moves only on finite positive numbers. Every valid own size, zoom, fit and frame
  * factor gives the zoom of the formula before (exact), an own size of 0, below 0, NaN or infinite keeps
  * the scale (it went to the closest zoom, or NaN for good) and is one fault of the ring per episode */
 if (groups.on()) {
-    const zc = { LM: { autoZoom: true, play: true, serverType: 'agario', scale: 0.3, viewScale: 0.7 }, multiboxPlayerEnabled: null, faults: [] as string[], z: 1 } as
-        { LM: { autoZoom: boolean; play: boolean; serverType: string; scale: number; viewScale: number }; faults: string[]; z: number; window?: unknown };
+    const zc = { LM: { autoZoom: true, play: true, serverType: 'agario', scale: 0.3, viewScale: 0.7 }, multiboxPlayerEnabled: null, defaultmapsettings: {} as { cameraOriginalFeel?: boolean }, faults: [] as string[], z: 1 } as
+        { LM: { autoZoom: boolean; play: boolean; serverType: string; scale: number; viewScale: number }; faults: string[]; z: number; defaultmapsettings: { cameraOriginalFeel?: boolean }; window?: unknown };
     zc.window = zc;
     vm.createContext(zc);
     vm.runInContext('function lmFmFault(kind) { faults.push(kind); }', zc);

@@ -1444,6 +1444,11 @@
         0.1
       ]
     },
+    "cameraOriginalFeel": {
+      "label": "Original-feel camera (official follow and zoom speed)",
+      "owner": "camera",
+      "default": false
+    },
     "videoSkinSoundLevel": {
       "label": "Video skin sound level",
       "owner": "skins",
