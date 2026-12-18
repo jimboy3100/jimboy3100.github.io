@@ -968,7 +968,7 @@ groups.on() && (() => {
     let reconnects = 0;
     const self = { core: { sendNick() { } }, legendmod: { serverType: 'agario' } };
     const win = { LMPractice: null };
-    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '_lmMEsc', '$', 'fancyCount2', 'return ({' + od + ',\n' + oc + ',\n' + sn + '});')(self, win, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } }, { error() { }, warning() { } }, () => '', (_k, d) => d, (s) => String(s == null ? '' : s), () => ({ val: () => 'me' }), (s) => s.length);
+    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '_lmMEsc', '$', 'fancyCount2', 'return ({' + od + ',\n' + oc + ',\n' + sn + '});')(self, win, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } }, { error() { }, warning() { } }, () => '', (_k, d) => d, (s) => String(s == null ? '' : s), (s) => String(s == null ? '' : s), () => ({ val: () => 'me' }), (s) => s.length);
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; };
     master.login = () => { };
     master.connectionGeneration = 1;
@@ -1153,7 +1153,7 @@ groups.on() && (() => {
     const toasts = [], connects = [];
     const self = { core: { connect: (u) => connects.push(u) }, legendmod: { serverType: 'agario' } };
     const win = {};
-    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '_lmMEsc', 'return ({' + od + '});')(self, win, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } }, { error: (t) => toasts.push(t), warning: (t) => toasts.push(t) }, () => '', (_k, d) => d, (s) => String(s == null ? '' : s));
+    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '_lmMEsc', 'return ({' + od + '});')(self, win, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } }, { error: (t) => toasts.push(t), warning: (t) => toasts.push(t) }, () => '', (_k, d) => d, (s) => String(s == null ? '' : s), (s) => String(s == null ? '' : s));
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; };
     master.connectionGeneration = 1;
     master.serverIP = 'x';

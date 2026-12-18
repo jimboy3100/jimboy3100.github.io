@@ -913,7 +913,7 @@ groups.on() && (() => {
     const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '_lmMEsc', '$', 'fancyCount2',
         'return ({' + od + ',\n' + oc + ',\n' + sn + '});') as (...a: unknown[]) => MasterMock)(
         self, win, { now: () => now }, (f: () => void, t: number) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } },
-        { error() { }, warning() { } }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s), () => ({ val: () => 'me' }), (s: string) => s.length
+        { error() { }, warning() { } }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s), (s: unknown) => String(s == null ? '' : s), () => ({ val: () => 'me' }), (s: string) => s.length
     );
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; }; master.login = () => { }; master.connectionGeneration = 1; master.serverIP = 'x'; master._lastConnectAt = now;
     const decided: unknown[] = [];
@@ -1049,7 +1049,7 @@ groups.on() && (() => {
     const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '_lmMEsc',
         'return ({' + od + '});') as (...a: unknown[]) => OutdatedMaster)(
         self, win, { now: () => now }, (f: () => void, t: number) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } },
-        { error: (t: string) => toasts.push(t), warning: (t: string) => toasts.push(t) }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s)
+        { error: (t: string) => toasts.push(t), warning: (t: string) => toasts.push(t) }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s), (s: unknown) => String(s == null ? '' : s)
     );
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; }; master.connectionGeneration = 1; master.serverIP = 'x'; master._lastConnectAt = now;
     const flush = (): void => { timers.sort((a, b) => a.at - b.at); while (timers.length) { const t = timers.shift()!; now = t.at; t.f(); } };
