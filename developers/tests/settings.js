@@ -6026,6 +6026,50 @@ if (groups.on()) {
     gxlTamper.save();
     check('#301 live gameplay apply detects local extra mutation during refresh and blocks stale ordinary save', gxlTampered?.applied === false && gxlTamper.run('application._lmSettingsReadBlocked') === true &&
         physical.getItem('lmStore') === gxlTamperBytes);
+    /* #301 Stage 10b.4: preset Undo clears lmPresetUndo and commits restored gameplay settings in one atomic v2 transaction. */
+    {
+        const mbAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu-build.js'), 'app-menu-build.js');
+        const presetCode = mbAst.through('presets', "undoBtn.on('click')");
+        const pv = open();
+        attachGL(pv);
+        pv.run("window._pvCommits=0; var _origSyncCommit=lmStore.syncV2Commit; lmStore.syncV2Commit=function(){window._pvCommits++; return _origSyncCommit.apply(this,arguments)};");
+        pv.run("window.lmT=function(k){return k}; window._lmMhT=function(k,d){return d||k}; window._lmG1e=String; window.textLanguage={fpsLimit:'FPS',macroFeeding:'Macro'}; window.confirm=function(){return true}; window._pvWarns=[]; window.toastr={warning:function(m){window._pvWarns.push(m)},info:function(){},success:function(){}}; window.document={getElementById:function(){return null},createElement:function(){return {}},head:{appendChild:function(){}}};");
+        pv.run("window._pvEls=[]; function _pvMk(h){var o={html:String(h),handlers:[],shown:null,toggle:function(v){o.shown=!!v;return o},show:function(){o.shown=true;return o},hide:function(){o.shown=false;return o},on:function(){o.handlers.push(arguments[arguments.length-1]);return o}}; ['append','appendTo','text','attr','filter','first','find','closest'].forEach(function(f){o[f]=function(){return f==='attr'&&typeof arguments[0]==='string'&&arguments.length===1?undefined:f==='text'&&!arguments.length?'':o}}); return o} window.$=function(x){if(x&&x._preset)return{attr:function(){return x._preset}}; var o=_pvMk(x); window._pvEls.push(o); return o}; window.box=_pvMk('box');");
+        pv.run("(function(){\n" + presetCode + "\n})();");
+        pv.run("application.lmPresets.t={key:'t',en:'T',set:{fpsLimit:60,macroFeeding:120}}; lmStore.removeItem('lmPresetUndo'); lmStore.flush(); application._lmPresetUndoSync();");
+        const pFps0 = pv.run('defaultmapsettings.fpsLimit'), pMac0 = pv.run('defaultmapsettings.macroFeeding');
+        pv.run("window._pvRow=window._pvEls.find(function(o){return o.html.indexOf('lm-presets-row')>=0}); window._pvUndo=window._pvEls.find(function(o){return o.html.indexOf('lm-preset-undo')>=0}); window._pvRow.handlers[0].call({_preset:'t'})");
+        pv.run("window._pvCommits=0");
+        const pvBeforeUndoBytes = physical.getItem('lmStore');
+        refuse = true;
+        pv.run("window._pvUndo.handlers[0].call({})");
+        refuse = false;
+        const pvRefusedAtomic = pv.run('_pvCommits') === 1 && physical.getItem('lmStore') === pvBeforeUndoBytes &&
+            pv.snap().sections['lmPresetUndo'] !== null && pv.run('window._pvUndo.shown') === true &&
+            pv.run('_pvWarns.length') >= 1;
+        pv.run("window._pvCommits=0; window._pvWarns.length=0; window._pvUndo.handlers[0].call({})");
+        const pvAfterUndo = pv.snap();
+        const pvAtomicDone = pv.run('_pvCommits') === 1 && settings(pvAfterUndo)['fpsLimit'] === pFps0 &&
+            settings(pvAfterUndo)['macroFeeding'] === pMac0 && pvAfterUndo.sections['lmPresetUndo'] === null &&
+            pv.run('window._pvUndo.shown') === false && pv.run('_pvWarns.length') === 0;
+        /* Concurrent peer lmPresetUndo change after Undo snapshot read must refuse atomic write and follow peer copy. */
+        pv.run("window._pvRow.handlers[0].call({_preset:'t'}); window._pvSet0=application.setSettings; application.setSettings=function(k,v){if(k==='fpsLimit'){lmSyncV2CommitLocal(lmStore.syncV2Snapshot(),{lmPresetUndo:JSON.stringify({fpsLimit:75})},[])} return window._pvSet0.apply(this,arguments)};");
+        const pvPeerBefore = pv.snap();
+        pv.run("window._pvCommits=0; window._pvWarns.length=0; window._pvUndo.handlers[0].call({}); application.setSettings=window._pvSet0");
+        const pvPeerAfter = pv.snap();
+        const pvRacePreserved = pvPeerAfter.sections['lmPresetUndo'] === J({ fpsLimit: 75 }) &&
+            settings(pvPeerAfter)['fpsLimit'] === settings(pvPeerBefore)['fpsLimit'] &&
+            pv.run('window._pvUndo.shown') === true &&
+            pv.run("!_pvWarns.some(function(w){return String(w).indexOf('notApplied')>=0})") === true;
+        /* Partial setOpt failure under v2 keeps only the failed key in lmPresetUndo while committing the restored one atomically. */
+        pv.run("lmSyncV2CommitLocal(lmStore.syncV2Snapshot(),{lmPresetUndo:null},[]); application._lmPresetUndoSync(); lmSettingWrite('fpsLimit',90,'user'); lmSettingWrite('macroFeeding',90,'user'); application.saveSettings(defaultmapsettings,'ogarioSettings');");
+        pv.run("window._pvRow.handlers[0].call({_preset:'t'}); window._pvSet1=application.setSettings; application.setSettings=function(k,v){if(k==='macroFeeding')throw Error('fixture partial'); return window._pvSet1.apply(this,arguments)}; window._pvCommits=0; window._pvWarns.length=0; window._pvUndo.handlers[0].call({}); application.setSettings=window._pvSet1;");
+        const pvPartialSnap = pv.snap();
+        const pvPartialOk = pv.run('_pvCommits') === 1 && settings(pvPartialSnap)['fpsLimit'] === 90 &&
+            pvPartialSnap.sections['lmPresetUndo'] === J({ macroFeeding: 90 }) &&
+            pv.run('window._pvUndo.shown') === true && pv.run('_pvWarns.length') === 1;
+        check('#301 atomic preset Undo commits restored settings and clears Undo together, preserves on quota refusal or peer race, and retains only failed keys', pvRefusedAtomic && pvAtomicDone && pvRacePreserved && pvPartialOk, J({ pvRefusedAtomic, pvAtomicDone, pvRacePreserved, pvPartialOk, partialUndo: pvPartialSnap.sections['lmPresetUndo'], partialFps: settings(pvPartialSnap)['fpsLimit'] }));
+    }
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');

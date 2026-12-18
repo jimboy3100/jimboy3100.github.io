@@ -197,7 +197,7 @@
                         if (typeof lmBagText === 'function') {
                             var rows = lmBagRows(view), io = window.LM && window.LM.settings;
                             var v2Save = io && io.syncV2SaveGameplay;
-                            var w = v2Save ? v2Save(view, rows) : lmBagText(name, (window.lmStore || window.localStorage).getItem(name), view, rows);
+                            var w = v2Save ? v2Save(view, rows, this._lmSaveLocal) : lmBagText(name, (window.lmStore || window.localStorage).getItem(name), view, rows);
                             if (!w)
                                 throw new Error('[LM] Versioned gameplay settings save refused.');
                             if (!v2Save && w.text !== null)

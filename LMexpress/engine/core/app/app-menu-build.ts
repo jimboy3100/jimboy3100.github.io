@@ -569,10 +569,13 @@
                     /* #276 A5-PERSIST-10: another tab stored a newer copy: this one is not put back; the button follows it */
                     if (undoStale()) return false;
                     var snap = undoSnap;
+                    var undoExpected = undoText;
                     /* the copy goes only once every value is back and saved: what failed stays for
                      * another Undo (the button stays) */
                     /** @type {Record<string, unknown>} */
                     var failed: Record<string, unknown> = {}, nFailed = 0;
+                    var v2Atomic = !!(window.LM && window.LM.settings && window.LM.settings.syncV2SaveGameplay && window.lmStore && !application._lmSettingsReadBlocked);
+                    var v2Done = false;
                     if (snap) {
                         /* the snapshot can come from an import: only values that fit their setting
                          * (an older Multibox preset's copy has the old keep-moving switch) */
@@ -587,11 +590,24 @@
                         application._lmBatchSave = wasB;
                         /* #212 review: Undo puts each value back, also one this tab had already */
                         if (typeof lmBagTouch === 'function') lmBagTouch('ogarioSettings', Object.keys(snap));
-                        try { if (application.saveSettings(defaultmapsettings, 'ogarioSettings') === false) { failed = snap; nFailed = 1; } } catch (e) { failed = snap; nFailed = 1; }
+                        var v2FailWrite = false;
+                        if (v2Atomic) {
+                            application._lmSaveLocal = {
+                                expected: { lmPresetUndo: undoExpected ?? null },
+                                updates: { lmPresetUndo: nFailed ? JSON.stringify(failed) : null }
+                            };
+                        }
+                        try {
+                            if (application.saveSettings(defaultmapsettings, 'ogarioSettings') === false) { failed = snap; nFailed = 1; v2FailWrite = true; }
+                            else if (v2Atomic) v2Done = true;
+                        } catch (e) { failed = snap; nFailed = 1; v2FailWrite = true; }
+                        finally { if (v2Atomic) delete application._lmSaveLocal; }
+                        if (v2FailWrite && v2Atomic && undoStale()) return false;
                     }
                     if (nFailed) {
                         undoSnap = failed;
-                        writeUndo(failed);
+                        if (!v2Atomic) writeUndo(failed);
+                        else if (v2Done && !application._lmSettingsReadBlocked && application._lmPresetUndoSync) application._lmPresetUndoSync();
                         if (window.toastr) toastr.warning(lmT('pkg.hor9w.notApplied', [lmSettingNames(Object.keys(failed))]));
                         return false;
                     }
@@ -601,10 +617,15 @@
                     if (!removedOk) {
                         try {
                             var store = window.lmStore || window.localStorage;
-                            if (store.getItem(undoKey) === undoText) store.removeItem(undoKey);
-                            var flushed = !window.lmStore || window.lmStore.flush() === true, left = store.getItem(undoKey);
-                            /* gone, or another tab's newer copy (left as it is) */
-                            removedOk = flushed && (left === null || left !== undoText);
+                            if (v2Done && window.lmStore) {
+                                var leftV2 = (window.lmStore.syncV2Snapshot()?.sections[undoKey] ?? null);
+                                removedOk = leftV2 === null || leftV2 !== undoExpected;
+                            } else {
+                                if (store.getItem(undoKey) === undoText) store.removeItem(undoKey);
+                                var flushed = !window.lmStore || window.lmStore.flush() === true, left = store.getItem(undoKey);
+                                /* gone, or another tab's newer copy (left as it is) */
+                                removedOk = flushed && (left === null || left !== undoText);
+                            }
                         } catch (e) { removedOk = false; }
                     }
                     if (!removedOk) {

@@ -2499,7 +2499,7 @@ function lmSyncV2ResetStored(keys) {
 }
 /* #301: the gameplay save owner can commit its merged bag and its revisions together.
  * The v2 transport will install this adapter; the legacy protocol never calls it. */
-function lmSyncV2SaveGameplay(view, rows) {
+function lmSyncV2SaveGameplay(view, rows, extraLocal) {
     var store = window.lmStore;
     if (!store || !window.lmStoreRules)
         return null;
@@ -2554,7 +2554,19 @@ function lmSyncV2SaveGameplay(view, rows) {
         for (var key of Object.keys(rows))
             if (JSON.stringify(bag[key]) !== rows[key])
                 w.kept = true;
-        if (!lmSyncV2CommitLocal(snap, { [name]: w.text }, explicit))
+        var updates = { [name]: w.text };
+        if (extraLocal) {
+            if (extraLocal.expected)
+                for (var ek of Object.keys(extraLocal.expected)) {
+                    if ((snap.sections[ek] ?? null) !== extraLocal.expected[ek])
+                        return null;
+                }
+            for (var uk of Object.keys(extraLocal.updates)) {
+                if (uk === 'lmPresetUndo' || uk === 'lm-mobile-prefs')
+                    updates[uk] = extraLocal.updates[uk];
+            }
+        }
+        if (!lmSyncV2CommitLocal(snap, updates, explicit))
             return null;
         return w;
     }

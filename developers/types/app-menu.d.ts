@@ -51,6 +51,7 @@ interface LmApplication {
     _lmSettingsSaveHook?: boolean;
     /* a batch (preset, import) saves once at its end; an import names anti-aliasing itself */
     _lmBatchSave?: boolean | undefined;
+    _lmSaveLocal?: { updates: Record<string, string | null>; expected?: Record<string, string | null | undefined> } | undefined;
     _lmImporting?: boolean;
     /* a slider (addSliderBox) is being dragged: setSettings does not save */
     _lmSliderInput?: boolean | undefined;
