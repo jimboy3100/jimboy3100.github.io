@@ -8327,11 +8327,31 @@ function verifySentryInit(): void {
     const beforeSend = prodCfg['beforeSend'] as (ev: { request?: { url?: string; headers?: unknown } }) => { request?: { url?: string; headers?: unknown } };
     const scrubbed = beforeSend({ request: { url: 'https://www.legendmod.ml/play.html?token=secret', headers: { Cookie: 'a=1' } } });
     assert.equal(JSON.stringify(scrubbed.request), JSON.stringify({ url: 'https://www.legendmod.ml/play.html' }));
+    /* Release and lm.loaded tag are read at send time from window.OgVer (set by the engine core after this script) */
+    const sendEv = beforeSend as (ev: Record<string, unknown>) => { release?: string; tags?: Record<string, string> };
+    const early = sendEv({});
+    assert.equal(early.release, undefined, 'no release before the core has set OgVer');
+    assert.equal(early.tags && early.tags['lm.loaded'], 'no');
+    asyncRun.ctx['OgVer'] = 3.711;
+    const late = sendEv({ tags: { other: 'kept' } });
+    assert.equal(late.release, 'legend-mod@3.711');
+    assert.equal(late.tags && late.tags['lm.loaded'], 'yes');
+    assert.equal(late.tags && late.tags['other'], 'kept');
+    /* Only Legend Mod's own scripts are reported: agar.io, Miniclip and other sites' frames are filtered out */
+    const allow = prodCfg['allowUrls'] as Array<string | RegExp>;
+    const allowed = (u: string) => allow.some(p => typeof p === 'string' ? u.indexOf(p) === 0 : p.test(u));
+    assert(allowed('https://www.legendmod.ml/LMexpress/engine/master/master-oauth.js'));
+    assert(allowed('https://jimboy3100.github.io/LMexpress/modules/i18n/i18n-bridge.js'));
+    assert(!allowed('https://agar.io/mc/agario.js'), 'agar.io frames are not ours');
+    assert(!allowed('https://cdn.agartool.io/13.04/x.js'), 'AgarTool frames are not ours');
+    assert(!allowed('https://www.legendmod.ml.evil.example/x.js'), 'look-alike hosts are not ours');
     /* Already-loaded cache path initializes immediately on localhost with development sample rate, and never double-inits */
     const cachedRun = runCase({ preloaded: true, host: 'localhost' });
     assert.equal(cachedRun.initCalls.length, 1);
     assert.equal(cachedRun.initCalls[0]!['environment'], 'development');
     assert.equal(cachedRun.initCalls[0]!['tracesSampleRate'], 1);
+    const localAllow = cachedRun.initCalls[0]!['allowUrls'] as Array<string | RegExp>;
+    assert(localAllow.indexOf('https://localhost/') >= 0, 'a local test server reports its own scripts');
     const skipExisting = runCase({ preloaded: true, existingClient: true });
     assert.equal(skipExisting.initCalls.length, 0);
     /* Throwing Sentry.init does not disrupt startup */

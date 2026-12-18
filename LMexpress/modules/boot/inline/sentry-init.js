@@ -2,11 +2,39 @@
 /* Optional Sentry SDK initialization; must never block or throw during game startup. */
 (function () {
     const SENTRY_DSN = 'https://8a2fb93778b66f12e35d064e5037acc6@o4512622334509056.ingest.de.sentry.io/4512622351679568';
+    /* Errors are reported only when their top stack frame is Legend Mod's own code (the Legend Mod hosts, or a
+     * local test server); errors thrown inside agar.io, Miniclip or other sites' scripts are not ours to fix. */
+    function firstPartyUrls(local) {
+        const urls = [/^https?:\/\/([a-z0-9-]+\.)*legendmod\.ml\//i, /^https?:\/\/jimboy3100\.github\.io\//i];
+        try {
+            const origin = window.location && window.location.origin;
+            if (local && origin && origin !== 'null')
+                urls.push(origin + '/');
+        }
+        catch { }
+        return urls;
+    }
     function scrubSentryEvent(event) {
         try {
             if (event && event.request && window.location) {
                 const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '';
                 event.request = { url: origin + (window.location.pathname || '') };
+            }
+        }
+        catch { }
+        try {
+            /* The release is read when the event is sent: window.OgVer is set by the engine core, which loads
+             * after this script. An error before the core has loaded is tagged lm.loaded=no without a release. */
+            const ver = window.OgVer;
+            if (event) {
+                event.tags = event.tags || {};
+                if (typeof ver === 'number' && isFinite(ver)) {
+                    event.release = 'legend-mod@' + ver.toFixed(3);
+                    event.tags['lm.loaded'] = 'yes';
+                }
+                else {
+                    event.tags['lm.loaded'] = 'no';
+                }
             }
         }
         catch { }
@@ -31,6 +59,7 @@
                 tracePropagationTargets: [],
                 tracesSampleRate: local ? 1 : 0.05,
                 maxBreadcrumbs: 0,
+                allowUrls: firstPartyUrls(local),
                 beforeSend: scrubSentryEvent
             });
         }
