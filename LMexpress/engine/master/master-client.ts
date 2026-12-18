@@ -460,6 +460,18 @@
             var options = this;
             var requestNumber = ++this.curValidFindServer;
             var requestGeneration = generation;
+            /* after a failed attempt: give up after the 3rd, else retry with doubling backoff (500ms..30s) */
+            function retryFind() {
+                if (options._lmFindGiveUp(requestGeneration)) return;
+                options.backoffPeriod = Math.min(
+                    Math.max(options.backoffPeriod, 500) * 2,
+                    30000
+                );
+                clearTimeout(options.findServerTimer);
+                options.findServerTimer = setTimeout(function() {
+                    options.findServer(id, params, requestGeneration);
+                }, options.backoffPeriod);
+            }
             this.makeMasterRequest(
                 headers.endpoint_version + "/" + picKey,
                 container,
@@ -496,15 +508,7 @@
                         return;
                     }
                     _lmRecordMasterHist(requestGeneration, 'find-fail');
-                    if (options._lmFindGiveUp(requestGeneration)) return;
-                    options.backoffPeriod = Math.min(
-                        Math.max(options.backoffPeriod, 500) * 2,
-                        30000
-                    );
-                    clearTimeout(options.findServerTimer);
-                    options.findServerTimer = setTimeout(function() {
-                        options.findServer(id, params, requestGeneration);
-                    }, options.backoffPeriod);
+                    retryFind();
                 },
                 function() {
                     if (requestGeneration !== options.connectionGeneration) {
@@ -516,15 +520,7 @@
                         options._lmFindAttempts = Math.max(0, Number(options._lmFindAttempts) - 1);
                     }
                     _lmRecordMasterHist(requestGeneration, 'find-fail');
-                    if (options._lmFindGiveUp(requestGeneration)) return;
-                    options.backoffPeriod = Math.min(
-                        Math.max(options.backoffPeriod, 500) * 2,
-                        30000
-                    );
-                    clearTimeout(options.findServerTimer);
-                    options.findServerTimer = setTimeout(function() {
-                        options.findServer(id, params, requestGeneration);
-                    }, options.backoffPeriod);
+                    retryFind();
                 }
             );
         },
