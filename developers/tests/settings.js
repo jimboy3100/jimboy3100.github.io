@@ -6070,6 +6070,61 @@ if (groups.on()) {
             pv.run('window._pvUndo.shown') === true && pv.run('_pvWarns.length') === 1;
         check('#301 atomic preset Undo commits restored settings and clears Undo together, preserves on quota refusal or peer race, and retains only failed keys', pvRefusedAtomic && pvAtomicDone && pvRacePreserved && pvPartialOk, J({ pvRefusedAtomic, pvAtomicDone, pvRacePreserved, pvPartialOk, partialUndo: pvPartialSnap.sections['lmPresetUndo'], partialFps: settings(pvPartialSnap)['fpsLimit'] }));
     }
+    /* #301 Stage 10c: versioned theme import owner, derived mirrors, live apply and failure blocking. */
+    {
+        const tcAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-theme-controls.js'), 'app-theme-controls.js');
+        const attachTh = (tab) => {
+            tab.run("Object.assign(Settings,({" + tcAst.symbol('showThemeControl') + "," + tcAst.symbol('lmThemeApply') + "})); window._thApplied=0; Settings.setTheme=function(){window._thApplied++}; Settings.setFoodColor=function(){};");
+        };
+        const ti = open();
+        attachTh(ti);
+        ti.run("defaultSettings.bgColor='#112233'; Settings.saveThemeSettings()");
+        const tiPeer = open();
+        attachTh(tiPeer);
+        tiPeer.run("defaultSettings.namesColor='#abcdef'; Settings.saveThemeSettings()");
+        const tiPeerSnap = tiPeer.snap();
+        const tiSeeded = tiPeer.run("var _tseed=lmStore.syncV2Snapshot(),_tbag=JSON.parse(_tseed.sections.ogarioThemeSettings);_tbag.futureThemeChoice=7;lmSyncV2CommitLocal(_tseed,{ogarioThemeSettings:JSON.stringify(_tbag)},[])") === true;
+        const tiBytes = physical.getItem('lmStore');
+        const tiInput = { mainColor: '#ff00aa', namesFont: 'oswald-bold', miniMapWidth: 240, borderGlowSize: 50,
+            namesFontFamily: 'BadOverride', miniMapTop: 99, menuBg: 'https://example.com/a.png', hudMinimapImage: 'https://example.com/b.png', mainColorBad: 123 };
+        const tiPlan = ti.run("lmSyncV2PlanThemeImport(lmStore.syncV2Snapshot()," + J(tiInput) + ")");
+        check('#301 theme import plan is read-only and refuses derived, HUD mirror, custom URL and invalid keys', tiSeeded && !!tiPlan && physical.getItem('lmStore') === tiBytes &&
+            ['namesFontFamily', 'miniMapTop', 'menuBg', 'hudMinimapImage', 'mainColorBad'].every(k => tiPlan.refused.includes(k)));
+        ti.run("window._thWrites=0; window._thSave=Settings.saveThemeSettings; Settings.saveThemeSettings=function(){window._thWrites++; return window._thSave.apply(this,arguments)};");
+        const tiRes = ti.run("lmSyncV2ImportThemeWithLive(Settings," + J(tiInput) + ")");
+        const tiAfter = ti.snap(), tib = JSON.parse(tiAfter.sections['ogarioThemeSettings'] || '{}');
+        check('#301 theme live import commits explicit choices and derived mirrors once without extra save, preserving omitted peer and future keys', tiRes?.applied === true && ti.run('_thWrites') === 0 && ti.run('_thApplied') === 1 &&
+            tib.mainColor === '#ff00aa' && tib.namesFont === 'oswald-bold' && tib.namesFontFamily === 'Oswald' && tib.namesFontWeight === 700 &&
+            tib.miniMapWidth === 240 && tib.miniMapTop === 24 && tib.borderGlowSize === 40 &&
+            tib.namesColor === '#abcdef' && tib.futureThemeChoice === 7 &&
+            ti.run('defaultSettings.miniMapTop') === 24 && ti.run('defaultSettings.namesFontWeight') === 700 &&
+            J(meta(tiAfter).rows['theme.namesColor']) === J(meta(tiPeerSnap).rows['theme.namesColor']), J({ applied: tiRes?.applied, tib, w: ti.run('_thWrites'), a: ti.run('_thApplied') }));
+        ti.run("Settings.saveThemeSettings=window._thSave; defaultSettings.hudScale=1.3; Settings.saveThemeSettings()");
+        const tiNext = ti.snap(), tinb = JSON.parse(tiNext.sections['ogarioThemeSettings'] || '{}');
+        check('#301 subsequent theme save preserves omitted peer color and imported font revision', tinb.namesColor === '#abcdef' && tinb.mainColor === '#ff00aa' &&
+            J(meta(tiNext).rows['theme.namesColor']) === J(meta(tiPeerSnap).rows['theme.namesColor']) &&
+            J(meta(tiNext).rows['theme.namesFont']) === J(meta(tiAfter).rows['theme.namesFont']));
+        const tiHold = open();
+        attachTh(tiHold);
+        tiHold.run("window._thFlushCalled=0; Settings.lmFlushThemeSave=function(){window._thFlushCalled++; throw Error('pending theme flush fail')}");
+        const tiHoldBytes = physical.getItem('lmStore');
+        const tiFlushRefused = tiHold.run("lmSyncV2ImportThemeWithLive(Settings,{mainColor:'#00ff00'})") === null;
+        check('#301 theme live import refuses when pending theme autosave flush fails without modifying storage', tiFlushRefused && tiHold.run('_thFlushCalled') === 1 && physical.getItem('lmStore') === tiHoldBytes);
+        const tiFail = open();
+        attachTh(tiFail);
+        tiFail.run("Settings.lmThemeApply=function(){throw Error('fixture theme UI fail')}");
+        const tiFailRes = tiFail.run("lmSyncV2ImportThemeWithLive(Settings,{bgColor:'#224466'})");
+        const tiFailBytes = physical.getItem('lmStore'), tiFailSnap = tiFail.snap();
+        let tiStaleBlocked = false;
+        try {
+            tiFail.run("defaultSettings.bgColor='#000000'; Settings.saveThemeSettings()");
+        }
+        catch (e) {
+            tiStaleBlocked = true;
+        }
+        check('#301 theme live effect failure retains committed revision and blocks stale theme save', tiFailRes?.applied === false && tiFail.run('Settings._lmThemeReadBlocked') === true && tiStaleBlocked &&
+            meta(tiFailSnap).rows['theme.bgColor']?.value === '"#224466"' && physical.getItem('lmStore') === tiFailBytes);
+    }
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');

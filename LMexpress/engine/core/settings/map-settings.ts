@@ -1706,6 +1706,111 @@ function lmSyncV2ImportGameplayWithLive(app: LmApplication, values: Record<strin
         return { plan: plan, applied: lmSyncV2ApplyGameplayImport(app, plan, outcome), need: outcome.need, failed: outcome.failed };
     } catch (e) { return null; }
 }
+/* #301 Stage 10c: prepare an explicit partial theme import against the latest
+ * durable bag. Derived fields, raw HUD mirrors, custom URLs and invalid choices
+ * are reported and never overwrite omitted peer choices or future keys. */
+function lmSyncV2PlanThemeImport(snap: LmSyncStorageSnapshot, values: Record<string, unknown>):
+    { text: string; explicit: string[]; refused: string[] } | null {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
+    var name = 'ogarioThemeSettings', policy = lmSyncV2ThemePolicy();
+    var before = policy.project(snap.sections);
+    if (!before) return null;
+    var clean: LmStoredSettings = Object.create(null), refused: string[] = [];
+    for (var k of Object.keys(values)) {
+        var row = policy.rowFor(k), value = row === 'theme.' + k ? lmThemeValue(k, values[k]) : undefined;
+        if (!row || value === undefined) { refused.push(k); continue; }
+        clean[k] = value;
+    }
+    var projected = policy.project({ [name]: JSON.stringify(clean) });
+    if (!projected) return null;
+    var rows: Record<string, LmSyncRegister> = Object.create(null);
+    for (var projectedRow of Object.keys(projected)) {
+        var valueText = projected[projectedRow]!;
+        if (!policy.fit(projectedRow, valueText)) return null;
+        rows[projectedRow] = { stamp: null, value: valueText };
+    }
+    var explicit = Object.keys(rows).sort();
+    if (!explicit.length) return null;
+    var text = policy.materialize(snap.sections[name] ?? null, { v: 2, rows: rows }, explicit);
+    return text === null ? null : { text: text, explicit: explicit, refused: refused };
+}
+function lmSyncV2ImportTheme(values: Record<string, unknown>): ReturnType<typeof lmSyncV2PlanThemeImport> {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var plan = lmSyncV2PlanThemeImport(snap, values);
+        return plan && lmSyncV2CommitLocal(snap, { ogarioThemeSettings: plan.text }, plan.explicit) ? plan : null;
+    } catch (e) { return null; }
+}
+/* #301 Stage 10c: apply only committed canonical theme choices via lmThemeApply
+ * without a redundant ordinary save. Failed live effects keep theme saves blocked. */
+function lmSyncV2ApplyThemeImport(settings: LmSettingsTheme, plan: NonNullable<ReturnType<typeof lmSyncV2PlanThemeImport>>): boolean {
+    var store = window.lmStore, name = 'ogarioThemeSettings';
+    var own = Object.prototype.hasOwnProperty;
+    settings._lmThemeReadBlocked = true;
+    try {
+        var snap = store?.syncV2Snapshot();
+        if (!snap || snap.sections[name] !== plan.text || !snap.metadata || !plan.explicit.length) return false;
+        var policy = lmSyncV2ThemePolicy(), projection = policy.project(snap.sections);
+        if (!projection) return false;
+        var bag = JSON.parse(plan.text) as LmStoredSettings, selected = new Set(plan.explicit);
+        var keys: string[] = [];
+        for (var row of selected) {
+            if (!own.call(projection, row) || !policy.fit(row, projection[row]!)) return false;
+            var key = row.slice(6);
+            if (policy.rowFor(key) !== row) return false;
+            keys.push(key);
+        }
+        var before = lmBagRows(defaultSettings);
+        var changes: Record<string, unknown> = Object.create(null);
+        for (var k of keys) {
+            var value = lmThemeValue(k, bag[k]);
+            if (value === undefined) return false;
+            if (JSON.stringify(value) !== before[k]) {
+                changes[k] = value;
+                if (k === 'miniMapWidth' && own.call(bag, 'miniMapTop')) changes['miniMapTop'] = bag['miniMapTop'];
+                if (k.slice(-4) === 'Font') {
+                    if (own.call(bag, k + 'Family')) changes[k + 'Family'] = bag[k + 'Family'];
+                    if (own.call(bag, k + 'Weight')) changes[k + 'Weight'] = bag[k + 'Weight'];
+                }
+            }
+        }
+        var changeKeys = Object.keys(changes);
+        if (changeKeys.length) {
+            var appliedKeys = settings.lmThemeApply(changes, 'as-is');
+            if (appliedKeys.length !== changeKeys.length) return false;
+        }
+        var rows = lmBagRows(defaultSettings);
+        var actual = policy.project({ [name]: JSON.stringify(defaultSettings) });
+        if (!actual || plan.explicit.some(k => actual![k] !== projection![k])) return false;
+        for (var k of Object.keys(rows)) {
+            var keyRow = policy.rowFor(k);
+            if ((!keyRow || !selected.has(keyRow)) && rows[k] !== before[k]) return false;
+        }
+        var gone: Record<string, true> = Object.create(null);
+        for (var k of Object.keys(rows)) if (!own.call(bag, k)) gone[k] = true;
+        lmBagLoad(name, plan.text, rows, bag);
+        lmBagNote(name, plan.text, rows, true, gone);
+        var after = store!.syncV2Snapshot();
+        if (!after || after.metadata !== snap.metadata || after.sections[name] !== plan.text) return false;
+        settings._lmThemeReadBlocked = false;
+        return true;
+    } catch (e) { return false; }
+}
+function lmSyncV2ImportThemeWithLive(settings: LmSettingsTheme, values: Record<string, unknown>):
+    { plan: NonNullable<ReturnType<typeof lmSyncV2PlanThemeImport>>; applied: boolean } | null {
+    if (!values || typeof values !== 'object' || Array.isArray(values) ||
+        settings._lmThemeReadBlocked || settings._lmThemeLoadPending ||
+        (typeof settings._lmThemeSaveGate === 'function' && settings._lmThemeSaveGate() === false)) return null;
+    try {
+        if (typeof settings.lmFlushThemeSave === 'function') settings.lmFlushThemeSave();
+        var plan = lmSyncV2ImportTheme(values);
+        if (!plan) return null;
+        return { plan: plan, applied: lmSyncV2ApplyThemeImport(settings, plan) };
+    } catch (e) { return null; }
+}
 /* #301: bindings and known inventory are one row. Binding insertion order is
  * significant (first chat and free-spectate key); inventory order is not. */
 function lmSyncV2InputPolicy(): LmSyncStoragePolicy {
