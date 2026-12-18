@@ -857,19 +857,9 @@
                             if (drawRender._lmStallLastGap && drawRender._lmStallLastGap > 0) drawRender._lmStallLastCompletedMs = drawRender._lmStallLastGap;
                             drawRender._lmStallLastGap = 0;
                             drawRender._lmStallLogged = 0;
-                            drawRender._lmStallRafGapMax = 0;
-                            drawRender._lmStallRafN = 0;
-                            drawRender._lmStallBaseBad = _fl._lmBadPktN || 0;
-                            drawRender._lmStallBaseIgn = _fl._lmIgnPktN || 0;
-                            drawRender._lmStallBaseAbr = _fl._lmAbortedPktN || 0;
-                            drawRender._lmStallBaseWu = _fl._lmWuBadN || 0;
+                            drawRender._lmStallRebase(_fl);
                         } else if (!drawRender._lmStallLogged && _gap <= 100) {
-                            drawRender._lmStallRafGapMax = 0;
-                            drawRender._lmStallRafN = 0;
-                            drawRender._lmStallBaseBad = _fl._lmBadPktN || 0;
-                            drawRender._lmStallBaseIgn = _fl._lmIgnPktN || 0;
-                            drawRender._lmStallBaseAbr = _fl._lmAbortedPktN || 0;
-                            drawRender._lmStallBaseWu = _fl._lmWuBadN || 0;
+                            drawRender._lmStallRebase(_fl);
                         }
                         /* Major freeze: >3 s */
                         if (_gap > 3000 && !drawRender._lmFreezeLogged) {

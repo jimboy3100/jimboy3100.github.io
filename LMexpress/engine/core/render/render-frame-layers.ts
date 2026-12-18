@@ -623,6 +623,15 @@
             this._lmStallBaseAbr = 0;
             this._lmStallBaseWu = 0;
         },
+        /* The short-stall window of render() starts again from the packet counters now (a stall ended or none is running). */
+        _lmStallRebase(_fl) {
+            this._lmStallRafGapMax = 0;
+            this._lmStallRafN = 0;
+            this._lmStallBaseBad = _fl._lmBadPktN || 0;
+            this._lmStallBaseIgn = _fl._lmIgnPktN || 0;
+            this._lmStallBaseAbr = _fl._lmAbortedPktN || 0;
+            this._lmStallBaseWu = _fl._lmWuBadN || 0;
+        },
         /* renderFrame's overlay canvas before the cell pass: shown, sized and cleared when something goes
          * over the PixiJS cells this frame, else hidden; sets _foregroundCtx. Returns whether it is on
          * (_lmFgOn); the context over the cells is then this.overlayCtx, else this.ctx. */
