@@ -659,7 +659,7 @@ prot.loadSkin = function (skinsCache, skinURL) {
         if (meta.state === 'loading')
             _lmMarkSkinFailed(meta);
     }, 10000);
-    meta._cancel = function () {
+    var settle = function () {
         rawSettled = true;
         if (timer) {
             clearTimeout(timer);
@@ -667,6 +667,9 @@ prot.loadSkin = function (skinsCache, skinURL) {
         }
         img.onload = null;
         img.onerror = null;
+    };
+    meta._cancel = function () {
+        settle();
         try {
             img.src = '';
         }
@@ -675,13 +678,7 @@ prot.loadSkin = function (skinsCache, skinURL) {
     img.onerror = function () {
         if (rawSettled)
             return;
-        rawSettled = true;
-        if (timer) {
-            clearTimeout(timer);
-            timer = null;
-        }
-        img.onload = null;
-        img.onerror = null;
+        settle();
         if (!isCurrent())
             return;
         _lmMarkSkinFailed(meta);
@@ -689,13 +686,7 @@ prot.loadSkin = function (skinsCache, skinURL) {
     img.onload = function () {
         if (rawSettled)
             return;
-        rawSettled = true;
-        if (timer) {
-            clearTimeout(timer);
-            timer = null;
-        }
-        img.onload = null;
-        img.onerror = null;
+        settle();
         if (!isCurrent())
             return;
         if (img.complete && img.width > 0 && img.height > 0 && img.width <= 0x7d0 && img.height <= 0x7d0) {

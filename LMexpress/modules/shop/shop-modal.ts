@@ -417,16 +417,21 @@
         }
 
         var $dlg = $('#specialShopModal .modal-dialog');
+        /* A transformed (centred) dialog is pinned to its on-screen rectangle before a drag or resize; returns the rectangle, or null when nothing was pinned. */
+        var pinDialog = function (el: any): DOMRect | null {
+            if (!(el.css('transform') && el.css('transform') !== 'none')) return null;
+            var rect = (el[0] as HTMLElement).getBoundingClientRect(); /* el is the dialog */
+            el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
+            return rect;
+        };
         if ($.fn['draggable']) {
             $dlg.draggable({
                 handle: '.modal-header',
                 cancel: '.close, button, a',
                 containment: 'window',
                 start: /** @this {HTMLElement} @param {Event} _event @param {{ position: { top: number, left: number } }} ui jQuery UI's drag state */ function (this: HTMLElement, _event: Event, ui: { position: { top: number, left: number } }) {
-                    var el = $(this);
-                    if (el.css('transform') && el.css('transform') !== 'none') {
-                        var rect = (el[0] as HTMLElement).getBoundingClientRect(); /* el is $(this), the dialog */
-                        el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
+                    var rect = pinDialog($(this));
+                    if (rect) {
                         ui.position.top = rect.top;
                         ui.position.left = rect.left;
                     }
@@ -445,11 +450,7 @@
                 handles: 'se',
                 start: function (this: HTMLElement) {
                     $(this).resizable('option', sizeBounds());
-                    var el = $(this);
-                    if (el.css('transform') && el.css('transform') !== 'none') {
-                        var rect = (el[0] as HTMLElement).getBoundingClientRect(); /* el is $(this), the dialog */
-                        el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
-                    }
+                    pinDialog($(this));
                 }
             }));
         }

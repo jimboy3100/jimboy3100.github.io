@@ -4083,6 +4083,11 @@
         const requestRevision=revision;
         const requestController=new AbortController();nativeRequest=requestController;
         const originalQuestion=question;
+        const retryButton=()=>{
+            const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
+            retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion,undefined,canonical);}return;});
+            return retry;
+        };
         try {
             const preferred=window.LMi18n?.lang()||'en';
             // Guide queries are already canonical English. Free text is detected locally.
@@ -4122,9 +4127,7 @@
             if(requestRevision!==revision){
                 status.textContent='';
                 const m=message(t('Interrupted'));
-                const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
-                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion,undefined,canonical);}return;});
-                m.append(retry);reveal(m);return;
+                m.append(retryButton());reveal(m);return;
             }
             const prior=previous;
             const {answer,passages}=retrievalAnswer(idx,question,prior), results=answer.docs;
@@ -4222,11 +4225,9 @@
             if(requestRevision!==revision){
                 status.textContent='';
                 const m=message(t('Interrupted'));
-                const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
-                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion,undefined,canonical);}return;});
-                m.append(retry);reveal(m);return;
+                m.append(retryButton());reveal(m);return;
             }
-            status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion,undefined,canonical);}return;});m.append(retry);reveal(m);
+            status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));m.append(retryButton());reveal(m);
         }
         finally {if(mySeq===activeAskSeq){persistTopic();nativeRequest=null;status.textContent=failures?t('Partial'):'';busy=false;reset.disabled=false;send.disabled=false;input.readOnly=false;status.removeAttribute('aria-busy');updateSuggestions();}}
     }

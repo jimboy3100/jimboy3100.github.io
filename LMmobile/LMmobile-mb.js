@@ -789,15 +789,19 @@
             if (!bMb || bMb.hidden || mbGesture || mbOpen)
                 return;
             var dr = host.drawer(), inDrawer = !!dr && bMb.parentNode === dr;
-            if (bMb.parentNode !== document.body && !inDrawer) {
-                bMb.style.position = 'relative';
-                bMb.style.left = '';
-                bMb.style.top = '';
-                bMb.style.opacity = '';
+            var trigger = bMb;
+            var inFlow = function () {
+                trigger.style.position = 'relative';
+                trigger.style.left = '';
+                trigger.style.top = '';
+                trigger.style.opacity = '';
                 if (!mbEditorOpen()) {
-                    bMb.style.visibility = '';
-                    bMb.style.pointerEvents = '';
+                    trigger.style.visibility = '';
+                    trigger.style.pointerEvents = '';
                 }
+            };
+            if (bMb.parentNode !== document.body && !inDrawer) {
+                inFlow();
                 return;
             }
             var w = 48, h = 48, g = 8;
@@ -845,14 +849,7 @@
             else if (dr) {
                 if (!inDrawer)
                     host.drawerInsert(bMb);
-                bMb.style.position = 'relative';
-                bMb.style.left = '';
-                bMb.style.top = '';
-                bMb.style.opacity = '';
-                if (!mbEditorOpen()) {
-                    bMb.style.visibility = '';
-                    bMb.style.pointerEvents = '';
-                }
+                inFlow();
                 host.layoutRefresh();
             }
             else {

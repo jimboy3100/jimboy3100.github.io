@@ -619,28 +619,25 @@
 			meta._cancel = undefined;
 			if (meta.state === 'loading') _lmMarkSkinFailed(meta);
 		}, 10000);
-		meta._cancel = function (): void {
+		var settle = function (): void {
 			rawSettled = true;
 			if (timer) { clearTimeout(timer); timer = null; }
 			img.onload = null;
 			img.onerror = null;
+		};
+		meta._cancel = function (): void {
+			settle();
 			try { img.src = ''; } catch (_sErr) { }
 		};
 		img.onerror = function() {
 			if (rawSettled) return;
-			rawSettled = true;
-			if (timer) { clearTimeout(timer); timer = null; }
-			img.onload = null;
-			img.onerror = null;
+			settle();
 			if (!isCurrent()) return;
 			_lmMarkSkinFailed(meta);
 		};
 		img.onload = function(){
 			if (rawSettled) return;
-			rawSettled = true;
-			if (timer) { clearTimeout(timer); timer = null; }
-			img.onload = null;
-			img.onerror = null;
+			settle();
 			if (!isCurrent()) return;
 			if(img.complete && img.width > 0 && img.height > 0 && img.width <= 0x7d0 && img.height <= 0x7d0){
 				/* Hold 'converting' until cacheSkin finishes valid canvas conversion (#133 R5/S5). */
