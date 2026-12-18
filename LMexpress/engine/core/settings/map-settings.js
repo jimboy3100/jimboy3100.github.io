@@ -2072,6 +2072,81 @@ function lmSyncV2ImportThemeWithLive(settings, values, source) {
         return null;
     }
 }
+/* #301 Stage 11b: import non-replicated local theme resource URLs / teammate colour
+ * into ogarioThemeSettings without stamping or perturbing synced theme.* registers. */
+function lmSyncV2ImportThemeLocalKeys(settings, values) {
+    var store = window.lmStore, name = 'ogarioThemeSettings';
+    if (!store || !values || typeof values !== 'object' || Array.isArray(values) ||
+        settings._lmThemeReadBlocked || settings._lmThemeLoadPending ||
+        (typeof settings._lmThemeSaveGate === 'function' && settings._lmThemeSaveGate() === false))
+        return null;
+    var own = Object.prototype.hasOwnProperty;
+    var isLocalThemeKey = (k) => k === 'lbTeammateColor' || /^(?:menuBg|customBackground|customMapLogo|customCursor|commanderImage.*)$/.test(k);
+    try {
+        if (typeof settings.lmFlushThemeSave === 'function')
+            settings.lmFlushThemeSave();
+        var snap = store.syncV2Snapshot();
+        if (!snap)
+            return null;
+        var bagRaw = snap.sections[name] == null ? {} : JSON.parse(snap.sections[name]);
+        if (!bagRaw || typeof bagRaw !== 'object' || Array.isArray(bagRaw))
+            return null;
+        var nextBag = Object.create(null);
+        for (var ek of Object.keys(bagRaw)) {
+            if (!own.call(Object.prototype, ek) && ek !== 'prototype')
+                nextBag[ek] = bagRaw[ek];
+        }
+        var updated = [], refused = [], changes = Object.create(null);
+        for (var k of Object.keys(values)) {
+            if (!isLocalThemeKey(k))
+                continue;
+            if (own.call(Object.prototype, k) || k === 'prototype') {
+                refused.push(k);
+                continue;
+            }
+            var v = lmThemeValue(k, values[k]);
+            if (v === undefined) {
+                refused.push(k);
+                continue;
+            }
+            nextBag[k] = v;
+            updated.push(k);
+            changes[k] = v;
+        }
+        if (!updated.length)
+            return { applied: true, updated: updated, refused: refused };
+        var nextText = JSON.stringify(nextBag);
+        if (!window.lmStoreRules.usable(name, nextText))
+            return null;
+        if (!lmSyncV2CommitLocal(snap, { [name]: nextText }, []))
+            return null;
+        settings._lmThemeReadBlocked = true;
+        try {
+            var afterCommit = store.syncV2Snapshot();
+            if (!afterCommit || afterCommit.sections[name] !== nextText)
+                return { applied: false, updated: updated, refused: refused };
+            var chKeys = Object.keys(changes);
+            var appliedKeys = chKeys.length ? settings.lmThemeApply(changes, 'as-is') : [];
+            if (appliedKeys.length !== chKeys.length)
+                return { applied: false, updated: updated, refused: refused };
+            var rows = lmBagRows(defaultSettings);
+            var gone = Object.create(null);
+            for (var rk of Object.keys(rows))
+                if (!own.call(nextBag, rk))
+                    gone[rk] = true;
+            lmBagLoad(name, nextText, rows, nextBag);
+            lmBagNote(name, nextText, rows, true, gone);
+            settings._lmThemeReadBlocked = false;
+            return { applied: true, updated: updated, refused: refused };
+        }
+        catch (eApply) {
+            return { applied: false, updated: updated, refused: refused };
+        }
+    }
+    catch (e) {
+        return null;
+    }
+}
 /* #301: bindings and known inventory are one row. Binding insertion order is
  * significant (first chat and free-spectate key); inventory order is not. */
 function lmSyncV2InputPolicy() {
@@ -2753,6 +2828,77 @@ function lmSyncV2ImportProfilesWithLive(app, values, source) {
         return null;
     }
 }
+/* #301 Stage 11b: standalone multibox slot-list import when profiles themselves
+ * remain untouched, keeping lmMbProfileSlots + P1/P2 selection outside sync metadata. */
+function lmSyncV2ImportProfileSlotsWithLive(app, source) {
+    var store = window.lmStore, own = Object.prototype.hasOwnProperty;
+    if (!store || !source || typeof source !== 'object' || Array.isArray(source) ||
+        app._lmProfileWriteBlocked || !own.call(source, 'lmMbProfileSlots'))
+        return null;
+    try {
+        var slotEntry = LM_EXPORT_KEYS.find(e => e.key === 'lmMbProfileSlots');
+        var slotVal = source['lmMbProfileSlots'];
+        if (!slotEntry || !lmImportFits(slotEntry, slotVal) ||
+            Object.keys(slotVal).some(sk => own.call(Object.prototype, sk) || sk === 'prototype'))
+            return null;
+        var snap = store.syncV2Snapshot();
+        if (!snap)
+            return null;
+        var packed = lmMbSlotsPack(slotVal.slots), packedText = JSON.stringify(packed);
+        if (!window.lmStoreRules.usable('lmMbProfileSlots', packedText))
+            return null;
+        var listLen = lmSettingValue('profileNumber', window.defaultmapsettings?.profileNumber);
+        try {
+            var curList = JSON.parse(snap.sections['ogarioPlayerProfiles'] || 'null');
+            if (Array.isArray(curList) && lmSettingValue('profileNumber', curList.length) === curList.length)
+                listLen = curList.length;
+        }
+        catch (eP) { }
+        var updates = { lmMbProfileSlots: packedText };
+        var slots = lmMbSlotsRead(packed, typeof listLen === 'number' ? listLen : 10);
+        if (slots && slots[0] != null && slots[1] != null && slots[0] !== slots[1]) {
+            var s0 = String(slots[0]), s1 = String(slots[1]);
+            if (window.lmStoreRules.usable('ogarioSelectedProfile', s0) && window.lmStoreRules.usable('ogarioSelectedOldProfile', s1)) {
+                updates['ogarioSelectedProfile'] = s0;
+                updates['ogarioSelectedOldProfile'] = s1;
+            }
+        }
+        if (!lmSyncV2CommitLocal(snap, updates, []))
+            return null;
+        var wasOld = app._lmMbWas, keepSlots = app.mbSlots;
+        var wasSlotsPending = app._lmImportSlotsPending;
+        try {
+            app._lmImportSlotsPending = true;
+            app._lmMbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
+            if (app._lmMbSlotsLoad(true, packed)) {
+                app.setProfile();
+                if (window.defaultmapsettings?.multiBoxShadow && typeof app.setProfileboxShadow === 'function')
+                    app.setProfileboxShadow();
+            }
+            else {
+                app.mbSlots = Array.isArray(keepSlots) ? keepSlots : [];
+                app.setProfile();
+                if (window.defaultmapsettings?.multiBoxShadow && typeof app.setProfileboxShadow === 'function')
+                    app.setProfileboxShadow();
+            }
+            return { slotText: packedText, applied: true };
+        }
+        catch (eLive) {
+            app._lmProfileStorageFailed();
+            return { slotText: packedText, applied: false };
+        }
+        finally {
+            app._lmImportSlotsPending = wasSlotsPending;
+            if (wasOld === undefined)
+                delete app._lmMbWas;
+            else
+                app._lmMbWas = wasOld;
+        }
+    }
+    catch (e) {
+        return null;
+    }
+}
 /* #301: raw language stays compatible with pre-store boot and the extension.
  * A missing choice is not a browser default; only the selector creates an edit. */
 function lmSyncV2LanguagePolicy() {
@@ -2844,6 +2990,247 @@ function lmSyncV2ImportLanguageWithLive(raw) {
     }
     catch (e) {
         return { value: plan.value, changed: true, applied: false };
+    }
+}
+/* #301 Stage 11b: coordinate remaining LM_EXPORT_KEYS local sections & legacy HUD
+ * adoption inside versioned v2 store transactions without mutating sync registers. */
+function lmSyncV2PlanLocalExtras(source, exclude) {
+    var st = window.lmStore || window.localStorage;
+    if (!st || !source || typeof source !== 'object' || Array.isArray(source))
+        return null;
+    var own = Object.prototype.hasOwnProperty;
+    var skip = new Set(['lmPresetUndo', 'lm-mobile-prefs', 'lmMbProfileSlots']);
+    if (exclude)
+        for (var ex of exclude)
+            skip.add(ex);
+    var updates = Object.create(null);
+    var before = Object.create(null);
+    var refused = [], changedLocal = [];
+    for (var entry of LM_EXPORT_KEYS) {
+        var key = entry.key;
+        if (skip.has(key) || !own.call(source, key))
+            continue;
+        var val = source[key];
+        if (!lmImportFits(entry, val)) {
+            refused.push(key);
+            continue;
+        }
+        if (typeof val === 'object' && val !== null && !Array.isArray(val) &&
+            Object.keys(val).some(k => own.call(Object.prototype, k) || k === 'prototype')) {
+            refused.push(key);
+            continue;
+        }
+        var curRaw = st.getItem(key);
+        var outVal = val;
+        if (entry.only && entry.type === 'o') {
+            var cur = null;
+            try {
+                cur = JSON.parse(curRaw || 'null');
+            }
+            catch (eP) {
+                cur = null;
+            }
+            var merged = Object.create(null);
+            if (lmExportFits(entry, cur) && cur && typeof cur === 'object' && !Array.isArray(cur)) {
+                for (var ck of Object.keys(cur)) {
+                    if (!own.call(Object.prototype, ck) && ck !== 'prototype')
+                        merged[ck] = cur[ck];
+                }
+            }
+            var picked = lmExportPick(entry, val);
+            if (picked && typeof picked === 'object' && !Array.isArray(picked)) {
+                for (var pk of Object.keys(picked)) {
+                    if (!own.call(Object.prototype, pk) && pk !== 'prototype')
+                        merged[pk] = picked[pk];
+                }
+            }
+            outVal = merged;
+        }
+        var raw = entry.type === 's' ? outVal : JSON.stringify(outVal);
+        if (!window.lmStoreRules.usable(key, raw)) {
+            refused.push(key);
+            continue;
+        }
+        before[key] = curRaw;
+        updates[key] = raw;
+        if (curRaw !== raw)
+            changedLocal.push(key);
+    }
+    return { updates: updates, before: before, refused: refused, changedLocal: changedLocal };
+}
+function lmSyncV2ImportLocalExtrasWithLive(app, source, exclude) {
+    var st = window.lmStore || window.localStorage;
+    if (!st)
+        return null;
+    var plan = null;
+    var written = [];
+    try {
+        if (window.lmStore && !window.lmStore.flush())
+            return null;
+        plan = lmSyncV2PlanLocalExtras(source, exclude);
+        if (!plan)
+            return null;
+        var updateKeys = Object.keys(plan.updates);
+        if (updateKeys.length) {
+            try {
+                for (var uk of updateKeys) {
+                    st.setItem(uk, plan.updates[uk]);
+                    written.push(uk);
+                }
+                if (window.lmStore && !window.lmStore.flush())
+                    throw new Error('Storage refused local extras');
+            }
+            catch (eWrite) {
+                for (var wi = written.length - 1; wi >= 0; wi--) {
+                    var rk = written[wi], prev = plan.before[rk] ?? null;
+                    try {
+                        if (prev === null)
+                            st.removeItem(rk);
+                        else
+                            st.setItem(rk, prev);
+                    }
+                    catch (eRb) { }
+                }
+                if (window.lmStore)
+                    try {
+                        window.lmStore.flush();
+                    }
+                    catch (eRf) { }
+                return null;
+            }
+        }
+        var need = [], failed = [];
+        var pushNeed = (k) => { if (need.indexOf(k) === -1)
+            need.push(k); };
+        var isChanged = (k) => plan.changedLocal.indexOf(k) !== -1;
+        var MH = window._lmMobileHost, ME = window.LMMobileEditor;
+        if (isChanged('lm-mobile-layouts') && MH) {
+            if (ME && typeof ME.reload === 'function') {
+                try {
+                    ME.reload();
+                }
+                catch (e) {
+                    pushNeed('lm-mobile-layouts');
+                }
+            }
+            else
+                pushNeed('lm-mobile-layouts');
+        }
+        var NF = window.LMNotifications;
+        if (isChanged('lmNotificationPrefs') && NF) {
+            if (typeof NF.reloadPrefs === 'function') {
+                try {
+                    NF.reloadPrefs();
+                }
+                catch (e) {
+                    pushNeed('lmNotificationPrefs');
+                }
+            }
+            else
+                pushNeed('lmNotificationPrefs');
+        }
+        var PR = window.LMPractice;
+        if ((isChanged('lmPracticeCfg') || isChanged('lmPracticeStore')) && PR) {
+            if (typeof PR.reloadCfg === 'function') {
+                try {
+                    PR.reloadCfg();
+                }
+                catch (e) {
+                    pushNeed('lmPracticeCfg');
+                }
+            }
+            else
+                pushNeed('lmPracticeCfg');
+        }
+        var HE = window.LMHudEditor;
+        if (isChanged('lmHudLayouts') && HE) {
+            if (HE._internal && typeof HE._internal.reset === 'function' && typeof HE.applyLayout === 'function') {
+                try {
+                    HE._internal.reset();
+                    HE.applyLayout(HE.active(), true);
+                }
+                catch (e) {
+                    pushNeed('lmHudLayouts');
+                }
+            }
+            else
+                pushNeed('lmHudLayouts');
+        }
+        ['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks', 'lm-director-watch', 'isActualUsingSpecialEffectsSkin'].forEach(k => {
+            if (isChanged(k))
+                pushNeed(k);
+        });
+        if (Object.prototype.hasOwnProperty.call(plan.updates, 'lmSkinCollections')) {
+            if (app._lmProfileWriteBlocked)
+                failed.push('lmSkinCollections');
+            else {
+                try {
+                    if (typeof app._lmImportProfilesLive === 'function' && (app._lmImportProfilesLive() === false || app._lmSkinColWait)) {
+                        failed.push('lmSkinCollections');
+                    }
+                }
+                catch (eSc) {
+                    app._lmProfileStorageFailed();
+                    failed.push('lmSkinCollections');
+                }
+            }
+        }
+        return { changedLocal: plan.changedLocal, refused: plan.refused, need: need, failed: failed };
+    }
+    catch (e) {
+        return null;
+    }
+}
+function lmSyncV2AdoptLegacyHud(oldSettings, oldTheme) {
+    var st = window.lmStore || window.localStorage;
+    if (!st)
+        return false;
+    var prev = null, wrote = false;
+    try {
+        if (window.lmStore && !window.lmStore.flush())
+            return false;
+        var cur = st.getItem('lmHudAdopt'), next = null;
+        prev = cur;
+        var hudTx = {
+            get: (_k) => cur,
+            set: (_k, v) => { cur = v; next = v; }
+        };
+        if (oldSettings)
+            lmHudAdoptOld(Object.assign(Object.create(null), oldSettings), false, true, hudTx);
+        if (oldTheme)
+            lmHudAdoptOld(Object.assign(Object.create(null), oldTheme), true, true, hudTx);
+        if (next === null)
+            return true;
+        if (!window.lmStoreRules.usable('lmHudAdopt', next))
+            return false;
+        st.setItem('lmHudAdopt', next);
+        wrote = true;
+        if (window.lmStore && !window.lmStore.flush())
+            throw new Error('Storage refused HUD adopt');
+        if (window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function') {
+            try {
+                window.LMHudEditor.adoptPending();
+            }
+            catch (eA) { }
+        }
+        return true;
+    }
+    catch (e) {
+        if (wrote) {
+            try {
+                if (prev === null)
+                    st.removeItem('lmHudAdopt');
+                else
+                    st.setItem('lmHudAdopt', prev);
+            }
+            catch (eRb) { }
+            if (window.lmStore)
+                try {
+                    window.lmStore.flush();
+                }
+                catch (eRf) { }
+        }
+        return false;
     }
 }
 /* #301: all owners share one metadata document and logical counter. */

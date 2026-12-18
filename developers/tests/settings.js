@@ -6326,6 +6326,74 @@ if (groups.on()) {
             lg.run('_s11LangChanges.length') === 1 && J(meta(lgAfter2)) === J(meta(lgAfter1)) &&
             lgResFail?.value === '3' && lgResFail.changed === true && lgResFail.applied === false &&
             lg.snap().sections['languagemod'] === '3');
+        /* #301 Stage 11b: theme local resources, standalone slots, remaining LM_EXPORT_KEYS extras and legacy HUD adoption. */
+        const tLoc = open();
+        tLoc.run("Settings.lmThemeApply=function(ch){var ks=Object.keys(ch); for(var k of ks)lmThemeWrite(k,ch[k],'as-is'); return ks}");
+        const tLocPeer = open();
+        tLocPeer.run("lmThemeWrite('mainColor','#445566','user'); Settings.saveThemeSettings()");
+        const tLocSeed = tLoc.snap();
+        const tLocRes = tLoc.run("lmSyncV2ImportThemeLocalKeys(Settings,{menuBg:'https://example.com/m.png',customBackground:'https://example.com/b.png',lbTeammateColor:'#228844',mainColor:'#999999',customCursor:123})");
+        const tLocAfter = tLoc.snap(), tLocBag = JSON.parse(tLocAfter.sections['ogarioThemeSettings'] || '{}');
+        tLoc.run("lmThemeWrite('namesColor','#121212','user'); Settings.saveThemeSettings()");
+        const tLocNextBag = JSON.parse(tLoc.snap().sections['ogarioThemeSettings'] || '{}');
+        const tLocFail = open();
+        tLocFail.run("Settings.lmThemeApply=function(){throw Error('fixture local url fail')}");
+        const tLocFailRes = tLocFail.run("lmSyncV2ImportThemeLocalKeys(Settings,{menuBg:'https://example.com/fail.png'})");
+        check('#301 theme local key import commits custom URLs without touching sync metadata, refuses invalid keys and blocks on UI failure', tLocRes?.applied === true && tLocRes.updated.includes('menuBg') && tLocRes.updated.includes('lbTeammateColor') &&
+            !tLocRes.updated.includes('mainColor') && tLocRes.refused.includes('customCursor') &&
+            tLocBag.menuBg === 'https://example.com/m.png' && tLocBag.customBackground === 'https://example.com/b.png' &&
+            tLocBag.lbTeammateColor === '#228844' && tLocBag.mainColor === '#445566' &&
+            tLocNextBag.menuBg === 'https://example.com/m.png' && tLocNextBag.namesColor === '#121212' &&
+            J(meta(tLocAfter).rows) === J(meta(tLocSeed).rows) &&
+            tLocFailRes?.applied === false && tLocFail.run('Settings._lmThemeReadBlocked') === true &&
+            JSON.parse(tLocFail.snap().sections['ogarioThemeSettings'] || '{}').menuBg === 'https://example.com/fail.png');
+        const slOnly = profileOpen();
+        slOnly.run("window._s11SlotsLoaded=[]; application._lmMbSlotsLoad=function(ad,st){window._s11SlotsLoaded.push([ad,st]); return true}; application.setProfile=function(){window._s11SetProf=(window._s11SetProf||0)+1}; application.setProfileboxShadow=function(){};");
+        const slBefore = slOnly.snap();
+        const slBad = slOnly.run("lmSyncV2ImportProfileSlotsWithLive(application," + J(JSON.parse('{"lmMbProfileSlots":{"v":1,"slots":[1],"toString":1}}')) + ")");
+        const slRes = slOnly.run("lmSyncV2ImportProfileSlotsWithLive(application,{lmMbProfileSlots:{v:1,slots:[1,3]}})");
+        const slAfter = slOnly.snap();
+        check('#301 standalone slot import packs slots and selection outside sync metadata without touching profiles', slBad === null && slRes?.applied === true && slRes.slotText === '{"v":1,"slots":[1,3]}' &&
+            slOnly.run('_s11SlotsLoaded.length') === 1 && slOnly.run('_s11SetProf') === 1 &&
+            slAfter.sections['lmMbProfileSlots'] === '{"v":1,"slots":[1,3]}' &&
+            slAfter.sections['ogarioSelectedProfile'] === '1' && slAfter.sections['ogarioSelectedOldProfile'] === '3' &&
+            J(meta(slAfter).rows) === J(meta(slBefore).rows));
+        const ex = open();
+        ex.run("lmStore.setItem('lmPracticeStore',JSON.stringify({v:1,best:{old:{s:10,t:1}},hist:[99]})); " +
+            "lmStore.setItem('lmNotificationPrefs',JSON.stringify({muted:{a:true},read:5})); lmStore.flush(); " +
+            "window._s11Ex={prac:0,notif:0,skin:0}; " +
+            "window.LMPractice={reloadCfg:function(){window._s11Ex.prac++}}; " +
+            "window.LMNotifications={reloadPrefs:function(){window._s11Ex.notif++}}; " +
+            "application._lmImportProfilesLive=function(){window._s11Ex.skin++; return !application._s11FailSkin}; " +
+            "application._lmProfileStorageFailed=function(){application._lmProfileWriteBlocked=true};");
+        const exSeedMeta = J(meta(ex.snap()).rows);
+        const exInput = {
+            lmPresetUndo: { fpsLimit: 45 },
+            lmPracticeStore: { v: 1, best: { imp: { s: 25, t: 2 } }, hist: [1] },
+            lmNotificationPrefs: { muted: { chat: true }, read: 999 },
+            lmGamepad: { map: { a: 'split' } },
+            prefix: '!p',
+            lmHudLayouts: { bad: 1 }
+        };
+        const exRes = ex.run("lmSyncV2ImportLocalExtrasWithLive(application," + J(exInput) + ")");
+        const exSnap = ex.snap();
+        const exPrac = JSON.parse(ex.run("lmStore.getItem('lmPracticeStore')") || '{}');
+        const exNotif = JSON.parse(ex.run("lmStore.getItem('lmNotificationPrefs')") || '{}');
+        const exScRes = ex.run("application._lmSkinColWait=true; lmSyncV2ImportLocalExtrasWithLive(application,{lmSkinCollections:{items:{k:1}}})");
+        check('#301 local extras owner merges partial fields cleanly, refreshes controllers, reports reload needs and failures', !!exRes && exRes.refused.includes('lmHudLayouts') && exRes.need.includes('lmGamepad') && exRes.need.includes('prefix') &&
+            ex.run('_s11Ex.prac') === 1 && ex.run('_s11Ex.notif') === 1 &&
+            exPrac.best?.imp?.s === 25 && J(exPrac.hist) === '[99]' &&
+            exNotif.muted?.chat === true && exNotif.read === 5 &&
+            exSnap.sections['lmPresetUndo'] !== J({ fpsLimit: 45 }) &&
+            J(meta(exSnap).rows) === exSeedMeta &&
+            !!exScRes && exScRes.failed.includes('lmSkinCollections'));
+        const ha = open();
+        ha.run("window._s11HudAdopted=0; window.LMHudEditor={adoptPending:function(){window._s11HudAdopted++; return true}};");
+        const haOldS = { statsPosition: 'center' }, haOldT = { chatPos: 'topright' };
+        const haOk = ha.run("lmSyncV2AdoptLegacyHud(" + J(haOldS) + "," + J(haOldT) + ")");
+        const haAdopt = JSON.parse(ha.run("lmStore.getItem('lmHudAdopt')") || '{}');
+        check('#301 legacy HUD adoption commits stats and popup corners in v2 transaction and triggers adoptPending', haOk === true && ha.run('_s11HudAdopted') === 1 &&
+            haAdopt.stats?.h === 'c' && haAdopt.popups?.h === 'r' && haAdopt.popups?.v === 't');
         if (s11EntryBytes === null)
             physical.removeItem('lmStore');
         else
