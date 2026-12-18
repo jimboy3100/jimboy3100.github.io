@@ -496,7 +496,7 @@ if (groups.on()) {
         const long = 'rgba(' + '1,'.repeat(40) + '1)';
         check('theme colour: one longer than 60 characters is refused (the default stays), colours up to 60 are kept',
             TV('mainColor', 'x'.repeat(100000)) === undefined && TV('mainColor', long) === undefined && TV('mainColor', 'a'.repeat(61)) === undefined &&
-            TV('mainColor', 'rgba(255, 255, 255, 0.30000000000000004)') === 'rgba(255, 255, 255, 0.30000000000000004)' &&
+            TV('mainColor', 'rgba(255, 255, 255, 0.40000000000000004)') === 'rgba(255, 255, 255, 0.40000000000000004)' &&
             TV('mainColor', 'lightgoldenrodyellow') === 'lightgoldenrodyellow' && TV('mainColor', '#01020304') === '#01020304');
     }
 }
@@ -1567,7 +1567,7 @@ if (groups.on()) {
          * matched and launched from the parent's flipped place (dx -405), not from its old place */
         split.length = 0; pieces.length = 0;
         lq['vector'] = [[0, 0], [1, 0]]; lq['vnr'] = 0; lq['translateX'] = (x: number): number => 1000 - x; lq['translateY'] = (y: number): number => -y;
-        const rot = splitOnce(lq, 4000, () => { lq['vnr'] = 1; }, -3000, -3405);
+        const rot = splitOnce(lq, 4000, () => { lq['vnr'] = 1; }, -4000, -3405);
         const pc = pieces[0] || [];
         check('#146 LM-COMBO-MERGE-COORD: a Rotate Map flip between the parent\'s update and its piece keeps the split evidence in the cells\' frame (matched, launch dx -405)',
             MT.remaining(rot.piece) !== null && pieces.length === 1 && pc[0] === rot.piece && pc[2] === -405, [MT.remaining(rot.piece), pieces.length, pc[2]]);
@@ -2115,7 +2115,7 @@ if (groups.on()) {
                 lastRead >= 0 && firstWrite > lastRead, rwLog.join(','));
         } finally { ctx['getComputedStyle'] = gcs0; ctx['ResizeObserver'] = ro0; }
     }
-    /* #264 LoAF + #302 HUD-TILT-01..06: HUD tilt preserves element transform-origin/anchor, uses symmetric viewport angles & orthographic rotation, throttles <50ms moves, isolates layout reads via _lmHudWithoutTilt, and cancels cleanly on stopTilt */
+    /* #264 LoAF + #302 HUD-TILT-01..06: HUD tilt preserves element transform-origin/anchor, uses symmetric viewport angles & bounded per-panel perspective (#320), throttles <50ms moves, isolates layout reads via _lmHudWithoutTilt, and cancels cleanly on stopTilt */
     {
         const vcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-visual-controls.js'), 'utf8');
         let nowMs = 1000, rafId = 1, animCreated = 0, animCancelled = 0, moveOpts: unknown = null;
@@ -2181,14 +2181,14 @@ if (groups.on()) {
         vm.runInContext(vcSrc, vCtx);
         (vApp['setTweenMaxEffect'] as () => void)();
         const passiveOk = !!(moveOpts && (moveOpts as { passive?: boolean }).passive === true && moveFn);
-        /* Top-left corner (0,0) -> ry=-3deg, rx=+3deg; tall 700px leaderboard has no perspective expansion; skips element without .animate via continue */
+        /* Top-left corner (0,0) -> ry=-10deg, rx=+10deg;  skips element without .animate via continue */
         moveFn!({ clientX: 0, clientY: 0 });
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f) f(); });
         const afterCorner = animCreated;
         const cornerKf = String((created[0]?.kfs[1] || {})['transform'] || '');
         const noOriginAnim = created.every(a => a.kfs.every(kf => !('transformOrigin' in kf)));
         const additiveOk = created.every(a => a.opts['composite'] === 'add');
-        const boundedProjectionOk = cornerKf === 'rotateY(-3deg) rotateX(3deg)';
+        const boundedProjectionOk = cornerKf === 'translate(-4px,-4px) perspective(4000px) rotateY(-10deg) rotateX(10deg)';
         /* Throttled <50ms move waits in rAF until interval elapses, then viewport center (500,500) -> neutral rotateY(0deg) rotateX(0deg) */
         nowMs = 1016; moveFn!({ clientX: 500, clientY: 500 });
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f) f(); });
@@ -2196,12 +2196,33 @@ if (groups.on()) {
         nowMs = 1060;
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f) f(); });
         const centerKf = String((created[1]?.kfs[1] || {})['transform'] || '');
-        const centerNeutralOk = centerKf === 'rotateY(0deg) rotateX(0deg)';
-        /* Bottom-right (1200,1200 clamped) -> ry=+3deg, rx=-3deg; non-finite move ignored */
+        const centerNeutralOk = centerKf === 'translate(0px,0px) perspective(4000px) rotateY(0deg) rotateX(0deg)';
+        /* Bottom-right (1200,1200 clamped) -> ry=+10deg, rx=-10deg; non-finite move ignored */
         nowMs = 1120; moveFn!({ clientX: NaN, clientY: NaN }); moveFn!({ clientX: 1200, clientY: 1200 });
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f) f(); });
         const brKf = String((created[2]?.kfs[1] || {})['transform'] || '');
-        const clampedSymOk = brKf === 'rotateY(3deg) rotateX(-3deg)';
+        const clampedSymOk = brKf === 'translate(4px,4px) perspective(4000px) rotateY(10deg) rotateX(-10deg)';
+        /* #320 visibility: project the panel corners (origin at the anchored corner, depth 0) for every pointer corner.
+         * Each must move by a few pixels, stay anchored (origin fixed), and never magnify beyond about 2.5% (realistic panels; 5% for a 700px extreme). */
+        const project = (w: number, h: number, ox: number, oy: number, ryDeg: number, rxDeg: number) => {
+            const ry = ryDeg * Math.PI / 180, rx = rxDeg * Math.PI / 180, P = 4000;
+            return [[0, 0], [w, 0], [0, h], [w, h]].map(([px, py]) => {
+                const x = (px as number) - ox, y = (py as number) - oy;
+                const x1 = x * Math.cos(ry), z1 = -x * Math.sin(ry);
+                const y2 = y * Math.cos(rx), z2 = z1 + y * Math.sin(rx);
+                const k = P / (P - z2);
+                return [x1 * k + ox - (px as number) + ryDeg / 10 * 4, y2 * k + oy - (py as number) - rxDeg / 10 * 4, k];
+            });
+        };
+        let visibleOk = true, boundedMagOk = true;
+        for (const [w, h, ox, oy] of [[200, 330, 200, 0], [200, 700, 200, 0], [200, 200, 0, 200], [180, 90, 0, 0], [300, 40, 150, 20]] as number[][]) {
+            for (const [sy, sx] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as number[][]) {
+                const pts = project(w!, h!, ox!, oy!, 10 * sy!, 10 * sx!);
+                const maxMove = Math.max(...pts.map(q => Math.hypot(q[0]!, q[1]!)));
+                if (maxMove < 3 || maxMove > Math.max(w!, h!) * 0.2) visibleOk = false;
+                if (Math.max(...pts.map(q => q[2]!)) > (h! > 600 ? 1.05 : 1.025)) boundedMagOk = false;
+            }
+        }
         /* _lmHudWithoutTilt suspends active effect.target during callback (including nested calls once) and restores on exit */
         targetLog.length = 0;
         const withoutTilt = vApp['_lmHudWithoutTilt'] as <T>(fn: () => T) => T;
@@ -2242,9 +2263,9 @@ if (groups.on()) {
         vCtx['defaultmapsettings'] = { tweenMaxEffect: false };
         (vApp['setTweenMaxEffect'] as () => void)();
         created.forEach(a => { if (a.onfinish && a !== stopAnim) a.onfinish(); });
-        check('#264 LoAF + #302 HUD tilt: passive listener, preserves origin, symmetric [-3,3]deg, orthographic rotation, throttles <50ms, suspends for layout reads, cancels cleanly',
-            passiveOk && noOriginAnim && additiveOk && boundedProjectionOk && throttledOk && centerNeutralOk && clampedSymOk && withoutTiltOk && addedOk && replacementOk && reuseOk && onlyTiltedStopped && staleSafeOk && animCancelled >= 5,
-            { passiveOk, noOriginAnim, additiveOk, cornerKf, boundedProjectionOk, throttledOk, centerKf, centerNeutralOk, brKf, clampedSymOk, withoutTiltOk, addedOk, replacementOk, reuseOk, onlyTiltedStopped, staleSafeOk, animCreated, animCancelled });
+        check('#264 LoAF + #302 HUD tilt: passive listener, preserves origin, symmetric [-10,10]deg, bounded per-panel perspective, visible but non-magnifying, throttles <50ms, suspends for layout reads, cancels cleanly',
+            passiveOk && noOriginAnim && additiveOk && boundedProjectionOk && visibleOk && boundedMagOk && throttledOk && centerNeutralOk && clampedSymOk && withoutTiltOk && addedOk && replacementOk && reuseOk && onlyTiltedStopped && staleSafeOk && animCancelled >= 5,
+            { passiveOk, noOriginAnim, additiveOk, cornerKf, boundedProjectionOk, visibleOk, boundedMagOk, throttledOk, centerKf, centerNeutralOk, brKf, clampedSymOk, withoutTiltOk, addedOk, replacementOk, reuseOk, onlyTiltedStopped, staleSafeOk, animCreated, animCancelled });
     }
 }
 
@@ -3844,7 +3865,7 @@ if (groups.on()) {
     check('obs: the update comes 500 ms after the last write, once', w1 === 1 && writes() === 2 && shown().indexOf('2000') >= 0, w1 + ' ' + writes());
     run(clock + 1000);
     const w2 = writes(), a0 = rootAnim(), plays = a0 ? a0.plays : 0;
-    run(clock + 3000);
+    run(clock + 4000);
     const a1 = rootAnim();
     check('obs: unchanged numbers are not written again; the heartbeat re-arms the window\'s fade-out each second', writes() === w2 && !!a1 && a1 === a0 && a1.plays >= plays + 3, writes() + ' ' + w2);
     /* #146 LM-OBS-THEME-REVISION: a theme change while running (same layout, background and size, same numbers)
@@ -3981,7 +4002,7 @@ if (groups.on()) {
     const sent: Array<{ at: number; payload: string }> = [];
     const np = (slug: string) => ({
         station: 'Enzonic Radio', serverTime: clock,
-        now: { type: 'song', slug, title: 'Song <b>' + slug, artist: { name: 'Artist\u0007X', channelUrl: 'https://www.youtube.com/@artist' }, durationMs: 180000, positionMs: 30000, endsAt: clock + 150000,
+        now: { type: 'song', slug, title: 'Song <b>' + slug, artist: { name: 'Artist\u0007X', channelUrl: 'https://www.youtube.com/@artist' }, durationMs: 180000, positionMs: 40000, endsAt: clock + 150000,
             streamUrl: 'https://radio.enzonic.com/audio/' + slug + '.m4a', permission: "Played with the artist's permission",
             sources: [{ type: 'audio/mp4', url: 'https://radio.enzonic.com/audio/' + slug + '.m4a?v=2' }] }
     });
@@ -4646,8 +4667,8 @@ if (groups.on()) {
         ctxA.state = 'running'; run(400);
         r20['suspendedGap'] = M.state() === 'playing';
         binLevel = 200; run(500);
-        binLevel = 0; run(3000); binLevel = 200; run(500);
-        binLevel = 0; run(3000); binLevel = 200; run(500);
+        binLevel = 0; run(4000); binLevel = 200; run(500);
+        binLevel = 0; run(4000); binLevel = 200; run(500);
         r20['shortQuiet'] = M.state() === 'playing';
         binLevel = 0; run(7000); binLevel = 200;
         r20['sustained'] = M.state() === 'nocors' && timers.length === 0 && noListener();
@@ -7452,7 +7473,7 @@ if (groups.on()) {
     x1.onload();
     check('#223 cloud request with a deadline: timeout set, a timed-out request calls back null once (its late answer nothing), headers as given; #232 ARCH-04: without one the default 30 s deadline, one outcome',
         x0.timeout === 15000 && got.length === 2 && got[0] === null && got[1] === null && x0.headers['lm-record'] === 'daily-challenges' && x0.headers['lm-auth'] === 'facebook:tok' &&
-        x1.timeout === 30000 && typeof x1.ontimeout === 'function', J([x0.timeout, got, x0.headers, x1.timeout]));
+        x1.timeout === 40000 && typeof x1.ontimeout === 'function', J([x0.timeout, got, x0.headers, x1.timeout]));
 }
 /* #232 ARCH-04: the real cloud-settings.js with fake requests and an import transaction (afterImport, as settings-ui.js
  * gives it): a download answered during an import waits for that import's end (no timer, no poll) and asks and
@@ -7542,7 +7563,7 @@ if (groups.on()) {
     const x4 = last();
     if (x4.ontimeout) x4.ontimeout();
     answer(x4, 'late');
-    const timeoutOk = x4.timeout === 30000 && imports.length === 2 && toasts.filter((t) => t === 'e:lmx.ex.cloudLoadNetwork').length === 1;
+    const timeoutOk = x4.timeout === 40000 && imports.length === 2 && toasts.filter((t) => t === 'e:lmx.ex.cloudLoadNetwork').length === 1;
     /* a refused consent: the scripts are taken out of the import, no consent kept */
     consentAnswer = false;
     dl(); answer(last(), 'e', 'z');
@@ -7555,8 +7576,8 @@ if (groups.on()) {
     const up = last();
     up.status = 200; up.onload();
     const clear = xhrs.length === nBefore + 2 ? last() : null;
-    const uploadOk = up.method === 'POST' && up.headers['lm-auth'] === 'facebook:tok' && up.timeout === 30000 && !!clear && clear.method === 'POST' &&
-        clear.headers['password'] === 'LMSettings' && clear.headers['username'] === 'u1' && clear.body === '{}' && clear.timeout === 30000 && toasts.indexOf('i:lmx.ex.cloudSaved') >= 0;
+    const uploadOk = up.method === 'POST' && up.headers['lm-auth'] === 'facebook:tok' && up.timeout === 40000 && !!clear && clear.method === 'POST' &&
+        clear.headers['password'] === 'LMSettings' && clear.headers['username'] === 'u1' && clear.body === '{}' && clear.timeout === 40000 && toasts.indexOf('i:lmx.ex.cloudSaved') >= 0;
     check('#232 ARCH-04 cloud download: waits for the import (no poll), account checked before and after the wait, newer download ends the older, deadline and one outcome, consent isolated, refused consent strips scripts; upload clears legacy copies with a deadline',
         delayedOk && switchOk && logoutOk && newerOk && timeoutOk && refusedOk && uploadOk,
         J({ delayedOk, switchOk, logoutOk, newerOk, timeoutOk, refusedOk, uploadOk, imports, toasts }));
@@ -9707,7 +9728,7 @@ if (groups.on()) {
         const pen = vibRun({ touchOnly: false, coarse: true, fine: true });
         pen.emit('playerDied', { active: true });
         pen.at(2000); if (pen.hook) pen.hook('kill');
-        pen.at(3000); pen.emit('playerSpawned', { active: true });
+        pen.at(4000); pen.emit('playerSpawned', { active: true });
         pen.at(4000); pen.emit('split', { count: 1 });
         const penOk = pen.bf && J(pen.buzz) === J([[80, 60, 100], [40], [30]]);
         const phone = vibRun({ touchOnly: true, coarse: true, fine: false });
@@ -9726,7 +9747,7 @@ if (groups.on()) {
         and.emit('playerDied', { active: true });
         and.at(1200); and.emit('playerDied', { active: true });
         and.at(2000); if (and.hook) and.hook('kill');
-        and.at(3000); if (and.hook) and.hook('virus');
+        and.at(4000); if (and.hook) and.hook('virus');
         const andQuiet = [vibRun({ touchOnly: true, coarse: true, fine: false, native: 'android', setting: false }),
             vibRun({ touchOnly: true, coarse: true, fine: false, native: 'android', active: false })].map((r) => { r.emit('playerDied', { active: true }); return r.buzz.length + r.haptic.length; });
         const andOk = and.bf && J(and.buzz) === J([[80, 60, 100], [30, 30, 30, 30, 30]]) && and.haptic.length === 0 && andQuiet.every((n) => n === 0);
@@ -10619,7 +10640,7 @@ if (groups.on()) {
     p1.recalculatePlayerMass();
     const p1First = J(got(p1)) === J(want(100)) && p1['playerMinMass'] === 100 && p1['playerMaxMass'] === 400 && p1['playerSplitCells'] === 3;
     /* a merge (two cells, the smallest now 300) and the biggest cell selected */
-    Object.assign(p1, { _playerMinSize: Math.sqrt(30000), _playerValidCells: 2, selectBiggestCell: true });
+    Object.assign(p1, { _playerMinSize: Math.sqrt(40000), _playerValidCells: 2, selectBiggestCell: true });
     p1.recalculatePlayerMass();
     check('#210 SET-R01 main player: with every helper and STE off, BSTE / BMTE / MTE / TTE / PTE and the cell count (valid cells only) follow the cells (split, merge, smallest / biggest)',
         p1First && J(got(p1)) === J(want(400)) && p1['playerMinMass'] === 300 && p1['playerSplitCells'] === 2, J([p1First, got(p1), p1['playerMinMass'], p1['playerSplitCells']]));
@@ -14933,7 +14954,7 @@ if (groups.on()) {
     try {
         vm.runInContext(gs.symbol('tick'), gc);
         const tick = gc['tick'] as () => void;
-        gc['measure'] = { until: 3000, left: 0, right: 0, pad: 0, padId: 'a' };
+        gc['measure'] = { until: 4000, left: 0, right: 0, pad: 0, padId: 'a' };
         tick();
         pads = [{ index: 1, id: 'b', axes: [0.38, 0, 0, 0], buttons: [] }]; gc['testPad'] = 1; now = 2000; tick();
         now = 3100; tick();

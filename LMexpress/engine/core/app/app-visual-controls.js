@@ -98,15 +98,17 @@
             }
         },
     });
-    /* #302: bounded orthographic 3D rotation, added to each panel's own transform/origin.
-     * Perspective expansion can overlap the clock even with correct base layout. This rotation
-     * has no vertical perspective magnification and needs no box reads during pointer handling.
-     * Keep the 50 ms throttle, the existing ease durations and the shared layout suspension. */
+    /* #302/#320: bounded per-panel perspective tilt, added to each panel's own transform. Every
+     * panel keeps its own anchored transform-origin (a corner/edge at depth 0), so it never gains the
+     * deep rotation point that grew panels over the clock. A long perspective distance and a moderate
+     * angle keep the near edge within about 2% magnification while the far edge visibly skews; a 4 px parallax shift towards the pointer keeps small panels visibly alive.
+     * No box reads in pointer handling. Keep the 50 ms throttle, the ease durations and the layout suspension. */
     var TILT_SEL = '#leaderboard-hud, #top5-hud, #minimap-hud, #time-hud, #stats-hud';
     var EXPO_OUT = 'cubic-bezier(0.19, 1, 0.22, 1)', QUAD_OUT = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
     var tiltState = new WeakMap();
     var tiltActive = [];
     var tiltRaf = 0, tiltX = 0, tiltY = 0, tiltHasPtr = false, tiltOn = false, tiltAt = 0, tiltLastRy = NaN, tiltLastRx = NaN, tiltDepth = 0;
+    var TILT_PERSPECTIVE = 4000, TILT_MAX_DEG = 10, TILT_PARALLAX_PX = 4;
     function tiltNow() {
         return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
     }
@@ -114,7 +116,8 @@
         return v < lo ? lo : v > hi ? hi : v;
     }
     function tiltTransform(ry, rx) {
-        return 'rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
+        var tx = ry / TILT_MAX_DEG * TILT_PARALLAX_PX || 0, ty = -rx / TILT_MAX_DEG * TILT_PARALLAX_PX || 0;
+        return 'translate(' + tx + 'px,' + ty + 'px) perspective(' + TILT_PERSPECTIVE + 'px) rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
     }
     function untrackTilt(el) {
         tiltState.delete(el);
@@ -266,8 +269,8 @@
         var w = window.innerWidth, h = window.innerHeight;
         var nx = w > 0 && isFinite(w) && tiltHasPtr ? clampTilt(tiltX / w, 0, 1) : 0.5;
         var ny = h > 0 && isFinite(h) && tiltHasPtr ? clampTilt(tiltY / h, 0, 1) : 0.5;
-        var ry = clampTilt((nx * 2 - 1) * 3, -3, 3);
-        var rx = clampTilt((1 - ny * 2) * 3, -3, 3);
+        var ry = clampTilt((nx * 2 - 1) * TILT_MAX_DEG, -TILT_MAX_DEG, TILT_MAX_DEG);
+        var rx = clampTilt((1 - ny * 2) * TILT_MAX_DEG, -TILT_MAX_DEG, TILT_MAX_DEG);
         if (Math.abs(ry) < 1e-9)
             ry = 0;
         if (Math.abs(rx) < 1e-9)
