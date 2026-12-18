@@ -197,12 +197,16 @@ lmIdentitySet.store = (function () {
         var auth = window.LM && window.LM.auth;
         return auth && typeof auth.isLoggedIn === 'function' && typeof auth.hasValidUID === 'function' ? auth : null;
     }
+    /* A usable account id: 8+ chars, not 0, no $, not the strings null / undefined. */
+    function _lmUidValid(uid) {
+        return !!uid && uid.length >= 8 && uid !== '0' && uid.indexOf('$') === -1 && uid.toLowerCase() !== 'null' && uid.toLowerCase() !== 'undefined';
+    }
     window.checkUserLoggedIn = function () {
         var auth = _lmAuthOwner();
         if (auth)
             return auth.isLoggedIn();
         var uid = typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '';
-        if (uid && uid.length >= 8 && uid !== '0' && uid.indexOf('$') === -1 && uid.toLowerCase() !== 'null' && uid.toLowerCase() !== 'undefined') {
+        if (_lmUidValid(uid)) {
             return true;
         }
         if (window.loggedIn === true) {
@@ -223,12 +227,12 @@ lmIdentitySet.store = (function () {
         if (auth)
             return auth.hasValidUID();
         var uid = typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '';
-        if (uid && uid.length >= 8 && uid !== '0' && uid.indexOf('$') === -1 && uid.toLowerCase() !== 'null' && uid.toLowerCase() !== 'undefined') {
+        if (_lmUidValid(uid)) {
             return true;
         }
         var appUser = (window.application && window.application.user) || (window.legendmod && window.legendmod.user) || {};
         var fallbackUID = typeof appUser.userId !== 'undefined' && appUser.userId !== null ? String(appUser.userId).trim() : '';
-        if (fallbackUID && fallbackUID.length >= 8 && fallbackUID !== '0' && fallbackUID.indexOf('$') === -1 && fallbackUID.toLowerCase() !== 'null' && fallbackUID.toLowerCase() !== 'undefined') {
+        if (_lmUidValid(fallbackUID)) {
             return true;
         }
         return false;

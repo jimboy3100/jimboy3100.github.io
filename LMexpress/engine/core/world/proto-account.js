@@ -421,71 +421,24 @@
             //return returnMessage
         },
         disconnectMessage(type) {
-            switch (type) {
-                case 1:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.incompatible')]));
-                    break;
-                case 2:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.packet')]));
-                    break;
-                case 3:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.elsewhere')]));
-                    break;
-                case 4:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.offline')]));
-                    break;
-                case 5:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.banned')]));
-                    break;
-                case 6:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.ping')]));
-                    break;
-                case 7:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.gameType')]));
-                    break;
-                case 8:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.tooMany')]));
-                    break;
-                case 9:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realm')]));
-                    break;
-                case 10:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.deleted')]));
-                    break;
-                case 11:
-                    /* AUTH-R02: when master owns realm-11 recovery, let master._lmShowRealmStopToast
-                     * emit the single deduplicated notification once recovery stops instead of
-                     * flashing separate error toasts on every packet 20. */
-                    var _realmMaster = window.master;
-                    if (_realmMaster &&
-                        typeof _realmMaster._lmShowRealmStopToast === 'function' &&
-                        !window.legendModFromWebsite &&
-                        !_realmMaster.intentionalDisconnect &&
-                        _realmMaster.region &&
-                        _realmMaster.region !== 'Private' &&
-                        (!LM.serverType || LM.serverType === 'agario')) {
-                        break;
-                    }
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realmAuth')]));
-                    break;
-                case 12:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.badRequest')]));
-                    break;
-                case 13:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.reset')]));
-                    break;
-                case 14:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.invalidToken')]));
-                    break;
-                case 15:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.expiredToken')]));
-                    break;
-                case 16:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.stateTransfer')]));
-                    break;
-                default:
-                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.unknown', [type])]));
+            var keys = [null, "incompatible", "packet", "elsewhere", "offline", "banned", "ping", "gameType", "tooMany", "realm", "deleted", "realmAuth", "badRequest", "reset", "invalidToken", "expiredToken", "stateTransfer"];
+            if (type === 11) {
+                /* AUTH-R02: when master owns realm-11 recovery, let master._lmShowRealmStopToast
+                 * emit the single deduplicated notification once recovery stops instead of
+                 * flashing separate error toasts on every packet 20. */
+                var _realmMaster = window.master;
+                if (_realmMaster &&
+                    typeof _realmMaster._lmShowRealmStopToast === 'function' &&
+                    !window.legendModFromWebsite &&
+                    !_realmMaster.intentionalDisconnect &&
+                    _realmMaster.region &&
+                    _realmMaster.region !== 'Private' &&
+                    (!LM.serverType || LM.serverType === 'agario')) {
+                    return;
+                }
             }
+            var key = typeof type === "number" && type >= 1 && type <= 16 && type % 1 === 0 ? keys[type] : null;
+            this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [key ? lmT('game2.disc.' + key) : lmT('game2.disc.unknown', [type])]));
         },
         /* #80 C4: stale-connection/epoch guard shared by async compressed protobuf inflation */
         _lmProtoStillCurrent(seq, sock, epoch) {

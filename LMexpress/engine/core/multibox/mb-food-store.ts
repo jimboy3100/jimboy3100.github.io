@@ -794,6 +794,15 @@ function _lmFoodCurRev(): number {
     var LM = window.legendmod;
     return (LM && LM._lmCoordRev) || 0;
 }
+/* Turn the food store on and attach every food cell the main world holds now. */
+function _lmFoodEnableAll(): void {
+    _lmFood.on = true;
+    _lmFood.coordRev = _lmFoodCurRev();
+    var LM = window.legendmod, food = LM && LM.food;
+    for (var fi = 0; food && fi < food.length; fi++) {
+        if (food[fi] && !food[fi].removed && !food[fi]._lmFoodEnt && !food[fi]._lmFoodEaten) _lmFoodAttach(food[fi]);
+    }
+}
 var _lmFoodChkSig = [0, 0, 0, 0];
 function _lmFoodSyncOneSrc(src: ConnectionId): void {
     var F = _lmFood;
@@ -826,12 +835,7 @@ function _lmFoodSyncOneSrc(src: ConnectionId): void {
         F.feed.set(src, true);
         if (!old) F.sig.set(src, old = []);
         old[0] = cur[0]; old[1] = cur[1]; old[2] = cur[2]; old[3] = cur[3];
-        F.on = true;
-        F.coordRev = _lmFoodCurRev();
-        var LM = window.legendmod, food = LM && LM.food;
-        for (var fi = 0; food && fi < food.length; fi++) {
-            if (food[fi] && !food[fi].removed && !food[fi]._lmFoodEnt && !food[fi]._lmFoodEaten) _lmFoodAttach(food[fi]);
-        }
+        _lmFoodEnableAll();
         for (var ti = 0; ti < toJoin.length; ti++) {
             if (!toJoin[ti]._lmFoodEnt) _lmFoodAttach(toJoin[ti]);
         }
@@ -938,12 +942,7 @@ function lmFoodRemove(cell: LmCell, eaten?: boolean): void {
             !(cellSrc > 0 && _lmFood.stale.get(cellSrc) === true) && _lmFoodEatCurrent(cell)) {
             if (!_lmFood.on) {
                 if (cellSrc > 0) {
-                    _lmFood.on = true;
-                    _lmFood.coordRev = _lmFoodCurRev();
-                    var LM = window.legendmod, food = LM && LM.food;
-                    for (var fi = 0; food && fi < food.length; fi++) {
-                        if (food[fi] && !food[fi].removed && !food[fi]._lmFoodEnt && !food[fi]._lmFoodEaten) _lmFoodAttach(food[fi]);
-                    }
+                    _lmFoodEnableAll();
                     _lmFoodAttach(cell);
                 }
             } else {

@@ -317,6 +317,20 @@
                 return true;
             };
             var cands: LmCell[] = [], twinCands: LmCell[] = [], trackedCount = 0, tws = 0, tsz = 0;
+            /* a cell now followed under this target: its history, canonical history, weight and mass */
+            var trackCell = function (cell: LmCell, obsKey: string): void {
+                tsz = cell.targetSize > 0 ? cell.targetSize : cell.size;
+                var cellMass = ~~(tsz * tsz / 100);
+                cellHist[cell.id] = { t: now, misses: 0, x: cell.x, y: cell.y, size: cell.size, mass: cellMass, canon: cell._lmCanonId || undefined };
+                if (cell._lmCanonId) {
+                    canonTracked[cell._lmCanonId] = 1; liveCanon[cell._lmCanonId] = 1;
+                    canonHist[cell._lmCanonId] = { t: now, misses: 0, x: cell.x, y: cell.y, size: cell.size, mass: cellMass };
+                }
+                var cellWeight = cell.size * cell.size;
+                ws += cellWeight; wx += cell.x * cellWeight; wy += cell.y * cellWeight;
+                curCellMass[cell.id] = cellMass; curObsMass[obsKey] = cellMass; tws += tsz * tsz;
+                trackedCount++;
+            };
             /* a tracked cell hidden behind its drawn twin (moved between overlapping tiles, a main socket behind
              * the tiles): the twin carries its identity, else the follow held the spot and stopped after 2 s
              * when no canonical id links them (#146 LM-B23) */
@@ -367,17 +381,7 @@
                     }
                     seenObs[obsKey] = 1;
                     tracked[c.id] = 1; liveIds[c.id] = 1;
-                    tsz = c.targetSize > 0 ? c.targetSize : c.size;
-                    var mAcc = ~~(tsz * tsz / 100);
-                    cellHist[c.id] = { t: now, misses: 0, x: c.x, y: c.y, size: c.size, mass: mAcc, canon: c._lmCanonId || undefined };
-                    if (c._lmCanonId) {
-                        canonTracked[c._lmCanonId] = 1; liveCanon[c._lmCanonId] = 1;
-                        canonHist[c._lmCanonId] = { t: now, misses: 0, x: c.x, y: c.y, size: c.size, mass: mAcc };
-                    }
-                    var wAcc = c.size * c.size;
-                    ws += wAcc; wx += c.x * wAcc; wy += c.y * wAcc;
-                    curCellMass[c.id] = mAcc; curObsMass[obsKey] = mAcc; tws += tsz * tsz;
-                    trackedCount++;
+                    trackCell(c, obsKey);
                     continue;
                 }
                 if ((c.targetNick ?? c.nick ?? '') !== t.nick || c.color !== t.color) {
@@ -392,17 +396,7 @@
                     if (cAcc && t.color) t.accId = cAcc;
                     seenObs[obsKey] = 1;
                     liveIds[c.id] = 1;
-                    tsz = c.targetSize > 0 ? c.targetSize : c.size;
-                    var mTr = ~~(tsz * tsz / 100);
-                    cellHist[c.id] = { t: now, misses: 0, x: c.x, y: c.y, size: c.size, mass: mTr, canon: c._lmCanonId || undefined };
-                    if (c._lmCanonId) {
-                        canonTracked[c._lmCanonId] = 1; liveCanon[c._lmCanonId] = 1;
-                        canonHist[c._lmCanonId] = { t: now, misses: 0, x: c.x, y: c.y, size: c.size, mass: mTr };
-                    }
-                    var wTr = c.size * c.size;
-                    ws += wTr; wx += c.x * wTr; wy += c.y * wTr;
-                    curCellMass[c.id] = mTr; curObsMass[obsKey] = mTr; tws += tsz * tsz;
-                    trackedCount++;
+                    trackCell(c, obsKey);
                 } else if (!cAcc && !seenForeign[c.id]) {
                     if (c._lmCanonId && canonTracked[c._lmCanonId]) twinCands.push(c);
                     else if (this._lmSpecCellNear(t, c)) cands.push(c);
@@ -420,17 +414,7 @@
                     }
                     seenObs[tObsKey] = 1;
                     tracked[tc.id] = 1; liveIds[tc.id] = 1;
-                    tsz = tc.targetSize > 0 ? tc.targetSize : tc.size;
-                    var mTw = ~~(tsz * tsz / 100);
-                    cellHist[tc.id] = { t: now, misses: 0, x: tc.x, y: tc.y, size: tc.size, mass: mTw, canon: tc._lmCanonId || undefined };
-                    if (tc._lmCanonId) {
-                        canonTracked[tc._lmCanonId] = 1; liveCanon[tc._lmCanonId] = 1;
-                        canonHist[tc._lmCanonId] = { t: now, misses: 0, x: tc.x, y: tc.y, size: tc.size, mass: mTw };
-                    }
-                    var wTw = tc.size * tc.size;
-                    ws += wTw; wx += tc.x * wTw; wy += tc.y * wTw;
-                    curCellMass[tc.id] = mTw; curObsMass[tObsKey] = mTw; tws += tsz * tsz;
-                    trackedCount++;
+                    trackCell(tc, tObsKey);
                 }
             }
             /* Pass 2: speculative split adoption only when a tracked physical identity actually shrank (#134 LM-B36/B38). */

@@ -12,6 +12,16 @@
         var aim = conn.sendPosition(undefined, undefined, undefined, false, true);
         return aim === 'sent' || aim === 'held';
     }
+    /* lmDiag decision for a sender that did not send (diagnostics only; never throws). */
+    function lmActDiag(key, verdict, reason) {
+        try {
+            if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
+                var ep = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+                window.lmDiag.decision('ws-actions', key, verdict, reason, undefined, undefined, ep || undefined);
+            }
+        }
+        catch (eD) { }
+    }
     window._lmMergeDescriptors(LM, {
         createView(t) {
             return new DataView(new ArrayBuffer(t));
@@ -80,13 +90,7 @@
              * by the splitSent hook, which the merge timing state follows (MergeTimerController.onSplitRequest:
              * the cause of the split the next world updates confirm; no send proves the server split). */
             if (!this.isSocketOpen()) {
-                try {
-                    if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        var _aEp1 = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
-                        window.lmDiag.decision('ws-actions', action === 21 ? 'canFeed' : 'canSplit', 'not-ready', 'socket-not-open', undefined, undefined, _aEp1 || undefined);
-                    }
-                }
-                catch (eD) { }
+                lmActDiag(action === 21 ? 'canFeed' : 'canSplit', 'not-ready', 'socket-not-open');
                 return false;
             }
             var sent = false;
@@ -149,13 +153,7 @@
             const fs = this._lmFsTok;
             if (this.serverType === 'sigmally' && fs && fs.state === 'incomplete' &&
                 fs.socket === this.socket && fs.seq === this._connectSeq) {
-                try {
-                    if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        var _aEp2 = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
-                        window.lmDiag.decision('ws-actions', 'spectateReady', 'blocked', 'sigmally-incomplete', undefined, undefined, _aEp2 || undefined);
-                    }
-                }
-                catch (eD) { }
+                lmActDiag('spectateReady', 'blocked', 'sigmally-incomplete');
                 return false;
             }
             var _lmFromWorld = !!this._isWorldSpectating;
@@ -350,13 +348,7 @@
         },
         sendEject() {
             if (!aimForAct(this)) {
-                try {
-                    if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        var _aEp3 = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
-                        window.lmDiag.decision('ws-actions', 'canFeed', 'not-ready', typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'not-playing', undefined, undefined, _aEp3 || undefined);
-                    }
-                }
-                catch (eD) { }
+                lmActDiag('canFeed', 'not-ready', typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'not-playing');
                 return false;
             }
             if (this.serverType === 'senpa') {
@@ -378,13 +370,7 @@
         },
         sendSplit() {
             if (!aimForAct(this)) {
-                try {
-                    if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        var _aEp4 = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
-                        window.lmDiag.decision('ws-actions', 'canSplit', 'not-ready', typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'not-playing', undefined, undefined, _aEp4 || undefined);
-                    }
-                }
-                catch (eD) { }
+                lmActDiag('canSplit', 'not-ready', typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'not-playing');
                 return false;
             }
             var before = this.playerCells ? this.playerCells.length : 0;
