@@ -3835,7 +3835,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         vm.createContext(ovCtx);
         const ovDr = vm.runInContext('var _lmDr = ({ ' + ovSym.symbol('render') + ' }); _lmDr;', ovCtx) as Record<string, unknown>;
         ovDr['countFps'] = () => { }; ovDr['_lmFrameDue'] = () => true; ovDr['renderFrame'] = () => true;
-        ovDr['_lmScheduleFrame'] = () => { }; ovDr['_lmFinishRenderTiming'] = () => { };
+        ovDr['_lmScheduleFrame'] = () => { }; ovDr['_lmFinishRenderTiming'] = () => { }; ovDr['_lmStallRebase'] = (fl: Record<string, number>) => { ovDr['_lmStallRafGapMax'] = 0; ovDr['_lmStallRafN'] = 0; ovDr['_lmStallBaseBad'] = fl['_lmBadPktN'] || 0; ovDr['_lmStallBaseIgn'] = fl['_lmIgnPktN'] || 0; ovDr['_lmStallBaseAbr'] = fl['_lmAbortedPktN'] || 0; ovDr['_lmStallBaseWu'] = fl['_lmWuBadN'] || 0; };
         ovDr['_lmPixi'] = {}; ovDr['_lmPixiBackendOf'] = () => 'webgl2';
         ovCtx['drawRender'] = ovDr;
         vm.runInContext('drawRender.render(5000)', ovCtx);
@@ -4005,7 +4005,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         };
         stCtx['window'] = stCtx;
         vm.createContext(stCtx);
-        const stDr = vm.runInContext('({' + loopSrc2 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {} })', stCtx) as {
+        const stDr = vm.runInContext('({' + loopSrc2 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {}, _lmStallRebase(fl) { this._lmStallRafGapMax = 0; this._lmStallRafN = 0; this._lmStallBaseBad = fl._lmBadPktN || 0; this._lmStallBaseIgn = fl._lmIgnPktN || 0; this._lmStallBaseAbr = fl._lmAbortedPktN || 0; this._lmStallBaseWu = fl._lmWuBadN || 0; } })', stCtx) as {
             render(ts: number): void; _lmStallLogged?: number; _lmFreezeLogged?: number; _lmWorldWatchSince?: number;
         };
         stCtx['drawRender'] = stDr;
@@ -4236,7 +4236,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         };
         clCtx['window'] = clCtx;
         vm.createContext(clCtx);
-        const clDr = vm.runInContext('({' + lSrc3 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {} })', clCtx) as {
+        const clDr = vm.runInContext('({' + lSrc3 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {}, _lmStallRebase(fl) { this._lmStallRafGapMax = 0; this._lmStallRafN = 0; this._lmStallBaseBad = fl._lmBadPktN || 0; this._lmStallBaseIgn = fl._lmIgnPktN || 0; this._lmStallBaseAbr = fl._lmAbortedPktN || 0; this._lmStallBaseWu = fl._lmWuBadN || 0; } })', clCtx) as {
             render(ts: number): void;
         };
         clCtx['drawRender'] = clDr;

@@ -3736,6 +3736,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         ovDr['renderFrame'] = () => true;
         ovDr['_lmScheduleFrame'] = () => { };
         ovDr['_lmFinishRenderTiming'] = () => { };
+        ovDr['_lmStallRebase'] = (fl) => { ovDr['_lmStallRafGapMax'] = 0; ovDr['_lmStallRafN'] = 0; ovDr['_lmStallBaseBad'] = fl['_lmBadPktN'] || 0; ovDr['_lmStallBaseIgn'] = fl['_lmIgnPktN'] || 0; ovDr['_lmStallBaseAbr'] = fl['_lmAbortedPktN'] || 0; ovDr['_lmStallBaseWu'] = fl['_lmWuBadN'] || 0; };
         ovDr['_lmPixi'] = {};
         ovDr['_lmPixiBackendOf'] = () => 'webgl2';
         ovCtx['drawRender'] = ovDr;
@@ -3910,7 +3911,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         };
         stCtx['window'] = stCtx;
         vm.createContext(stCtx);
-        const stDr = vm.runInContext('({' + loopSrc2 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {} })', stCtx);
+        const stDr = vm.runInContext('({' + loopSrc2 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {}, _lmStallRebase(fl) { this._lmStallRafGapMax = 0; this._lmStallRafN = 0; this._lmStallBaseBad = fl._lmBadPktN || 0; this._lmStallBaseIgn = fl._lmIgnPktN || 0; this._lmStallBaseAbr = fl._lmAbortedPktN || 0; this._lmStallBaseWu = fl._lmWuBadN || 0; } })', stCtx);
         stCtx['drawRender'] = stDr;
         // 1. Held by Multibox for 12s, then unsuppressed before next opcode-16: no false 12s stall.
         stDr.render(fakeNow);
@@ -4136,7 +4137,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         };
         clCtx['window'] = clCtx;
         vm.createContext(clCtx);
-        const clDr = vm.runInContext('({' + lSrc3 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {} })', clCtx);
+        const clDr = vm.runInContext('({' + lSrc3 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {}, _lmStallRebase(fl) { this._lmStallRafGapMax = 0; this._lmStallRafN = 0; this._lmStallBaseBad = fl._lmBadPktN || 0; this._lmStallBaseIgn = fl._lmIgnPktN || 0; this._lmStallBaseAbr = fl._lmAbortedPktN || 0; this._lmStallBaseWu = fl._lmWuBadN || 0; } })', clCtx);
         clCtx['drawRender'] = clDr;
         clDr.render(clNow);
         // Case A: regular 16ms RAF frames for 240ms while no callbacks arrive -> packet-gap
