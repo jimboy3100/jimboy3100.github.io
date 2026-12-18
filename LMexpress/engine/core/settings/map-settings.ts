@@ -1540,6 +1540,9 @@ function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<
         if (!row || value === undefined) { refused.push(k); continue; }
         clean[k] = value;
     }
+    if (source && lmStoredObjectView(source['legendSettings']) && !own.call(values, 'showShortcuts')) {
+        lmFoldShortcutsRow(clean, (source['legendSettings'] as Record<string, unknown>)['SHOSHOBtn']);
+    }
     /* Fold only validated supplied aliases, never an omitted value from the live tab.
      * Legacy migration flags, HUD placement and profile/extras have separate owners. */
     lmFoldSettingsAliases(clean, true);
@@ -1709,17 +1712,25 @@ function lmSyncV2ImportGameplayWithLive(app: LmApplication, values: Record<strin
 /* #301 Stage 10c: prepare an explicit partial theme import against the latest
  * durable bag. Derived fields, raw HUD mirrors, custom URLs and invalid choices
  * are reported and never overwrite omitted peer choices or future keys. */
-function lmSyncV2PlanThemeImport(snap: LmSyncStorageSnapshot, values: Record<string, unknown>):
-    { text: string; explicit: string[]; refused: string[] } | null {
+function lmSyncV2PlanThemeImport(snap: LmSyncStorageSnapshot, values: Record<string, unknown>, source?: LmStoredSettings):
+    { text: string; explicit: string[]; refused: string[]; glowClamped: boolean } | null {
     if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
-    var name = 'ogarioThemeSettings', policy = lmSyncV2ThemePolicy();
+    var name = 'ogarioThemeSettings', policy = lmSyncV2ThemePolicy(), own = Object.prototype.hasOwnProperty;
     var before = policy.project(snap.sections);
     if (!before) return null;
+    var glowClamped = own.call(values, 'borderGlowSize') && (lmSchemaNumber(values['borderGlowSize']) || 0) > 40;
     var clean: LmStoredSettings = Object.create(null), refused: string[] = [];
     for (var k of Object.keys(values)) {
         var row = policy.rowFor(k), value = row === 'theme.' + k ? lmThemeValue(k, values[k]) : undefined;
         if (!row || value === undefined) { refused.push(k); continue; }
         clean[k] = value;
+    }
+    if (source !== undefined) {
+        if (!own.call(values, 'hudRoundedCorners')) {
+            var mb = lmStoredObjectView(source['legendSettings']) ? (source['legendSettings'] as Record<string, unknown>)['MAINBTBtn'] : null;
+            if (mb === 'true' || mb === 'false') clean['hudRoundedCorners'] = mb === 'true';
+        }
+        if (typeof lmThemeInherit === 'function') lmThemeInherit(values, clean);
     }
     var projected = policy.project({ [name]: JSON.stringify(clean) });
     if (!projected) return null;
@@ -1732,15 +1743,15 @@ function lmSyncV2PlanThemeImport(snap: LmSyncStorageSnapshot, values: Record<str
     var explicit = Object.keys(rows).sort();
     if (!explicit.length) return null;
     var text = policy.materialize(snap.sections[name] ?? null, { v: 2, rows: rows }, explicit);
-    return text === null ? null : { text: text, explicit: explicit, refused: refused };
+    return text === null ? null : { text: text, explicit: explicit, refused: refused, glowClamped: glowClamped };
 }
-function lmSyncV2ImportTheme(values: Record<string, unknown>): ReturnType<typeof lmSyncV2PlanThemeImport> {
+function lmSyncV2ImportTheme(values: Record<string, unknown>, source?: LmStoredSettings): ReturnType<typeof lmSyncV2PlanThemeImport> {
     var store = window.lmStore;
     if (!store) return null;
     try {
         var snap = store.syncV2Snapshot();
         if (!snap) return null;
-        var plan = lmSyncV2PlanThemeImport(snap, values);
+        var plan = lmSyncV2PlanThemeImport(snap, values, source);
         return plan && lmSyncV2CommitLocal(snap, { ogarioThemeSettings: plan.text }, plan.explicit) ? plan : null;
     } catch (e) { return null; }
 }
@@ -1799,14 +1810,14 @@ function lmSyncV2ApplyThemeImport(settings: LmSettingsTheme, plan: NonNullable<R
         return true;
     } catch (e) { return false; }
 }
-function lmSyncV2ImportThemeWithLive(settings: LmSettingsTheme, values: Record<string, unknown>):
+function lmSyncV2ImportThemeWithLive(settings: LmSettingsTheme, values: Record<string, unknown>, source?: LmStoredSettings):
     { plan: NonNullable<ReturnType<typeof lmSyncV2PlanThemeImport>>; applied: boolean } | null {
     if (!values || typeof values !== 'object' || Array.isArray(values) ||
         settings._lmThemeReadBlocked || settings._lmThemeLoadPending ||
         (typeof settings._lmThemeSaveGate === 'function' && settings._lmThemeSaveGate() === false)) return null;
     try {
         if (typeof settings.lmFlushThemeSave === 'function') settings.lmFlushThemeSave();
-        var plan = lmSyncV2ImportTheme(values);
+        var plan = lmSyncV2ImportTheme(values, source);
         if (!plan) return null;
         return { plan: plan, applied: lmSyncV2ApplyThemeImport(settings, plan) };
     } catch (e) { return null; }
@@ -1996,6 +2007,33 @@ function lmSyncV2ImportCommands(values: Record<string, unknown>): string | null 
         return lmSyncV2CommitLocal(snap, { [name]: raw }, explicit) ? raw : null;
     } catch (e) { return null; }
 }
+/* #301 Stage 11a: coordinate pending command flush and live input refresh
+ * with committed canonical command rows, retaining read-block on UI failure. */
+function lmSyncV2ApplyCommandsImport(app: LmApplication, hs: LmHotkeysSetup, committed: string): boolean {
+    var store = window.lmStore;
+    hs._lmCommandsReadBlocked = true;
+    try {
+        var snap = store?.syncV2Snapshot();
+        if (!snap || !snap.metadata || snap.sections['ogarioCommands'] !== committed) return false;
+        app._lmImportCommandsLive(committed);
+        var after = store!.syncV2Snapshot();
+        if (!after || after.metadata !== snap.metadata || after.sections['ogarioCommands'] !== committed) return false;
+        hs._lmCommandsReadBlocked = false;
+        return true;
+    } catch (e) { return false; }
+}
+function lmSyncV2ImportCommandsWithLive(app: LmApplication, hs: LmHotkeysSetup, values: unknown):
+    { committed: string; applied: boolean } | null {
+    if (!values || typeof values !== 'object' || Array.isArray(values) ||
+        hs._lmCommandsReadBlocked || hs._lmHotkeysLoadPending || hs._lmSaveFailed) return null;
+    try {
+        if (typeof hs.flushSave === 'function') hs.flushSave();
+        if (hs._lmSaveFailed) return null;
+        var committed = lmSyncV2ImportCommands(values as Record<string, unknown>);
+        if (committed === null) return null;
+        return { committed: committed, applied: lmSyncV2ApplyCommandsImport(app, hs, committed) };
+    } catch (e) { return null; }
+}
 function lmSyncV2SaveCommands(view: Record<string, string>, rows: Record<string, string>): LmSyncCommandsWrite | null {
     var store = window.lmStore;
     if (!store) return null;
@@ -2082,6 +2120,20 @@ function lmSyncV2SaveScale(raw: string): boolean {
         if (!snap || !policy.fit('display.scale', raw)) return false;
         return lmSyncV2CommitLocal(snap, { scale_setting: raw }, ['display.scale']);
     } catch (e) { return false; }
+}
+function lmSyncV2ImportScale(raw: unknown): { text: string; changed: boolean } | null {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (typeof parsed !== 'number' || !isFinite(parsed) || parsed <= 0) return null;
+        var text = JSON.stringify(parsed);
+        if (!lmSyncV2ProfileScalePolicy().fit('display.scale', text)) return null;
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var before = snap.sections['scale_setting'] ?? null;
+        return lmSyncV2SaveScale(text) ? { text: text, changed: before !== text } : null;
+    } catch (e) { return null; }
 }
 /* #301: the existing partition owner supplies its exact prior values, including
  * selections and any local account-remapping step. Document-owned values and
@@ -2324,6 +2376,41 @@ function lmSyncV2SaveLanguage(raw: string): boolean {
         var snap = store.syncV2Snapshot();
         return !!snap && lmSyncV2CommitLocal(snap, { languagemod: raw }, ['locale.language']);
     } catch (e) { return false; }
+}
+/* #301 Stage 11a: validate and import explicit language choice without restamping
+ * matching values, then update live localization without overwriting v2 metadata. */
+function lmSyncV2ImportLanguage(raw: unknown): { value: string; changed: boolean } | null {
+    var store = window.lmStore;
+    if (!store || (typeof raw !== 'string' && (typeof raw !== 'number' || !isFinite(raw)))) return null;
+    var text = String(raw);
+    if (!lmSyncV2LanguagePolicy().fit('locale.language', text)) return null;
+    if (window.LMi18n && typeof window.LMi18n.code === 'function' && !window.LMi18n.code(text)) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var before = snap.sections['languagemod'] ?? null;
+        if (before === text && !lmSyncV2LanguageConflict(snap)) return { value: text, changed: false };
+        if (!lmSyncV2SaveLanguage(text)) return null;
+        var after = store.syncV2Snapshot();
+        return !!after && after.sections['languagemod'] === text ? { value: text, changed: before !== text } : null;
+    } catch (e) { return null; }
+}
+function lmSyncV2ImportLanguageWithLive(raw: unknown): { value: string; changed: boolean; applied: boolean } | null {
+    var plan = lmSyncV2ImportLanguage(raw);
+    if (!plan) return null;
+    if (!plan.changed) return { value: plan.value, changed: false, applied: true };
+    try {
+        if (typeof window.$ === 'function' && $('#legendlanguages').length) {
+            $('#legendlanguages').val(plan.value);
+            if (typeof window.changeModLanguage === 'function') window.changeModLanguage(false);
+        } else if (window.LMi18n && typeof window.LMi18n.setLang === 'function') {
+            if (window.LMi18n.setLang(plan.value, { save: false }) === false) {
+                return { value: plan.value, changed: true, applied: false };
+            }
+        }
+        var cur = window.lmStore?.syncV2Snapshot()?.sections['languagemod'];
+        return { value: plan.value, changed: true, applied: cur === plan.value };
+    } catch (e) { return { value: plan.value, changed: true, applied: false }; }
 }
 /* #301: all owners share one metadata document and logical counter. */
 function lmSyncV2CompositePolicy(): LmSyncStoragePolicy {

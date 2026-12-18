@@ -6250,6 +6250,91 @@ if (groups.on()) {
         else
             physical.setItem('lmMbProfileAcc', piEntryAcc);
     }
+    /* #301 Stage 11a: commands live import, legacy folds, theme x8 inherit/clamp alert, and scalar scale/language imports. */
+    {
+        const s11EntryBytes = physical.getItem('lmStore'), s11EntryAcc = physical.getItem('lmMbProfileAcc');
+        const cmdLiveCode = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js').symbol('_lmImportCommandsLive');
+        const cImp = open();
+        cImp.run("Object.assign(application,({" + cmdLiveCode + "})); window._s11CmdFlush=0; " +
+            "var _s11OrigFlush=hotkeysSetup.flushSave; hotkeysSetup.flushSave=function(){window._s11CmdFlush++}; " +
+            "window.$=function(s){if(s==='#hotkeys .command-in')return{each:function(fn){for(var k of Object.keys(_testCommandInput))fn.call({id:k,value:_testCommandInput[k]})}}; return{attr:function(){return s.id},val:function(v){if(arguments.length)_testCommandInput[s.id]=v;return _testCommandInput[s.id]}}};");
+        const cPeerBytes = physical.getItem('lmStore');
+        cImp.run("hotkeysSetup._lmSaveFailed=true");
+        check('#301 commands live import refuses when pending hotkey/command flush failed', cImp.run("lmSyncV2ImportCommandsWithLive(application,hotkeysSetup,{comm0:'Blocked cmd'})") === null &&
+            physical.getItem('lmStore') === cPeerBytes);
+        cImp.run("hotkeysSetup._lmSaveFailed=false");
+        const cRes = cImp.run("lmSyncV2ImportCommandsWithLive(application,hotkeysSetup,{comm0:'Rally mid',comm999:'Ignored',bad:123})");
+        const cAfter = cImp.snap();
+        check('#301 commands live import flushes pending work, updates chatCommand and unblocks command autosaves', cRes?.applied === true && cImp.run('_s11CmdFlush') >= 1 &&
+            cImp.run('hotkeysSetup._lmCommandsReadBlocked') === false &&
+            cImp.run("chatCommand.comm0") === 'Rally mid' &&
+            JSON.parse(cAfter.sections['ogarioCommands'] || '{}').comm0 === 'Rally mid');
+        const cFail = open();
+        cFail.run("application._lmImportCommandsLive=function(){throw Error('fixture cmd ui fail')}");
+        const cFailRes = cFail.run("lmSyncV2ImportCommandsWithLive(application,hotkeysSetup,{comm1:'Hold line'})");
+        const cFailBytes = physical.getItem('lmStore');
+        check('#301 commands live effect failure retains committed command revision and keeps command autosaves blocked', cFailRes?.applied === false && cFail.run('hotkeysSetup._lmCommandsReadBlocked') === true &&
+            JSON.parse(cFail.snap().sections['ogarioCommands'] || '{}').comm1 === 'Hold line' &&
+            physical.getItem('lmStore') === cFailBytes);
+        const lf = open();
+        const lfGPlan = lf.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot(),{fpsLimit:75},{legendSettings:{SHOSHOBtn:'true'}})");
+        const lfGExplicitInvalid = lf.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot(),{fpsLimit:75,showShortcuts:123},{legendSettings:{SHOSHOBtn:'true'}})");
+        check('#301 gameplay import folds legacy SHOSHOBtn only when showShortcuts was omitted', !!lfGPlan && JSON.parse(lfGPlan.text).showShortcuts === true &&
+            lfGPlan.explicit.includes('settings.showShortcuts') &&
+            !!lfGExplicitInvalid && lfGExplicitInvalid.refused.includes('showShortcuts'));
+        const th = open();
+        th.run("Settings.lmThemeApply=function(ch){var ks=Object.keys(ch); for(var k of ks)lmThemeWrite(k,ch[k],'fit'); return ks}");
+        const thSrc = { legendSettings: { MAINBTBtn: 'false' } };
+        const thRes = th.run("lmSyncV2ImportThemeWithLive(Settings,{enemyBSTEDColor:'#00aa11',borderGlowSize:80}," + J(thSrc) + ")");
+        const thAfter = th.snap(), thBag = JSON.parse(thAfter.sections['ogarioThemeSettings'] || '{}');
+        check('#301 theme import folds MAINBTBtn, inherits x8 opponent color from x4 and reports clamped border glow', thRes?.applied === true && thRes.plan.glowClamped === true &&
+            thBag.hudRoundedCorners === false && thBag.enemyBSTEDColor === '#00aa11' &&
+            thBag.enemyBTSTEColor === '#00aa11' && thBag.borderGlowSize === 40 &&
+            th.run('defaultSettings.enemyBTSTEColor') === '#00aa11' &&
+            th.run('defaultSettings.hudRoundedCorners') === false);
+        const sc = open();
+        const scBadBytes = physical.getItem('lmStore');
+        check('#301 scalar scale import rejects invalid values without touching storage', sc.run("lmSyncV2ImportScale(0)") === null && sc.run("lmSyncV2ImportScale(-1)") === null &&
+            sc.run("lmSyncV2ImportScale('not-num')") === null && physical.getItem('lmStore') === scBadBytes);
+        const scRes1 = sc.run("lmSyncV2ImportScale('0.8')");
+        const scAfter1 = sc.snap();
+        const scRes2 = sc.run("lmSyncV2ImportScale(0.8)");
+        const scAfter2 = sc.snap();
+        check('#301 scalar scale import commits valid numeric scale and is idempotent on repeat', scRes1?.text === '0.8' && scRes1.changed === true && scAfter1.sections['scale_setting'] === '0.8' &&
+            meta(scAfter1).rows['display.scale']?.value === '0.8' &&
+            scRes2?.text === '0.8' && scRes2.changed === false &&
+            J(meta(scAfter2)) === J(meta(scAfter1)));
+        const lg = open();
+        lg.run("window._s11LangChanges=[]; window.LMi18n={code:function(c){return /^(?:[1-9]|1[0-6])$/.test(String(c))?String(c):''}}; " +
+            "window.$=function(s){if(s==='#legendlanguages')return{length:1,val:function(v){window._s11LangVal=v}}; return{length:0}}; " +
+            "window.changeModLanguage=function(u){window._s11LangChanges.push([window._s11LangVal,u])};");
+        const lgBadBytes = physical.getItem('lmStore');
+        check('#301 scalar language import refuses invalid codes cleanly', lg.run("lmSyncV2ImportLanguageWithLive('0')") === null &&
+            lg.run("lmSyncV2ImportLanguageWithLive('99')") === null &&
+            lg.run("lmSyncV2ImportLanguageWithLive('xx')") === null &&
+            physical.getItem('lmStore') === lgBadBytes);
+        const lgRes1 = lg.run("lmSyncV2ImportLanguageWithLive('2')");
+        const lgAfter1 = lg.snap();
+        const lgRes2 = lg.run("lmSyncV2ImportLanguageWithLive('2')");
+        const lgAfter2 = lg.snap();
+        lg.run("window.changeModLanguage=function(){throw Error('fixture lang ui fail')}");
+        const lgResFail = lg.run("lmSyncV2ImportLanguageWithLive('3')");
+        check('#301 scalar language import commits durable locale, skips duplicate switch and retains storage on UI failure', lgRes1?.value === '2' && lgRes1.changed === true && lgRes1.applied === true &&
+            lg.run('_s11LangChanges.length') === 1 && lg.run('_s11LangChanges[0][0]') === '2' && lg.run('_s11LangChanges[0][1]') === false &&
+            lgAfter1.sections['languagemod'] === '2' && meta(lgAfter1).rows['locale.language']?.value === '2' &&
+            lgRes2?.value === '2' && lgRes2.changed === false && lgRes2.applied === true &&
+            lg.run('_s11LangChanges.length') === 1 && J(meta(lgAfter2)) === J(meta(lgAfter1)) &&
+            lgResFail?.value === '3' && lgResFail.changed === true && lgResFail.applied === false &&
+            lg.snap().sections['languagemod'] === '3');
+        if (s11EntryBytes === null)
+            physical.removeItem('lmStore');
+        else
+            physical.setItem('lmStore', s11EntryBytes);
+        if (s11EntryAcc === null)
+            physical.removeItem('lmMbProfileAcc');
+        else
+            physical.setItem('lmMbProfileAcc', s11EntryAcc);
+    }
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
