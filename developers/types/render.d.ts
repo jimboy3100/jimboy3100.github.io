@@ -2909,6 +2909,7 @@ interface DrawRender {
     _lmBgDirty: boolean;
     markBgDirty(): void;
     resetStallWatch(): void;
+    _lmStallRebase(_fl: { _lmBadPktN?: number | undefined; _lmIgnPktN?: number | undefined; _lmAbortedPktN?: number | undefined; _lmWuBadN?: number | undefined }): void;
     _lmCamUnit: number;
     /* #116 B3 (render-frame.js setScale): an invalid zoom episode is on (noted once in the fault ring) */
     _lmCamFault?: boolean;

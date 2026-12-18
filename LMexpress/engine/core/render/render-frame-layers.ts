@@ -624,7 +624,7 @@
             this._lmStallBaseWu = 0;
         },
         /* The short-stall window of render() starts again from the packet counters now (a stall ended or none is running). */
-        _lmStallRebase(_fl) {
+        _lmStallRebase(_fl: { _lmBadPktN?: number | undefined; _lmIgnPktN?: number | undefined; _lmAbortedPktN?: number | undefined; _lmWuBadN?: number | undefined }) {
             this._lmStallRafGapMax = 0;
             this._lmStallRafN = 0;
             this._lmStallBaseBad = _fl._lmBadPktN || 0;
