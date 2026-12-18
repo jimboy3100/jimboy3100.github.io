@@ -1526,6 +1526,50 @@ function lmSyncV2PlanGameplayExtras(source: LmStoredSettings): { updates: Record
     }
     return { updates: updates, refused: refused };
 }
+/* Shared owners for the per-section v2 import quadruples (Plan / Import / Apply /
+ * ImportWithLive). Sections differ in policy, live refresher and extras; these
+ * helpers hold only the steps that were identical in every section. */
+/* Project a validated partial bag through a section policy into explicit rows. */
+function lmSyncV2PolicyRows(policy: LmSyncGameplayPolicy, name: string, clean: LmStoredSettings): Record<string, LmSyncRegister> | null {
+    var projected = policy.project({ [name]: JSON.stringify(clean) });
+    if (!projected) return null;
+    var rows: Record<string, LmSyncRegister> = Object.create(null);
+    for (var projectedRow of Object.keys(projected)) {
+        var valueText = projected[projectedRow]!;
+        if (!policy.fit(projectedRow, valueText)) return null;
+        rows[projectedRow] = { stamp: null, value: valueText };
+    }
+    return rows;
+}
+/* Durable commit of a planned import: snapshot, plan against it, commit the
+ * planned sections with their explicit revisions. */
+function lmSyncV2CommitPlanned<P extends { explicit: string[] }>(plan: (snap: LmSyncStorageSnapshot) => P | null,
+    sections: (p: P) => Record<string, string | null>): P | null {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var p = plan(snap);
+        return p && lmSyncV2CommitLocal(snap, sections(p), p.explicit) ? p : null;
+    } catch (e) { return null; }
+}
+/* After a live apply: rows the import did not select must be unchanged. */
+function lmSyncV2OnlySelectedChanged(policy: LmSyncGameplayPolicy, rows: Record<string, string>,
+    before: Record<string, string>, selected: ReadonlySet<string>): boolean {
+    for (var k of Object.keys(rows)) {
+        var keyRow = policy.rowFor(k);
+        if ((!keyRow || !selected.has(keyRow)) && rows[k] !== before[k]) return false;
+    }
+    return true;
+}
+/* Adopt the committed bag as the live baseline: keys the bag lacks are gone. */
+function lmSyncV2AdoptBag(name: string, text: string, bag: LmStoredSettings, rows: Record<string, string>) {
+    var gone: Record<string, true> = Object.create(null);
+    for (var k of Object.keys(rows)) if (!Object.prototype.hasOwnProperty.call(bag, k)) gone[k] = true;
+    lmBagLoad(name, text, rows, bag);
+    lmBagNote(name, text, rows, true, gone);
+}
 /* #301 Stage 10b: prepare an explicit partial gameplay import against the latest
  * durable bag. This owner is not installed in the import dispatcher yet: local
  * extras, preset Undo and live application must join the rollout before activation.
@@ -1548,14 +1592,8 @@ function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<
     /* Fold only validated supplied aliases, never an omitted value from the live tab.
      * Legacy migration flags, HUD placement and profile/extras have separate owners. */
     lmFoldSettingsAliases(clean, true);
-    var projected = policy.project({ [name]: JSON.stringify(clean) });
-    if (!projected) return null;
-    var rows: Record<string, LmSyncRegister> = Object.create(null);
-    for (var projectedRow of Object.keys(projected)) {
-        var valueText = projected[projectedRow]!;
-        if (!policy.fit(projectedRow, valueText)) return null;
-        rows[projectedRow] = { stamp: null, value: valueText };
-    }
+    var rows = lmSyncV2PolicyRows(policy, name, clean);
+    if (!rows) return null;
     /* A partial coupled-group import is a choice of its named member.
      * Complete the pair from durable state (or the shipped default if absent),
      * then apply the same implications as the existing live setting owners. */
@@ -1589,14 +1627,8 @@ function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<
 /* Durable gameplay-row owner, exercised in isolation until the import lifecycle
  * can coordinate local sections and apply committed choices without a second save. */
 function lmSyncV2ImportGameplay(values: Record<string, unknown>, source?: LmStoredSettings): ReturnType<typeof lmSyncV2PlanGameplayImport> {
-    var store = window.lmStore;
-    if (!store) return null;
-    try {
-        var snap = store.syncV2Snapshot();
-        if (!snap) return null;
-        var plan = lmSyncV2PlanGameplayImport(snap, values, source);
-        return plan && lmSyncV2CommitLocal(snap, { ogarioSettings: plan.text, ...plan.localUpdates }, plan.explicit) ? plan : null;
-    } catch (e) { return null; }
+    return lmSyncV2CommitPlanned(snap => lmSyncV2PlanGameplayImport(snap, values, source),
+        plan => ({ ogarioSettings: plan.text, ...plan.localUpdates }));
 }
 /* #301 Stage 10b.2/10b.3b: apply only committed canonical gameplay choices and
  * refresh admitted local extras without a second ordinary save. Not installed
@@ -1645,15 +1677,9 @@ function lmSyncV2ApplyGameplayImport(app: LmApplication, plan: NonNullable<Retur
         var view = lmSettingsUserView(), rows = lmBagRows(view);
         var actual = policy.project({ [name]: JSON.stringify(view) });
         if (!actual || plan.explicit.some(k => actual![k] !== projection![k])) return false;
-        for (var k of Object.keys(rows)) {
-            var keyRow = policy.rowFor(k);
-            if ((!keyRow || !selected.has(keyRow)) && rows[k] !== before[k]) return false;
-        }
-        var gone: Record<string, true> = Object.create(null);
-        for (var k of Object.keys(rows)) if (!own.call(bag, k)) gone[k] = true;
-        lmBagLoad(name, plan.text, rows, bag);
+        if (!lmSyncV2OnlySelectedChanged(policy, rows, before, selected)) return false;
         /* The live tab may still hold unrelated older values. */
-        lmBagNote(name, plan.text, rows, true, gone);
+        lmSyncV2AdoptBag(name, plan.text, bag, rows);
         lmSettingsCommit(view);
         if (aa) {
             var aaSt = 'reload';
@@ -1734,28 +1760,16 @@ function lmSyncV2PlanThemeImport(snap: LmSyncStorageSnapshot, values: Record<str
         }
         if (typeof lmThemeInherit === 'function') lmThemeInherit(values, clean);
     }
-    var projected = policy.project({ [name]: JSON.stringify(clean) });
-    if (!projected) return null;
-    var rows: Record<string, LmSyncRegister> = Object.create(null);
-    for (var projectedRow of Object.keys(projected)) {
-        var valueText = projected[projectedRow]!;
-        if (!policy.fit(projectedRow, valueText)) return null;
-        rows[projectedRow] = { stamp: null, value: valueText };
-    }
+    var rows = lmSyncV2PolicyRows(policy, name, clean);
+    if (!rows) return null;
     var explicit = Object.keys(rows).sort();
     if (!explicit.length) return null;
     var text = policy.materialize(snap.sections[name] ?? null, { v: 2, rows: rows }, explicit);
     return text === null ? null : { text: text, explicit: explicit, refused: refused, glowClamped: glowClamped };
 }
 function lmSyncV2ImportTheme(values: Record<string, unknown>, source?: LmStoredSettings): ReturnType<typeof lmSyncV2PlanThemeImport> {
-    var store = window.lmStore;
-    if (!store) return null;
-    try {
-        var snap = store.syncV2Snapshot();
-        if (!snap) return null;
-        var plan = lmSyncV2PlanThemeImport(snap, values, source);
-        return plan && lmSyncV2CommitLocal(snap, { ogarioThemeSettings: plan.text }, plan.explicit) ? plan : null;
-    } catch (e) { return null; }
+    return lmSyncV2CommitPlanned(snap => lmSyncV2PlanThemeImport(snap, values, source),
+        plan => ({ ogarioThemeSettings: plan.text }));
 }
 /* #301 Stage 10c: apply only committed canonical theme choices via lmThemeApply
  * without a redundant ordinary save. Failed live effects keep theme saves blocked. */
@@ -1798,14 +1812,8 @@ function lmSyncV2ApplyThemeImport(settings: LmSettingsTheme, plan: NonNullable<R
         var rows = lmBagRows(defaultSettings);
         var actual = policy.project({ [name]: JSON.stringify(defaultSettings) });
         if (!actual || plan.explicit.some(k => actual![k] !== projection![k])) return false;
-        for (var k of Object.keys(rows)) {
-            var keyRow = policy.rowFor(k);
-            if ((!keyRow || !selected.has(keyRow)) && rows[k] !== before[k]) return false;
-        }
-        var gone: Record<string, true> = Object.create(null);
-        for (var k of Object.keys(rows)) if (!own.call(bag, k)) gone[k] = true;
-        lmBagLoad(name, plan.text, rows, bag);
-        lmBagNote(name, plan.text, rows, true, gone);
+        if (!lmSyncV2OnlySelectedChanged(policy, rows, before, selected)) return false;
+        lmSyncV2AdoptBag(name, plan.text, bag, rows);
         var after = store!.syncV2Snapshot();
         if (!after || after.metadata !== snap.metadata || after.sections[name] !== plan.text) return false;
         settings._lmThemeReadBlocked = false;
@@ -1991,14 +1999,8 @@ function lmSyncV2PlanBindingsImport(snap: LmSyncStorageSnapshot, values: Record<
 function lmSyncV2ImportBindings(values: Record<string, unknown>, importedKnown?: unknown,
     normalize?: (draft: Record<string, string>) => void, currentCommands?: Record<string, { defaultKey?: string }>):
     ReturnType<typeof lmSyncV2PlanBindingsImport> {
-    var store = window.lmStore;
-    if (!store) return null;
-    try {
-        var snap = store.syncV2Snapshot();
-        if (!snap) return null;
-        var plan = lmSyncV2PlanBindingsImport(snap, values, importedKnown, normalize, currentCommands);
-        return plan && lmSyncV2CommitLocal(snap, { ogarioHotkeys: plan.text, ogarioHotkeysKnown: plan.knownText }, plan.explicit) ? plan : null;
-    } catch (e) { return null; }
+    return lmSyncV2CommitPlanned(snap => lmSyncV2PlanBindingsImport(snap, values, importedKnown, normalize, currentCommands),
+        plan => ({ ogarioHotkeys: plan.text, ogarioHotkeysKnown: plan.knownText }));
 }
 function lmSyncV2ApplyBindingsImport(hs: LmHotkeysSetup, plan: NonNullable<ReturnType<typeof lmSyncV2PlanBindingsImport>>): boolean {
     var store = window.lmStore;
@@ -2342,7 +2344,7 @@ function lmSyncV2ImportProfiles(values: unknown, source?: LmStoredSettings):
 function lmSyncV2ApplyProfileImport(app: LmApplication, plan: NonNullable<ReturnType<typeof lmSyncV2PlanProfileImport>>): boolean {
     var store = window.lmStore, wasBatch = app._lmBatchSave, wasImporting = app._lmImporting;
     var wasProfilesPending = app._lmImportProfilesPending, wasSlotsPending = app._lmImportSlotsPending;
-    var own = Object.prototype.hasOwnProperty, applied = false;
+    var applied = false;
     app._lmSettingsReadBlocked = true;
     try {
         if (app._lmProfileWriteBlocked) return false;
@@ -2361,10 +2363,7 @@ function lmSyncV2ApplyProfileImport(app: LmApplication, plan: NonNullable<Return
         if (typeof app._lmImportProfilesLive === 'function' && app._lmImportProfilesLive(plan.adoptSlots, true, true) === false) return false;
         var bag = JSON.parse(plan.settingsText) as LmStoredSettings;
         var view = lmSettingsUserView(), rows = lmBagRows(view);
-        var gone: Record<string, true> = Object.create(null);
-        for (var k of Object.keys(rows)) if (!own.call(bag, k)) gone[k] = true;
-        lmBagLoad('ogarioSettings', plan.settingsText, rows, bag);
-        lmBagNote('ogarioSettings', plan.settingsText, rows, true, gone);
+        lmSyncV2AdoptBag('ogarioSettings', plan.settingsText, bag, rows);
         lmSettingsCommit(view);
         lmBagNote('ogarioPlayerProfiles', plan.text, {});
         var after = store!.syncV2Snapshot();
