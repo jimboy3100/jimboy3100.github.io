@@ -899,14 +899,7 @@
                             return function (event) {
                                 event.preventDefault();
                                 event.stopPropagation();
-                                var eqNow = _getEquipState();
-                                var nowOwned = (eqNow.status === 'equipped' && eqNow.id === selectedProductId) || _liveOwnedFn()(selectedSkin);
-                                if (nowOwned || !_skinInfo(selectedProductId, selectedSkin).purchasable) {
-                                    _requestGridRefresh();
-                                    return;
-                                }
-                                if (typeof LM.shop.buySkin === 'function')
-                                    LM.shop.buySkin(selectedProductId);
+                                buyNow(selectedProductId, selectedSkin);
                             };
                         })(productId, skin));
                     }
