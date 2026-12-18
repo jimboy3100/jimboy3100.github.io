@@ -502,6 +502,13 @@ declare var module: { exports: unknown } | undefined;
     }
     /** @param {number} n */
     function R(n: number) { return rt[n] || (rt[n] = { opts: null, schema: [], id: '', status: '' }); }
+    /* a slot whose download or read failed: show the error state, with the toast unless quiet (an aborted transfer) */
+    function fetchFailed(r: PlRt, quiet?: boolean) {
+        r.fetchStatus = 'error';
+        if (r.status !== 'running' && !r.opts) r.status = 'error';
+        if (!quiet) toast('error', tx('readFail'));
+        refresh();
+    }
     /* a slot whose script cannot be replaced in-page: show the reload-needed state and report true (callers return) */
     function reloadBarred(r: PlRt): boolean {
         if (!r.reloadRequired) return false;
@@ -864,10 +871,7 @@ declare var module: { exports: unknown } | undefined;
             if (fetchGenOf(n) !== gen) return;
             var body = typeof code === 'string' ? code : '';
             if (!body.trim()) {
-                r.fetchStatus = 'error';
-                if (r.status !== 'running' && !r.opts) r.status = 'error';
-                toast('error', tx('readFail'));
-                refresh();
+                fetchFailed(r);
                 return;
             }
             if (fromFetch && (draftRevOf(n) !== draftRevAtStart || slotCode(n) !== draftAtStart)) {
@@ -890,10 +894,7 @@ declare var module: { exports: unknown } | undefined;
             var F = slotFetch();
             if (!F) {
                 /* no download owner (userscripts.js did not run): nothing is fetched, the slot reports it */
-                r.fetchStatus = 'error';
-                if (r.status !== 'running' && !r.opts) r.status = 'error';
-                toast('error', tx('readFail'));
-                refresh();
+                fetchFailed(r);
                 return;
             }
             var ac = F.open(n);
@@ -912,10 +913,7 @@ declare var module: { exports: unknown } | undefined;
                  * never a newer request's; after an error or an abort it changes nothing */
                 if (ac) { try { ac.abort(); } catch (e) { } }
                 if (fetchGenOf(n) !== gen) return;
-                r.fetchStatus = 'error';
-                if (r.status !== 'running' && !r.opts) r.status = 'error';
-                if (!(err && err.name === 'AbortError')) toast('error', tx('readFail'));
-                refresh();
+                fetchFailed(r, !!(err && err.name === 'AbortError'));
             });
         } else go(slotCode(n));
     }
