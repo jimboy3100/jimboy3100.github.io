@@ -381,6 +381,17 @@ const run = (kind, pkts) => { reset(L, kind); const out = []; for (const p of pk
     delete L.g['clientProfiler'];
     delete L.g['_lmHooks'];
     check('#309 B-DIAG-05: throwing net.commit still completes worldCommitted (agar.io, legacy) (' + throwOut.join('|') + ')', throwOut.join('|') === 'mt|mt');
+    /* #309 B-DIAG-06: throwing optional lmProtocolAudit never aborts main packet dispatch */
+    L.g['_lmProtocolAuditEnabled'] = true;
+    L.g['lmProtocolAudit'] = { add: () => { throw new Error('diag audit raw/sub'); } };
+    L.g['_lmHooks'] = { has: (n) => n === 'worldCommitted', emit: (n, d) => { seq.push(n === 'worldCommitted' && d.conn === L ? 'au' : 'au?'); } };
+    reset(L, 'agario');
+    feed(AG[0]);
+    const auditDispatched = seq.splice(0).join('.');
+    delete L.g['_lmProtocolAuditEnabled'];
+    delete L.g['lmProtocolAudit'];
+    delete L.g['_lmHooks'];
+    check('#309 B-DIAG-06: throwing lmProtocolAudit still dispatches packet and completes worldCommitted (' + auditDispatched + ')', auditDispatched === 'au');
 }
 /* ---- 1. golden packets: the same world as the parser before these checks ---- */
 const JIM = jimPackets();
@@ -3245,6 +3256,41 @@ let fmInflateProbe = () => Promise.resolve();
             await tick();
             check('RA-05-02: synchronous decoder throw releases captured reservation (player=' + player + ')', reserved && released && sameGenBehavior && recovered &&
                 (player ? nextOwner.inflates === 0 : owner.auditSub?.count === 0));
+        }
+        /* #309 B-DIAG-06: throwing optional lmProtocolAudit never breaks lmSendCipherSequence cipher shift or player 102 drain */
+        {
+            const h = quotaProbe(), u = h.unit(), seen = [];
+            u._lm102 = t => { seen.push(t); return false; };
+            Object.assign(h.ctx, {
+                _lmProtocolAuditEnabled: true,
+                lmProtocolAudit: {
+                    epoch: 1,
+                    add: () => { throw new Error('diag audit add'); },
+                    protoFields: () => { throw new Error('diag audit fields'); },
+                    sent: () => { throw new Error('diag audit sent'); }
+                }
+            });
+            const rgSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
+            const rgCtx = vm.createContext({
+                _lmProtocolAuditEnabled: true,
+                disableIntegrity: false,
+                clientProfiler: null,
+                lmProtocolAudit: { sent: () => { throw new Error('diag audit sent'); } }
+            });
+            rgCtx['window'] = rgCtx;
+            vm.runInContext(sourceAst.symbols(rgSrc, 'runtime-globals.js').symbol('lmSendCipherSequence'), rgCtx);
+            const sendSeq = rgCtx.lmSendCipherSequence;
+            const sender = {
+                clientKey: 100,
+                shiftMessage: (v) => v,
+                shiftKey: (k) => k + 7,
+                sendBuffer: () => true
+            };
+            const cipherOk = sendSeq(sender, new DataView(new ArrayBuffer(2)), true, true);
+            u._lmOnProto102(p102(11));
+            h.finish(h.pending);
+            await tick();
+            check('#309 B-DIAG-06: throwing lmProtocolAudit preserves clientKey shift and player 102 delivery', cipherOk === true && sender.clientKey === 107 && seen.join() === '11');
         }
     };
 }

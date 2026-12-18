@@ -357,7 +357,10 @@ function lmSendCipherSequence(sender, message, encrypted, mainAudit) {
         if (!sender.sendBuffer(message))
             return false;
         if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
-            window.lmProtocolAudit.sent(sender, message, mainAudit && window.disableIntegrity == true ? 0 : sender.clientKey);
+            try {
+                window.lmProtocolAudit.sent(sender, message, mainAudit && window.disableIntegrity == true ? 0 : sender.clientKey);
+            }
+            catch (eP) { }
         }
         sender.clientKey = sender.shiftKey(sender.clientKey);
         /* #225 3E: the bytes that went out, for the role timing's transport rows (off: this one check; a throwing
@@ -371,8 +374,12 @@ function lmSendCipherSequence(sender, message, encrypted, mainAudit) {
         return true;
     }
     var sentOk = sender.sendBuffer(message);
-    if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit)
-        window.lmProtocolAudit.sent(sender, message, 0);
+    if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit) {
+        try {
+            window.lmProtocolAudit.sent(sender, message, 0);
+        }
+        catch (eP) { }
+    }
     if (sentOk && window.clientProfiler && window.clientProfiler.netOn) {
         try {
             window.clientProfiler.net.out(sender, message.byteLength);

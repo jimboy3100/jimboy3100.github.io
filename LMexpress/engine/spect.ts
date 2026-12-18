@@ -968,7 +968,7 @@ class Spect {
         const offset = 1;
         let opCode = view.getUint8(0);
         /* AP-23: the raw opcode as the main connection counts it (before 54 -> 53), role from .player */
-        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'raw', opCode, view.byteLength);
+        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.add(this, 'raw', opCode, view.byteLength); } catch (eA) { } }
         if (opCode === 54) {
             opCode = 53;
         }
@@ -1269,7 +1269,7 @@ class Spect {
         });
         const _lm54H = read.header54;
         /* the raw header as received (the inventory's histogram), also of a board cut later */
-        if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.lb54(this, _lm54H);
+        if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.lb54(this, _lm54H); } catch (eA) { } }
         if (read.cut) { this._lmDecodeError('opcode ' + view.getUint8(0) + ': leaderboard cut at a ' + read.cut + ' (' + view.byteLength + ' bytes)'); return; }
         let nextFriends = 0, nextPosition = 0;
         const nextRows = [];
@@ -1298,7 +1298,7 @@ class Spect {
         this.friends = nextFriends;
         this.playerPosition = nextPosition;
         /* a whole 54 only: its header beside the board's length, own row and friends (counts only) */
-        if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(this, _lm54H, nextRows.length, nextPosition, nextFriends);
+        if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) { try { window.lmProtocolAudit.lb54Board(this, _lm54H, nextRows.length, nextPosition, nextFriends); } catch (eA) { } }
     }
 
     /* opcode 69 (lmOpcodeReaders.ghosts69): as the main client, a cut list keeps the last ghost cells
@@ -1319,7 +1319,7 @@ class Spect {
                 'mass': g.mass
             });
             /* the record's last byte (not known), with its rank and ghost, as the main connection */
-            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, g.tail, i, ghosts[i]);
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.ghostByte(this, g.tail, i, ghosts[i]); } catch (eA) { } }
         }
         this._lmGhostTime = this._lmMsgRx || performance.now();
         /* Track per-socket ghost packet arrival skew & jitter via EMA (alpha = 0.35) against main ghost time
@@ -1395,7 +1395,7 @@ class Spect {
             if (_lm102 && _lm102.uncompressedData) _lm102Type = _lm102.uncompressedData.type;
         } catch (e102) { _lm102 = null; }
         /* AP-23: the decoded type and its field presence, as the main unpackageMessage */
-        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) { window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0); window.lmProtocolAudit.protoFields(this, _lm102Type, /** @type {LmProtoEnvelope} decoded (its type was read) */ ((_lm102) as LmProtoEnvelope).uncompressedData); }
+        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) { try { window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0); window.lmProtocolAudit.protoFields(this, _lm102Type, /** @type {LmProtoEnvelope} decoded (its type was read) */ ((_lm102) as LmProtoEnvelope).uncompressedData); } catch (eA) { } }
         var _lm102Z = !!(_lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
             typeof window.decodeCompressedMobileData === 'function');
         var _lmDecodeZ = window.decodeCompressedMobileData as (
@@ -1511,7 +1511,7 @@ class Spect {
                         _lm102AP.then(/** @param {LmProtoMessage | null | undefined} u */ (u: LmProtoMessage | null | undefined) => {
                             auditSub.count--;
                             if (!_lm102AOk()) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
-                            if (u && Number.isInteger(u.type)) { _lm102AuditInst.add(this, 'proto', u.type, 0, _lm102AAudit); _lm102AuditInst.protoFields(this, u.type, u, _lm102AAudit); }
+                            if (u && Number.isInteger(u.type)) { try { _lm102AuditInst.add(this, 'proto', u.type, 0, _lm102AAudit); _lm102AuditInst.protoFields(this, u.type, u, _lm102AAudit); } catch (eA) { } }
                         }, (err: unknown) => {
                             auditSub.count--;
                             if (!_lm102AOk()) window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
@@ -1565,8 +1565,10 @@ class Spect {
                 if (head.kind === 'compressed') {
                     if (head.auditEpoch !== undefined && window._lmProtocolAuditEnabled && window.lmProtocolAudit &&
                         window.lmProtocolAudit.epoch === head.auditEpoch && head.msg && Number.isInteger(head.type)) {
-                        window.lmProtocolAudit.add(this, 'proto', head.type, 0, head.auditEpoch);
-                        window.lmProtocolAudit.protoFields(this, head.type, head.msg, head.auditEpoch);
+                        try {
+                            window.lmProtocolAudit.add(this, 'proto', head.type, 0, head.auditEpoch);
+                            window.lmProtocolAudit.protoFields(this, head.type, head.msg, head.auditEpoch);
+                        } catch (eA) { }
                     }
                     this._lm102(head.type, head.at);
                     if (!_lm102OwnerValid(this, owner) || this.player !== true) {
@@ -1938,7 +1940,7 @@ class Spect {
         let offset = 0;
         const innerOpcode = message.readUInt8(offset++);
         /* AP-23: protocol inventory of the inner opcodes (off: this one check) */
-        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);
+        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length); } catch (eA) { } }
         switch (innerOpcode) {
             case 16:
                 /* MB-R38: a refused update (cut short, counted once by updateCells) is no death */

@@ -92,7 +92,7 @@
             var innerOpcode = message.readUInt8(e++);
             this._lmLastRxSubOp = innerOpcode;
             /* AP-23: protocol inventory of the inner opcodes (off: this one check) */
-            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length); } catch (eA) { } }
             switch (innerOpcode) {
                 case 16:
                     /* Same as uncompressed opcode 16: agar.io sends most cell updates

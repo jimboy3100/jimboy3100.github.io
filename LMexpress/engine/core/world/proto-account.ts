@@ -252,7 +252,7 @@
             if (!r || !r.uncompressedData || !Number.isInteger(r.uncompressedData.type)) return;
             var type = r.uncompressedData.type;
             /* AP-23: counts and the per-type field presence mask, one check when the inventory is off */
-            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { window.lmProtocolAudit.add(this, 'proto', type, 0, r._lmAuditEpoch); window.lmProtocolAudit.protoFields(this, type, r.uncompressedData, r._lmAuditEpoch); }
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.add(this, 'proto', type, 0, r._lmAuditEpoch); window.lmProtocolAudit.protoFields(this, type, r.uncompressedData, r._lmAuditEpoch); } catch (eA) { } }
             if (LM.isLegendWorld) console.log('[LW 102 TRACE] unpackageMessage type=' + type);
             if (defaultmapsettings.showDevConsole) console.log(r);
             switch (type) {

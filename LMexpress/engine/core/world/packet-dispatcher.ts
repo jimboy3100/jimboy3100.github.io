@@ -151,7 +151,7 @@
                 return;
             }
             var opcode = data.getUint8(0);
-            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'raw', opcode, data.byteLength);
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.add(this, 'raw', opcode, data.byteLength); } catch (eA) { } }
             /* 54 is read as 53 (the leaderboard); then the method of the opcode (_lmOps* tables), any other: _lmOpDefault */
             if (opcode === 54) opcode = 53;
             var op = this._lmOpsAgar[opcode] || this._lmOpsPrivate[opcode];
@@ -425,7 +425,7 @@
             var _lbRead = lmOpcodeReaders.board53(data, s, data.getUint8(0) === 54, function (b: Uint8Array) { return textDecoder.decode(b); });
             /* the raw 54 header (-1: a 53), meaning not known (friends? position?): counted by the protocol inventory */
             var _lb54H = _lbRead.header54;
-            if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.lb54(this, _lb54H);
+            if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.lb54(this, _lb54H); } catch (eA) { } }
             if (_lbRead.cut) {
                 console.warn('[Protocol] Ignoring truncated leaderboard packet:', data.byteLength);
                 if (this._lmRejectPkt) this._lmRejectPkt();
@@ -493,7 +493,7 @@
                 }
             }
             /* a whole 54: its header beside the board's length, own row and friends (counts only) */
-            if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(this, _lb54H, this.leaderboard.length, this.playerPosition, this.friends - _lbFb0);
+            if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) { try { window.lmProtocolAudit.lb54Board(this, _lb54H, this.leaderboard.length, this.playerPosition, this.friends - _lbFb0); } catch (eA) { } }
             /* when the whole list last arrived: the server list counts players from it */
             this._lmLbAt = Date.now();
             /* and on which connection: a whole board with nobody in it is a count of 0 for
@@ -645,7 +645,7 @@
                 });
                 /* the 13th byte of a record is not known: counted by the protocol inventory with
                  * the record's rank and its decoded ghost */
-                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, _lmGhIn.tail, n, this.ghostCells[n]);
+                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { try { window.lmProtocolAudit.ghostByte(this, _lmGhIn.tail, n, this.ghostCells[n]); } catch (eA) { } }
 
                 if (m > mmax) { //Sonia3
                     mmax = m; //Sonia3
