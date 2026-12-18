@@ -45,7 +45,7 @@ const check = (name, ok, info) => {
 /* LMEvents and (when present) lmSetMbUnit: from the LMEvents comment up to the version line */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
 const spectMethods = ['    terminate(reason, why) {', '    _lmFocusWithOwnCells() {', '    _lmReadyFocusDue() {', '    _lmScheduleReadyFocus() {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {', '    _lmAutoRespOff() {'].map((m) => block(sp, m));
-const appMethods = ['        multiboxchange() {', '        multiboxback() {', '        mbSelectAdjacent(dir) {', '        mbSelectPlayer(slot) {', '        _lmMbFocus(sp) {'].map((m) => block(v4, m)).filter((x) => Boolean(x));
+const appMethods = ['        multiboxchange() {', '        multiboxback() {', '        _lmMbStep(dir) {', '        mbSelectAdjacent(dir) {', '        mbSelectPlayer(slot) {', '        _lmMbFocus(sp) {'].map((m) => block(v4, m)).filter((x) => Boolean(x));
 if (a < 0 || b < 0 || spectMethods.some((m) => !m) || appMethods.length < 5) {
     console.log('FAIL code not found');
     process.exit(1);
@@ -1516,7 +1516,7 @@ if (groups.on()) {
  * closed every unit. Without units it reconnects as before. */
 if (groups.on()) {
     const fns = ['function getActiveSpect(', 'function lmActiveUnit('].map((m) => block(v4, m));
-    const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmClearSpawnDispatch(lm) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {', '        _lmQuickAuthPending(conn) {'].map((m) => block(v4, m));
+    const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmClearSpawnDispatch(lm) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStartFor(reason, target, socket, sourceUrl) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {', '        _lmQuickAuthPending(conn) {'].map((m) => block(v4, m));
     /* the menu: one enabled guest Play button (_lmTriggerMenuPlay presses only a real, enabled one) */
     const playDoc = 'var __playBtn = { disabled: false, closest() { return null; }, classList: { contains() { return false; } }, style: {} };\n' +
         'var document = window.document = { getElementById() { return null; }, querySelectorAll(s) { return s === ".btn-play-guest" ? [__playBtn] : []; } };\n';

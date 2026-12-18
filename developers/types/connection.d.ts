@@ -1067,6 +1067,7 @@ interface LmConnection {
     _questActivationSent?: Record<string, number | boolean> | undefined;
     freeCoinTimeLeft(): number;
     updateEvents(event: ({ eventId?: string; nextAvailableInSeconds?: string | number; } | null | undefined)[] | null | undefined): void;
+    _lmWalletSkinFallback(item: { productId: string; amount: number; }): void;
     updateWalletInfo(items: { type?: number; productId: string; amount: number; }[], questRuns?: boolean): void;
     lmEconomyRead(snap: LmUnitEconomy | null, msg: LmProtoMessage | null | undefined, gen: number, now: number): LmUnitEconomy | null;
     lmEconomySummary(snap: LmUnitEconomy | null, now: number): string;

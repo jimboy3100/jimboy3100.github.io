@@ -576,6 +576,12 @@ if (!(window as LmStandbyWindow).recovery) {
             var ownPid = typeof head === 'object' && head !== null && head.playerID ? (head.playerID >>> 0) : 0;
             return !!e.noAlias && !masterPeers[pid] && pid !== ownPid;
         }
+        function resetAltBuffers(): void {
+            altBufferedPeers = {};
+            altBufferedCount = 0;
+            pendingMasterExtras = {};
+            pendingMasterExtrasCount = 0;
+        }
         function retireAllAgileOnly(): void {
             for (var k in altBufferedPeers) {
                 if (Object.prototype.hasOwnProperty.call(altBufferedPeers, k)) retireAgileOnly(Number(k));
@@ -1164,10 +1170,7 @@ if (!(window as LmStandbyWindow).recovery) {
                                 self._lmAltFullMode = false;
                                 _lmAltToastShown = false;
                                 flushTrackedPeers(altPeers);
-                                altBufferedPeers = {};
-                                altBufferedCount = 0;
-                                pendingMasterExtras = {};
-                                pendingMasterExtrasCount = 0;
+                                resetAltBuffers();
                                 if (masterSentSeq !== stateSeq) replayMasterRecovery(this, true);
                             }
                             if (altIdx >= 0) {
@@ -1849,10 +1852,7 @@ if (!(window as LmStandbyWindow).recovery) {
                  * Agile connection or Delta's recovery clears them at the transport (onclose, opcode 0) */
                 if (roomKeyChange & ROOM_KEY_TEAM) {
                     retireAllAgileOnly();
-                    altBufferedPeers = {};
-                    altBufferedCount = 0;
-                    pendingMasterExtras = {};
-                    pendingMasterExtrasCount = 0;
+                    resetAltBuffers();
                 }
                 if (roomKeyChange & ROOM_KEY_VOICE) {
                     roomRev++;
@@ -2131,10 +2131,7 @@ if (!(window as LmStandbyWindow).recovery) {
                             altPeers = {};
                             retireAllAgileOnly();
                         }
-                        altBufferedPeers = {};
-                        altBufferedCount = 0;
-                        pendingMasterExtras = {};
-                        pendingMasterExtrasCount = 0;
+                        resetAltBuffers();
                         if (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' && self.sockets[altIdx]) {
                             (self.sockets[altIdx] as LmInnerSocket)._lmAliasSentPid = 0;
                         }

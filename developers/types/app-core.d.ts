@@ -264,6 +264,7 @@ interface LmApplication {
     _lmProfilePlayDispatch?: boolean;
     _lmPlayButton(sel: string): HTMLElement | null;
     _lmTriggerMenuPlay(): boolean;
+    _lmQuickStartFor(reason: LmQuickReason, target: LmConnection, socket: WebSocket | null, sourceUrl: string): void;
     _lmQuickStart(r: LmQuickRequest): void;
     _lmQuickPump(r: LmQuickRequest): void;
     _lmQuickValid(r: LmQuickRequest): boolean;
@@ -498,6 +499,7 @@ interface LmApplication {
     toggleAutoResp(): void;
     changeSpectatorMode(): void;
     multiboxback(): boolean;
+    _lmMbStep(dir: number): boolean;
     multiboxFollowMouse(): void;
     setAnimatedRainbowColor(): void;
     displayPartyBots(): void;

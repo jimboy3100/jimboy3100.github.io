@@ -10,6 +10,14 @@
     var LM = window.legendmod;
     window._lmMergeDescriptors(LM, {
         /** @param {Array<{ type?: number, productId: string, amount: number }>} items @param {boolean} [questRuns] a login's wallet while a quest runs: its quest item is not activated again */
+        _lmWalletSkinFallback(item) {
+            this.user.skins[item.productId] = {
+                amount: item.amount,
+                type: 'premium',
+                url: '',
+                productId: item.productId
+            };
+        },
         updateWalletInfo(items, questRuns) {
             if (!this.user)
                 this.user = { coins: 0, dna: 0, trophy: 0, level: 1, xp: 0, nextLevelXp: 0, boosts: {}, rushBoosts: {}, skins: {}, skinPieces: {}, potions: {}, potionsStatus: {}, skipBrew: {}, sessionId: '', tokens: {}, info: null, hasVIPSubscription: false };
@@ -96,13 +104,7 @@
                         else {
                             /* Fallback: getLink failed (skin not in VanillaSkinUrlMap)
                              * Store by productId anyway so ownership detection works */
-                            var fbPID = items[i].productId;
-                            this.user.skins[fbPID] = {
-                                amount: items[i].amount,
-                                type: 'premium',
-                                url: '',
-                                productId: fbPID
-                            };
+                            this._lmWalletSkinFallback(items[i]);
                         }
                         ;
                         break;
@@ -186,13 +188,7 @@
                             this.user.skins[items[i].productId] = this.user.skins[skin[0]];
                         }
                         else {
-                            var fbPID = items[i].productId;
-                            this.user.skins[fbPID] = {
-                                amount: items[i].amount,
-                                type: 'premium',
-                                url: '',
-                                productId: fbPID
-                            };
+                            this._lmWalletSkinFallback(items[i]);
                         }
                         break;
                     case 12:

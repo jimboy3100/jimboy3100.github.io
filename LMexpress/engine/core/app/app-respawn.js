@@ -285,6 +285,21 @@
                 }
             }
         },
+        _lmQuickStartFor(reason, target, socket, sourceUrl) {
+            this._lmQuickStart({
+                id: this._lmQuickSeq = (this._lmQuickSeq || 0) + 1,
+                reason: reason,
+                target: target,
+                socket: socket,
+                generation: target._connectSeq || 0,
+                life: +target._lmLife || 0,
+                sourceUrl: sourceUrl,
+                pendingConnect: false,
+                phase: 'waiting-ready',
+                startedAt: Date.now(),
+                deadline: Date.now() + 15000
+            });
+        },
         _lmQuickStart(r) {
             var old = this._lmQuickReq;
             if (old && this._lmQuickValid(old) && old.target === r.target &&
@@ -500,19 +515,7 @@
                 if (!lmMb)
                     return;
                 if (lmMb.socket && (lmMb.socket.readyState === 0 || lmMb.socket.readyState === 1)) {
-                    this._lmQuickStart({
-                        id: this._lmQuickSeq = (this._lmQuickSeq || 0) + 1,
-                        reason: 'mb-p1-dead',
-                        target: lmMb,
-                        socket: lmMb.socket,
-                        generation: lmMb._connectSeq || 0,
-                        life: +lmMb._lmLife || 0,
-                        sourceUrl: String(lmMb.ws || ''),
-                        pendingConnect: false,
-                        phase: 'waiting-ready',
-                        startedAt: Date.now(),
-                        deadline: Date.now() + 15000
-                    });
+                    this._lmQuickStartFor('mb-p1-dead', lmMb, lmMb.socket, String(lmMb.ws || ''));
                 }
                 else if (typeof lmMb._lmReopenLost === 'function' && lmMb._lmReopenLost()) {
                     return;
@@ -532,19 +535,7 @@
                     return;
                 }
                 this.hideMenu();
-                this._lmQuickStart({
-                    id: this._lmQuickSeq = (this._lmQuickSeq || 0) + 1,
-                    reason: 'solo-dead',
-                    target: curLm,
-                    socket: curLm.socket || null,
-                    generation: curLm._connectSeq || 0,
-                    life: +curLm._lmLife || 0,
-                    sourceUrl: String(this.ws || ''),
-                    pendingConnect: false,
-                    phase: 'waiting-ready',
-                    startedAt: Date.now(),
-                    deadline: Date.now() + 15000
-                });
+                this._lmQuickStartFor('solo-dead', curLm, curLm.socket || null, String(this.ws || ''));
                 return;
             }
             var oldReq = this._lmQuickReq;
@@ -555,19 +546,7 @@
             /* Dead on a healthy or connecting socket: spawn once on this connection without reconnecting */
             if (!ogario.play && curLm && curLm.socket && (curLm.socket.readyState === 0 || curLm.socket.readyState === 1)) {
                 this.hideMenu();
-                this._lmQuickStart({
-                    id: this._lmQuickSeq = (this._lmQuickSeq || 0) + 1,
-                    reason: curLm.socket.readyState === 0 ? 'solo-connecting' : 'solo-dead',
-                    target: curLm,
-                    socket: curLm.socket,
-                    generation: curLm._connectSeq || 0,
-                    life: +curLm._lmLife || 0,
-                    sourceUrl: String(curLm.ws || this.ws || ''),
-                    pendingConnect: false,
-                    phase: 'waiting-ready',
-                    startedAt: Date.now(),
-                    deadline: Date.now() + 15000
-                });
+                this._lmQuickStartFor(curLm.socket.readyState === 0 ? 'solo-connecting' : 'solo-dead', curLm, curLm.socket, String(curLm.ws || this.ws || ''));
                 return;
             }
             var targetWs = this.ws || (curLm && curLm.ws) || '';

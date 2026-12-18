@@ -351,23 +351,12 @@
          * capacity, the socket) leaves menu, focus and spectators as they were (false), so a dead
          * player keeps the Play menu. */
         multiboxchange() {
-            if (!lmMbUnits().length) {
-                var st = this._lmMbStartResult();
-                if (st.outcome === 'created')
-                    this.hideMenu();
-                return st.outcome !== 'refused';
-            }
-            var dead = !lmMbLiving();
-            if (!this.mbSelectAdjacent(1))
-                return false;
-            var t = lmMbFocused();
-            if (dead && t && !lmMbAlive(t))
-                lmMbPlayers.setDeathMenuAt(Date.now());
-            else
-                this.hideMenu();
-            return true;
+            return this._lmMbStep(1);
         },
         multiboxback() {
+            return this._lmMbStep(-1);
+        },
+        _lmMbStep(dir) {
             if (!lmMbUnits().length) {
                 var st = this._lmMbStartResult();
                 if (st.outcome === 'created')
@@ -375,7 +364,7 @@
                 return st.outcome !== 'refused';
             }
             var dead = !lmMbLiving();
-            if (!this.mbSelectAdjacent(-1))
+            if (!this.mbSelectAdjacent(dir))
                 return false;
             var t = lmMbFocused();
             if (dead && t && !lmMbAlive(t))
