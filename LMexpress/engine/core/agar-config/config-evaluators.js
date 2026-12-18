@@ -565,7 +565,10 @@ window.getAgarVipInfo =
 window._lmVipStatusCache = window._lmVipStatusCache || null;
 /* Single owner of the VIP status cache write and the lm-vip-status-updated dispatch.
  * `cache` is what is stored (the reset path stores null); `current` is the event payload. */
-function _lmSetVipStatus(cache, current, previous, notify) {
+function _lmSetVipStatus(cache, current, previous, notify, clearFlag) {
+    /* a logout or runtime reset also drops the login flag: getAgarVipStatus falls back to it */
+    if (clearFlag)
+        delete window._lmHasVIPSubscription;
     window._lmVipStatusCache = cache;
     if (!notify)
         return;
@@ -665,19 +668,16 @@ if (!window._lmVipRuntimeListenersInstalled) {
             window.refreshAgarVipStatus(false);
     }, false);
     document.addEventListener('logout', function () {
-        delete window._lmHasVIPSubscription;
         var prev = window._lmVipStatusCache;
         var next = { known: false, active: false, source: 'logout',
             subscription: typeof window.getAgarSubscription === 'function'
                 ? window.getAgarSubscription('vip_weekly') : null, raw: null };
-        _lmSetVipStatus(next, next, prev, true);
+        _lmSetVipStatus(next, next, prev, true, true);
     }, false);
     document.addEventListener('accountDomainRuntimeReset', function () {
-        /* Same as logout: getAgarVipStatus falls back to this flag. */
-        delete window._lmHasVIPSubscription;
         _lmSetVipStatus(null, { known: false, active: false, source: 'runtime-reset',
             subscription: typeof window.getAgarSubscription === 'function'
-                ? window.getAgarSubscription('vip_weekly') : null, raw: null }, null, true);
+                ? window.getAgarSubscription('vip_weekly') : null, raw: null }, null, true, true);
     }, false);
     setTimeout(function () {
         if (typeof window.refreshAgarVipStatus === 'function')

@@ -174,13 +174,16 @@
                 true
             );
 
+            var releaseHeldInput = function (pointerOut: boolean) {
+                app.releaseScanTrickInput();
+                app.stopLineSplit();
+                if (pointerOut) app._lmPointerOut = true;
+            };
             window.addEventListener(
                 'blur',
                 function (e) {
-                    app.releaseScanTrickInput();
-                    app.stopLineSplit();
                     /* the window's own blur (a field's blur reaches this capture listener too) */
-                    if (e.target === window) app._lmPointerOut = true;
+                    releaseHeldInput(e.target === window);
                 },
                 true
             );
@@ -190,9 +193,7 @@
              * split kept its lock. Released here as on a blur (#233 DLM-08). */
             document.addEventListener('visibilitychange', function () {
                 if (!document.hidden) return;
-                app.releaseScanTrickInput();
-                app.stopLineSplit();
-                app._lmPointerOut = true;
+                releaseHeldInput(true);
             });
 
             /* The pointer left the page (out of the window or its frame) or the window lost the

@@ -160,12 +160,15 @@
                         app.setScanTrickLMB(false);
                     }
                 }, true);
-                window.addEventListener('blur', function (e) {
+                var releaseHeldInput = function (pointerOut) {
                     app.releaseScanTrickInput();
                     app.stopLineSplit();
-                    /* the window's own blur (a field's blur reaches this capture listener too) */
-                    if (e.target === window)
+                    if (pointerOut)
                         app._lmPointerOut = true;
+                };
+                window.addEventListener('blur', function (e) {
+                    /* the window's own blur (a field's blur reaches this capture listener too) */
+                    releaseHeldInput(e.target === window);
                 }, true);
                 /* The page hidden (a tab or phone app switch) without a window blur: the hotkeys release their held keys and
                  * replay the held buttons' window.onmouseup then (input-handlers.js), which never reaches the mouseup listener
@@ -174,9 +177,7 @@
                 document.addEventListener('visibilitychange', function () {
                     if (!document.hidden)
                         return;
-                    app.releaseScanTrickInput();
-                    app.stopLineSplit();
-                    app._lmPointerOut = true;
+                    releaseHeldInput(true);
                 });
                 /* The pointer left the page (out of the window or its frame) or the window lost the
                  * focus (Alt+Tab, another app): its last place is not a held direction. World Spectate
