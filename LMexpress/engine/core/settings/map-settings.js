@@ -632,7 +632,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     borderGlow: { owner: 'map', consumers: ['render-2d-borders-food', 'render-pixi-land-pack', 'render-frame', 'map-settings'] },
     zoomSpeedValue2: { owner: 'camera', range: [-0.9, 0.9, 0.01], consumers: ['world-init'] },
     cameraSmoothness: { owner: 'camera', range: [0, 10, 0.1], consumers: ['render-frame'] },
-    cameraOriginalFeel: { owner: 'camera', consumers: ['app-menu-build', 'render-frame'] },
+    cameraOriginalFeel: { owner: 'camera', consumers: ['render-frame'] },
     videoSkinSoundLevel: { owner: 'skins', range: [0, 1, 0.01], from: ['volVideo'], consumers: ['app-menu-build', 'map-settings', 'video-skins'] },
     leaderboardlimit: { owner: 'leaderboard', range: [10, 30, 5], consumers: ['leaderboard'] },
     teamboardlimit: { owner: 'leaderboard', range: [5, 40, 5], consumers: ['app-hud'] },
