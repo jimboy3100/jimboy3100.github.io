@@ -3357,6 +3357,16 @@ const msgText = (html: string): string | null => {
     check('html-escape: escapeHtml escapes & < > " \' ` and escapeBasic only & < >; null and undefined give ""',
         escOut[0] === '&lt;a title=&quot;x&quot; alt=&#39;y&#39;&gt;&#96;&amp;&#96;&lt;/a&gt;' && escOut[1] === '&lt;b&gt;"q" \'s\' &amp; `t`&lt;/b&gt;' &&
         escOut[2] === '' && escOut[3] === '' && escOut[4] === '0', JSON.stringify(escOut));
+    /* i18n-bridge looks the escaper up when called: with LM.utils.escapeHtml/escapeBasic missing (failed or stale
+     * html-escape.js) _lmxE still works and gives the same output */
+    const savedEsc = { h: nEsc.escapeHtml, b: nEsc.escapeBasic };
+    const lmxE = nObj['_lmxE'] as (k: string) => string;
+    const withEsc = lmxE('<a "x" \'y\' `z` &>');
+    delete (nEsc as Partial<typeof nEsc>).escapeHtml; delete (nEsc as Partial<typeof nEsc>).escapeBasic;
+    const withoutEsc = lmxE('<a "x" \'y\' `z` &>');
+    nEsc.escapeHtml = savedEsc.h; nEsc.escapeBasic = savedEsc.b;
+    check('i18n-bridge _lmxE: escaper missing at call time gives the same output as with LM.utils.escapeHtml',
+        withEsc === withoutEsc && withEsc.indexOf('&lt;a &quot;x&quot;') === 0, withEsc + ' | ' + withoutEsc);
     /* the admin's reconnect and a team mate's [DosAttack] put the nick into the text with replace(): a nick with
      * "$&" or "$$" was read as a replacement pattern ("$&x$$" was shown as "\u0001amp;x$") */
     const handle = (nObj['LM'] as { chat: { handleCommand(c: string, n: string, el: null, trusted: boolean): void; receiveAgileCommand(cmd: number, nick: string, p?: string): void } }).chat.handleCommand;

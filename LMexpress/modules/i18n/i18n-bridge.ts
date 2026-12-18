@@ -26,10 +26,18 @@
     var LM: LmModules = window.LM || (window.LM = {});
     LM.i18n = LM.i18n || {};
 
-    /* the one HTML escaper (utils/html-escape.js loads before this file in every list that has it,
-     * developers/tests/helperowners.js): & < > " ' ` */
-    var escapeHtml = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) as (v: unknown) => string);
-    var escapeBasic = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeBasic) as (v: unknown) => string);
+    /* the one HTML escaper (utils/html-escape.js): & < > " ' ` (escapeBasic: & < > only). Looked up when called,
+     * not captured at load: a utils/html-escape.js that failed to download or is stale at load time must not
+     * leave these undefined for the whole session; the inline fallback gives the same output. */
+    var ESC_ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
+    function escapeHtml(v: unknown): string {
+        var e = LM.utils && LM.utils.escapeHtml;
+        return typeof e === 'function' ? e(v) : String(v == null ? '' : v).replace(/[&<>"'`]/g, function (c) { return ESC_ENTITIES[c]; });
+    }
+    function escapeBasic(v: unknown): string {
+        var e = LM.utils && LM.utils.escapeBasic;
+        return typeof e === 'function' ? e(v) : String(v == null ? '' : v).replace(/[&<>]/g, function (c) { return ESC_ENTITIES[c]; });
+    }
 
     /** Return translated string for key k with optional interpolation args.
      * @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
