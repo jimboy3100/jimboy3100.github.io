@@ -95,6 +95,12 @@
         }
         return !dest || (!!liveUrl && dest === liveUrl);
     }
+    /** The guarded call the skin and deal purchase paths share: true only when the validator exists and says so. @returns {boolean} */
+    function _lmShopLiveConfigOk() {
+        var fn = (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function' && LM.shop._lmShopShowsLiveConfig) ||
+            (typeof window._lmShopShowsLiveConfig === 'function' && window._lmShopShowsLiveConfig);
+        return typeof fn === 'function' && !!fn();
+    }
     /* ---- _lmIAPBundleMap ---- */
     /** @param {LmGameConfiguration | null | undefined} config @returns {Record<string, string> | null} id -> bundle id */
     function _lmIAPBundleMap(config) {
@@ -193,6 +199,7 @@
     LM.shop._lmIsConfigLoadPendingOrFailed = _lmIsConfigLoadPendingOrFailed;
     LM.shop._lmCanAdoptExternalGameConfig = _lmCanAdoptExternalGameConfig;
     LM.shop._lmShopShowsLiveConfig = _lmShopShowsLiveConfig;
+    LM.shop._lmShopLiveConfigOk = _lmShopLiveConfigOk;
     LM.shop._lmIAPBundleMap = _lmIAPBundleMap;
     LM.shop._lmRememberLiveIAPs = _lmRememberLiveIAPs;
     LM.shop._lmPurchaseAllowedForShownConfig = _lmPurchaseAllowedForShownConfig;

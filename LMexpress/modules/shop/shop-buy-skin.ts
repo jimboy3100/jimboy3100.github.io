@@ -27,13 +27,6 @@
     var getShopTheme: () => Partial<LmShopTheme> = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
 
-    /** @returns {boolean} */
-    function _skinLiveCfgOk(): boolean {
-        var fn = (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function' && LM.shop._lmShopShowsLiveConfig) ||
-            (typeof window._lmShopShowsLiveConfig === 'function' && window._lmShopShowsLiveConfig);
-        return typeof fn === 'function' && !!fn();
-    }
-
     /** @returns {{ uid: string, encodedUid: string, authGen: number, connSeq: number, cfg: unknown, dest: string, ver: string }} */
     function _captureSkinConfirmSnap(): { uid: string, encodedUid: string, authGen: number, connSeq: number, cfg: unknown, dest: string, ver: string } {
         return {
@@ -100,7 +93,7 @@
 
         /* the price and purchase id below come from the shown config, the server charges today's price:
          * an older library version or a custom config does not buy (shop-config-validation.js; fail closed) */
-        if (!_skinLiveCfgOk()) {
+        if (!LM.shop._lmShopLiveConfigOk!()) {
             toastr.error(
                 lmShopMsg('shop', 'lmx.sd.liveConfigOnly')
             );
@@ -718,7 +711,7 @@
             return false;
         }
 
-        if (!_skinLiveCfgOk()) {
+        if (!LM.shop._lmShopLiveConfigOk!()) {
             toastr.error(
                 lmShopMsg('shop', 'lmx.sd.liveConfigOnly')
             );

@@ -1193,13 +1193,6 @@
         );
     }
 
-    /** @returns {boolean} */
-    function _dealLiveCfgOk(): boolean {
-        var fn = (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function' && LM.shop._lmShopShowsLiveConfig) ||
-            (typeof window._lmShopShowsLiveConfig === 'function' && window._lmShopShowsLiveConfig);
-        return typeof fn === 'function' && !!fn();
-    }
-
     /** @param {string} purchaseId @returns {{ hasTable: boolean, row: { cost: number, currencyKind: string } | null }} */
     function _resolveSoftDealInConfig(purchaseId: string): { hasTable: boolean, row: { cost: number, currencyKind: string } | null } {
         var softGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
@@ -1231,7 +1224,7 @@
         }
         /* the price shown comes from the shown config, the server charges today's price: an older
          * library version or a custom config does not buy (shop-config-validation.js; fail closed) */
-        if (!_dealLiveCfgOk()) {
+        if (!LM.shop._lmShopLiveConfigOk!()) {
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return;
         }
@@ -1273,7 +1266,7 @@
                 toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
                 return;
             }
-            if (!_dealLiveCfgOk()) {
+            if (!LM.shop._lmShopLiveConfigOk!()) {
                 toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
                 return;
             }

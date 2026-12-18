@@ -311,6 +311,7 @@ interface LmShop {
     startShopLoginSync?: () => void;
     /* shop-config-validation.js: purchases only for the verified live/matched config's IAP bundles */
     _lmShopShowsLiveConfig?: () => boolean;
+    _lmShopLiveConfigOk?: () => boolean;
     _lmIAPBundleMap?: (config: LmGameConfiguration | null | undefined) => Record<string, string> | null;
     _lmRememberLiveIAPs?: (config: LmGameConfiguration | null | undefined) => void;
     _lmPurchaseAllowedForShownConfig?: (purchaseId: string) => boolean;
