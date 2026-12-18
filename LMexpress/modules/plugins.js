@@ -568,6 +568,16 @@
     }
     /** @param {number} n */
     function R(n) { return rt[n] || (rt[n] = { opts: null, schema: [], id: '', status: '' }); }
+    /* a slot whose script cannot be replaced in-page: show the reload-needed state and report true (callers return) */
+    function reloadBarred(r) {
+        if (!r.reloadRequired)
+            return false;
+        r.status = 'reloadOn';
+        r.fetchStatus = '';
+        toast('error', tx('readFail'));
+        refresh();
+        return true;
+    }
     /* the Lab experiments the slot's plugin registered follow its script (lab.js _slot): 'off' when it was
      * turned off, 'on' when it is back without a reload, 'gone' when its script ended for good */
     /** @param {number} n @param {'off' | 'on' | 'gone'} state */
@@ -711,13 +721,8 @@
         var pm = parseMeta(code), url = safeUrl(raw);
         var r = R(n);
         /* Durable per-slot reload barrier independent of r.opts (#133 S1). */
-        if (r.reloadRequired) {
-            r.status = 'reloadOn';
-            r.fetchStatus = '';
-            toast('error', tx('readFail'));
-            refresh();
+        if (reloadBarred(r))
             return false;
-        }
         /* fail closed: a URL that is not a plain http(s) address (//host/x.js, \\host\x.js,
          * https:\\host/x.js, a tab in the scheme) can still be fetched by the browser from a third
          * party, so it is refused as a declined confirm is, never run unchecked ('null': an old
@@ -803,13 +808,8 @@
             return;
         var r = R(n);
         /* Durable per-slot reload barrier independent of r.opts (#133 S1). */
-        if (r.reloadRequired) {
-            r.status = 'reloadOn';
-            r.fetchStatus = '';
-            toast('error', tx('readFail'));
-            refresh();
+        if (reloadBarred(r))
             return;
-        }
         r.fetchStatus = '';
         liveGen[n] = ok && typeof execGen === 'number' ? execGen : 0;
         if (!ok && r.opts && !r.disposed && r.status === 'running' && (typeof execGen !== 'number' || !r.execGen || r.execGen === execGen)) {
@@ -849,13 +849,8 @@
             return;
         var r = R(n);
         /* Durable per-slot reload barrier independent of r.opts (#133 S1). */
-        if (r.reloadRequired) {
-            r.status = 'reloadOn';
-            r.fetchStatus = '';
-            toast('error', tx('readFail'));
-            refresh();
+        if (reloadBarred(r))
             return;
-        }
         /* Keep pending fetch state separate from active runtime state so replacement fetches never hide r.status === 'running' (#133 R1). */
         r.fetchStatus = state;
         if (state === 'error') {
@@ -951,13 +946,8 @@
         }
         var r = R(n);
         /* Durable per-slot reload barrier independent of r.opts (#133 S1). */
-        if (r.reloadRequired) {
-            r.status = 'reloadOn';
-            r.fetchStatus = '';
-            toast('error', tx('readFail'));
-            refresh();
+        if (reloadBarred(r))
             return { id: null, get: /** @param {string} k */ function (k) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };
-        }
         r.lifeGen = (r.lifeGen || 0) + 1;
         r.execGen = execGen || r.execGen || 0;
         r.opts = opts;

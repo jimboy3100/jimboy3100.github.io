@@ -15,8 +15,8 @@
      * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
     var LM = Object.assign(window.LM || (window.LM = {}), { shop: window.LM.shop || {} });
 
-    /* ---- updateDealsBalance ---- */
-    function updateDealsBalance() {
+    /* the player's DNA/coins: user object first, then the page's digits */
+    function readBalance() {
         var dna = 0, coins = 0;
         var userObj = (window.legendmod && window.legendmod.user) || (window.application && window.application.user);
         if (userObj) {
@@ -31,6 +31,12 @@
             var cText = ($('#coins').text() as string).replace(/[^0-9]/g, '');
             if (cText) coins = parseInt(cText, 10);
         }
+        return { dna: dna, coins: coins };
+    }
+
+    /* ---- updateDealsBalance ---- */
+    function updateDealsBalance() {
+        var b = readBalance(), dna = b.dna, coins = b.coins;
         $('#dealsDnaCount').text(dna.toLocaleString());
         $('#dealsCoinsCount').text(coins.toLocaleString());
         // Also update upload tab balance
@@ -40,20 +46,7 @@
 
     /* ---- updateUploadBalance ---- */
     function updateUploadBalance() {
-        var dna = 0, coins = 0;
-        var userObj = (window.legendmod && window.legendmod.user) || (window.application && window.application.user);
-        if (userObj) {
-            dna = userObj.dna || 0;
-            coins = userObj.coins || 0;
-        }
-        if (!dna && $('#dna').length) {
-            var dText = ($('#dna').text() as string).replace(/[^0-9]/g, '');
-            if (dText) dna = parseInt(dText, 10);
-        }
-        if (!coins && $('#coins').length) {
-            var cText = ($('#coins').text() as string).replace(/[^0-9]/g, '');
-            if (cText) coins = parseInt(cText, 10);
-        }
+        var b = readBalance(), dna = b.dna, coins = b.coins;
         $('#dnaCountModal').text(dna.toLocaleString());
         $('#coinsCountModal').text(coins.toLocaleString());
     }
