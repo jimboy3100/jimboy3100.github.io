@@ -1809,11 +1809,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 getElementById(id: string) { return id === 'canvas' ? { getBoundingClientRect: () => ({ width: 1600, height: 900 }) } : null; }
             });
             const gRec = e.g as unknown as Record<string, unknown>;
-            gRec['LM'] = Object.assign((gRec['LM'] as Record<string, unknown>) || {}, {
-                ui: {
-                    ensureOverlayCanvas(_g: unknown, cur: unknown, id: string) { if (id === 'lm-rs-overlay') domEnsures++; return cur || domCanvas; },
-                    prepareOverlayCanvas(c: typeof domCanvas) { return c.getContext(); }
-                }
+            /* the real ui-kit owner of drawGameOverlay, its two canvas helpers replaced by counting stubs */
+            vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')), e.g);
+            Object.assign((gRec['LM'] as { ui: object }).ui, {
+                ensureOverlayCanvas(_g: unknown, cur: unknown, id: string) { if (id === 'lm-rs-overlay') domEnsures++; return cur || domCanvas; },
+                prepareOverlayCanvas(c: typeof domCanvas) { return c.getContext(); }
             });
             e.l.playerCells = [{ id: 1, x: 0, y: 0, size: 120 }];
             e.start(k, 0, true);

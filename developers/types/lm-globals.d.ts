@@ -237,6 +237,7 @@ interface LmUi {
     LocalizedControls?: new (buttonClass: string) => LmUiLocalizedControls;
     ensureOverlayCanvas?: (game: HTMLElement, ov: HTMLCanvasElement | null, id: string) => HTMLCanvasElement;
     prepareOverlayCanvas?: (ov: HTMLCanvasElement, rect: DOMRect, dpr: number) => CanvasRenderingContext2D;
+    drawGameOverlay?: <A, B>(dr: DrawRender, ov: HTMLCanvasElement | null, id: string, paint: (ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number, sc: number, dpr: number, pixi: boolean, a: A, b: B) => void, a: A, b?: B) => HTMLCanvasElement | null;
 }
 /* LM.launch (modules/boot/launch-params.js): the launch state, read-only. Each member reads the window
  * alias of the same name, which boot/boot-state.js sets from the launch link (boot/init.js: LMVersion);

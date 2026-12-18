@@ -820,49 +820,7 @@
         var dr = window.drawRender;
         if (!dr)
             return;
-        /* #142: draw natively into PixiJS FX layer 3 ('under', same order as the bridge extras) when active,
-         * avoiding a full-screen DOM overlay canvas allocation and per-frame bridge texture upload. */
-        var pxCtx = typeof dr._lmPixiCtxFor === 'function' ? dr._lmPixiCtxFor(3) : null;
-        if (pxCtx) {
-            if (ov) {
-                if (ov.parentNode)
-                    ov.parentNode.removeChild(ov);
-                ov = null;
-            }
-            var w = ses.w, u = 1 / Math.max(dr.scale || 1, 1e-4);
-            var id = function (v) { return v; };
-            var paintPx = function (c) {
-                c.save();
-                try {
-                    c.setTransform(1, 0, 0, 1, 0, 0);
-                    c.globalAlpha = 1;
-                    c.globalCompositeOperation = 'source-over';
-                    c.setLineDash([]);
-                    c.lineCap = 'butt';
-                    c.lineJoin = 'miter';
-                    paintOverlay(c, id, id, 1, u, true, w);
-                }
-                finally {
-                    c.restore();
-                }
-            };
-            if (!(typeof dr._lmPixiFeature === 'function' && dr._lmPixiFeature(pxCtx, paintPx)))
-                paintPx(pxCtx);
-            return;
-        }
-        var game = document.getElementById('canvas');
-        if (!game)
-            return;
-        var ui = /** @type {LmUi} */ (window.LM && window.LM.ui);
-        ov = prNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-pr-overlay');
-        var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-        var ctx = prNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
-        var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr, sc = (dr.scale || 1) * k;
-        /** @param {number} x */
-        var sx = function (x) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
-        /** @param {number} y */
-        var sy = function (y) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
-        paintOverlay(ctx, sx, sy, sc, dpr, false, ses.w);
+        ov = prNeed(prNeed(window.LM && window.LM.ui).drawGameOverlay)(dr, ov, 'lm-pr-overlay', paintOverlay, ses.w);
     }
     /* ------------------------------------------------------------------ */
     /* HUD: exercise, progress, current vs best mass graph, quick buttons  */

@@ -269,6 +269,60 @@
         ctx.clearRect(0, 0, w, h);
         return ctx;
     }
+    /** @param {number} v @returns {number} */
+    function identityCoord(v) { return v; }
+    /** Draw one frame of a world-space overlay (Practice, Replay Studio): natively into PixiJS FX layer 3
+     * ('under', same order as the bridge extras, #142) when active, which needs no full-screen DOM canvas and
+     * no per-frame bridge texture upload (a stale DOM overlay is cleared and removed); otherwise onto the DOM
+     * overlay canvas `id` beside the game canvas. paint gets the screen mapping (sx, sy, sc, dpr, pixi) and a, b.
+     * @template A, B @param {DrawRender} dr @param {HTMLCanvasElement | null} ov @param {string} id
+     * @param {(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number, sc: number, dpr: number, pixi: boolean, a: A, b: B) => void} paint
+     * @param {A} a @param {B} [b] @returns {HTMLCanvasElement | null} the overlay canvas now in use (null on the Pixi path) */
+    function drawGameOverlay(dr, ov, id, paint, a, b) {
+        var pxCtx = typeof dr._lmPixiCtxFor === 'function' ? dr._lmPixiCtxFor(3) : null;
+        if (pxCtx) {
+            if (ov) {
+                try {
+                    ov.getContext('2d').clearRect(0, 0, ov.width, ov.height);
+                }
+                catch (e) { }
+                if (ov.parentNode)
+                    ov.parentNode.removeChild(ov);
+                ov = null;
+            }
+            var u = 1 / Math.max(dr.scale || 1, 1e-4);
+            var paintPx = function (c) {
+                c.save();
+                try {
+                    c.setTransform(1, 0, 0, 1, 0, 0);
+                    c.globalAlpha = 1;
+                    c.globalCompositeOperation = 'source-over';
+                    c.setLineDash([]);
+                    c.lineCap = 'butt';
+                    c.lineJoin = 'miter';
+                    paint(c, identityCoord, identityCoord, 1, u, true, a, b);
+                }
+                finally {
+                    c.restore();
+                }
+            };
+            if (!(typeof dr._lmPixiFeature === 'function' && dr._lmPixiFeature(pxCtx, paintPx)))
+                paintPx(pxCtx);
+            return null;
+        }
+        var game = document.getElementById('canvas');
+        if (!game)
+            return ov;
+        var ui = LM.ui;
+        ov = ui.ensureOverlayCanvas(game, ov, id);
+        var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+        var ctx = ui.prepareOverlayCanvas(ov, r, dpr);
+        var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr;
+        var sx = function (x) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
+        var sy = function (y) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
+        paint(ctx, sx, sy, (dr.scale || 1) * k, dpr, false, a, b);
+        return ov;
+    }
     /* ---- namespace registration ---------------------------------------- */
     LM.theme.uiKit = uiKit;
     LM.theme.uiAccent = uiAccent;
@@ -278,6 +332,7 @@
     LM.ui.toast = showPlainToast;
     LM.ui.ensureOverlayCanvas = ensureOverlayCanvas;
     LM.ui.prepareOverlayCanvas = prepareOverlayCanvas;
+    LM.ui.drawGameOverlay = drawGameOverlay;
     /* ---- backward-compat window globals -------------------------------- */
     if (typeof window.lmUiKit !== 'function')
         window.lmUiKit = uiKit;

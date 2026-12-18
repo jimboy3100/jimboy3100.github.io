@@ -2150,45 +2150,7 @@
         var dr = window.drawRender, l = LM();
         if (!dr || !l) return;
         var vt = !P.playing ? tAt(P.pos) : P.dir < 0 ? Math.max(tAt(P.pos - 1), vNow(performance.now())) : Math.min(tAt(P.pos + 1), vNow(performance.now()));
-        /* #142: draw natively into PixiJS FX layer 3 ('under', same order as the bridge extras) when active,
-         * avoiding a full-screen DOM overlay canvas allocation and per-frame bridge texture upload. */
-        var pxCtx = typeof dr._lmPixiCtxFor === 'function' ? dr._lmPixiCtxFor(3) : null;
-        if (pxCtx) {
-            if (ov) {
-                try { rsNeed(ov.getContext('2d')).clearRect(0, 0, ov.width, ov.height); } catch (e) { }
-                if (ov.parentNode) ov.parentNode.removeChild(ov);
-                ov = null;
-            }
-            var u = 1 / Math.max(dr.scale || 1, 1e-4);
-            var id = function (v: number) { return v; };
-            var paintPx = function (c: CanvasRenderingContext2D) {
-                c.save();
-                try {
-                    c.setTransform(1, 0, 0, 1, 0, 0);
-                    c.globalAlpha = 1;
-                    c.globalCompositeOperation = 'source-over';
-                    c.setLineDash([]);
-                    c.lineCap = 'butt';
-                    c.lineJoin = 'miter';
-                    paintOverlay(c, id, id, 1, u, true, l, vt);
-                } finally {
-                    c.restore();
-                }
-            };
-            if (!(typeof dr._lmPixiFeature === 'function' && dr._lmPixiFeature(pxCtx, paintPx))) paintPx(pxCtx as unknown as CanvasRenderingContext2D);
-            return;
-        }
-        var game = document.getElementById('canvas');
-        if (!game) return;
-        var ui = /** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi);
-        ov = rsNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-rs-overlay');
-        var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-        /* a 2d context of a canvas made here */
-        var ctx = rsNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
-        var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr;
-        var sx = function (x: number) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
-        var sy = function (y: number) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
-        paintOverlay(ctx, sx, sy, dr.scale * k, dpr, false, l, vt);
+        ov = rsNeed(rsNeed(window.LM && window.LM.ui).drawGameOverlay)(dr, ov, 'lm-rs-overlay', paintOverlay, l, vt);
     }
 
     /* ------------------------------------------------------------------ */
