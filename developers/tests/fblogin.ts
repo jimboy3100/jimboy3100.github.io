@@ -136,7 +136,7 @@ function page(opts: { fb: 'before' | 'none'; stored?: Record<string, unknown>; p
         consoleMsgLMMaster: '[Master]',
         _lmMT: (k: string, en: string) => k + ':' + en,
         _lmMTag: () => '',
-        _lmG1e: (v: unknown) => String(v == null ? '' : v),
+        _lmMEsc: (v: unknown) => String(v == null ? '' : v),
         _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
         potionsLogout() { }, fancyCount2: (t: string) => t.length,
         core: { sendFbToken: (t: string) => { sent.push(t); }, sendGplusToken() { } },
@@ -508,7 +508,7 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         legendmod: { serverType: 'agario', isLegendWorld: false, play: false, _connectSeq: 1, clientKey: 1, ws, loginConfirmed: false, accessTokenSent: false, isSocketOpen: () => true },
         application: {},
         profiles: [{ nick: 'P1', clanTag: '', skinURL: '' }],
-        lmT: (k: string) => k, _lmG1e: (s: string) => String(s), toastr: null, LM: {},
+        lmT: (k: string) => k, _lmMEsc: (s: string) => String(s), toastr: null, LM: {},
         lmMbProfileIdx: () => 0, lmMbAccRefresh() {}
     };
     mbCtx['window'] = mbCtx;

@@ -910,7 +910,7 @@ groups.on() && (() => {
         onConnect(): void;
         setNick(): void;
     }
-    const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '$', 'fancyCount2',
+    const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '_lmMEsc', '$', 'fancyCount2',
         'return ({' + od + ',\n' + oc + ',\n' + sn + '});') as (...a: unknown[]) => MasterMock)(
         self, win, { now: () => now }, (f: () => void, t: number) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } },
         { error() { }, warning() { } }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s), () => ({ val: () => 'me' }), (s: string) => s.length
@@ -1046,7 +1046,7 @@ groups.on() && (() => {
         pendingConnection?: { ws: string; generation: number };
         onDisconnect(info: { ws: string; connectSeq: number; socket: Record<string, unknown>; clientOutdated: boolean }): void;
     }
-    const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e',
+    const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '_lmMEsc',
         'return ({' + od + '});') as (...a: unknown[]) => OutdatedMaster)(
         self, win, { now: () => now }, (f: () => void, t: number) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } },
         { error: (t: string) => toasts.push(t), warning: (t: string) => toasts.push(t) }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s)
