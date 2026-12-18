@@ -1368,6 +1368,19 @@ const msgText = (html: string): string | null => {
     check('AgarTool: the selected player gone from the team list clears the Team Target at once (the entry already removed)',
         JSON.stringify(tgCleared) === '[[0,false]]' && appT['targetID'] === 0 && !appT.teamPlayers.some((p) => p.id === 'at:p'), JSON.stringify(tgCleared));
 
+    /* #309 the one owner of "the selected teammate left" (app-targeting _lmTargetLeft(id)): another id leaves the selection
+     * alone, the selected id clears it (status 0, left flag, HUD sync); agartool, ovh and readPlayerRemove all call it */
+    {
+        const tgOwner = sourceAst.symbols(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-targeting.js'), 'utf8'), 'app-targeting.js').symbol('_lmTargetLeft');
+        const owner = (new Function('return ({' + tgOwner + '})'))()._lmTargetLeft as (this: Record<string, unknown>, id?: unknown) => boolean;
+        const calls: string[] = [];
+        const o: Record<string, unknown> = { targetID: 'at:p', setTargetStatus: (n: number) => { calls.push('s' + n); o['targetID'] = 0; }, _lmTargetHudSync: () => { calls.push('hud'); } };
+        const other = owner.call(o, 'at:q');
+        const gone = owner.call(o, 'at:p');
+        check('#309 _lmTargetLeft(id): only the selected teammate leaving clears the selection',
+            other === false && gone === true && o['_lmTgLeft'] === true && calls.join() === 's0,hud', calls.join());
+    }
+
     /* #146 / #184 LM-MED-AT-READY AgarTool: wedged CONNECTING or open-without-0x9b sockets time out cleanly and schedule retry */
     {
         const timeouts: Array<{ fn: () => void; ms: number }> = [];

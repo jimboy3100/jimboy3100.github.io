@@ -433,7 +433,7 @@ interface LmApplication {
     /* #257 TT-R06: the selected teammate's team list row total when it counts more than one of his players (#255), else 0 */
     _lmTargetOwnerMass(): string;
     /* #257 TT-R07: the selected teammate left the list: the selection clears and the status says so */
-    _lmTargetLeft(): void;
+    _lmTargetLeft(id?: unknown): boolean;
     /* #257 TT-R07: this life had a fresh verified position; a relay reported its death; the selected teammate left */
     _lmTgHadPos?: boolean; _lmTgDeadSeen?: boolean; _lmTgLeft?: boolean;
     /* #257 TT-R02: the selection the team list was last written for ('' none) */

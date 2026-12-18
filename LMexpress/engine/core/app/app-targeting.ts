@@ -430,10 +430,13 @@
         /* #257 TT-R07: the selected teammate left (the team list no longer has him, a leave 12, AgarTool or Agarbot.ovh
          * removed him): the selection clears as before (owner 2026-12-14), and the actions' status line says he left
          * until another selection or a cancel */
-        _lmTargetLeft() {
+        _lmTargetLeft(id) {
+            /* with an id, only that teammate leaving clears the selection */
+            if (id !== undefined && (!this.targetID || String(id) !== String(this.targetID))) return false;
             this.setTargetStatus(0);
             this._lmTgLeft = true;
             this._lmTargetHudSync();
+            return true;
         },
         /* Show selected teammate only (the minimap's other teammates hidden; its other layers stay) */
         setPrivateMiniMap() {

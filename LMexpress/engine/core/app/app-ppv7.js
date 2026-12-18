@@ -444,8 +444,7 @@
                     if (rowGone && this.top5pos && typeof this.displayTop5 === 'function')
                         this.displayTop5();
                     /* the stale check in updateTeamPlayers never sees a removed entry */
-                    if (this.targetID && removedId === this.targetID)
-                        this._lmTargetLeft();
+                    this._lmTargetLeft(removedId);
                 }
             }
         },

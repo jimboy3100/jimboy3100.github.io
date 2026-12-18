@@ -671,7 +671,8 @@
                 /* the selected player left the team list: the target clears at once, as readPlayerRemove does
                  * (owner 2026-12-14: no skin of a player who is not on the list) */
                 if (a.targetID && String(a.targetID) === id && moveTo && typeof a.setTarget === 'function') a.setTarget(moveTo);
-                else if (a.targetID && String(a.targetID) === id && typeof a.setTargetStatus === 'function') { if (typeof a._lmTargetLeft === 'function') a._lmTargetLeft(); else a.setTargetStatus(0); }
+                else if (typeof a._lmTargetLeft === 'function') a._lmTargetLeft(id);
+                else if (a.targetID && String(a.targetID) === id && typeof a.setTargetStatus === 'function') a.setTargetStatus(0);
             }
         }
     }
