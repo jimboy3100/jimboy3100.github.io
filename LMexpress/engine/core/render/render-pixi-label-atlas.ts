@@ -2,7 +2,7 @@
 /* render-pixi-label-atlas.js — WebGL text atlas & cell label batching.
  */
 (function () {
-    var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
+    var LM = window.legendmod as LmConnection;
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the label atlas program for banks texture arrays: the PixiJS label meshes

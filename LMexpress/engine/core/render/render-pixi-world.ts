@@ -6,7 +6,7 @@
  * virus ranges, waves, Battle Royale, helpers) and under the bridge of #canvas.
  */
 (function () {
-    var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
+    var LM = window.legendmod as LmConnection;
     var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {

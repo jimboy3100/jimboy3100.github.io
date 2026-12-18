@@ -3,7 +3,7 @@
  * Extracted from LMexpress/engine/ogario.v4.js drawRender (resetDeathScreen..drawSpawnEffect).
  */
 (function () {
-    var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
+    var LM = window.legendmod as LmConnection;
     var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {

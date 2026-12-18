@@ -2,7 +2,6 @@
 /* render-pixi-shape-pack.js — WebGL borders, helper/multibox rings, dashed/line/rect batches.
  */
 (function () {
-    window.legendmod =  ((window.legendmod || {}) as LmConnection);
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the helper ring programs (one instanced quad per ring; solid and dashed): the

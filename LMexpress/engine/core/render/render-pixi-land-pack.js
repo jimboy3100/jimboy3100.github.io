@@ -3,7 +3,7 @@
 /* render-pixi-land-pack.js — WebGL terrain materials, sector labels, food & debris batching.
  */
 (function () {
-    var LM = window.legendmod = (window.legendmod || {});
+    var LM = window.legendmod;
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,

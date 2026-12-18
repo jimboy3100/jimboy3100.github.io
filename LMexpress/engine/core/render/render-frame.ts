@@ -3,7 +3,7 @@
  * Extracted from LMexpress/engine/ogario.v4.js drawRender (setView..renderFrame).
  */
 (function () {
-    var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
+    var LM = window.legendmod as LmConnection;
     var application = window.application;
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {

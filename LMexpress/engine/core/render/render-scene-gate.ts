@@ -3,7 +3,7 @@
  * Extracted from LMexpress/engine/ogario.v4.js drawRender (setCanvas..resizeCanvas).
  */
 (function () {
-    var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
+    var LM = window.legendmod as LmConnection;
     var application = window.application;
     var drawRender = window.drawRender;
     var ogario = window.ogario;

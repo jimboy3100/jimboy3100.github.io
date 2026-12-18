@@ -4,7 +4,7 @@
  * in the render-2d-*.js files loaded just before it (ARCH-OVERLAYS-SPLIT, render/README.md).
  */
 (function () {
-    var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
+    var LM = window.legendmod as LmConnection;
     var application = window.application;
     var drawRender = window.drawRender;
 

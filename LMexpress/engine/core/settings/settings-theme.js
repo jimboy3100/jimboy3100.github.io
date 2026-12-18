@@ -5,8 +5,6 @@
  * Extracted from LMexpress/engine/ogario.v4.js (L25295-L26105).
  */
 (function () {
-    /* an empty object until world-state.js fills it */
-    window.legendmod = (window.legendmod || {});
     var application = window.application;
     /* the theme Settings object (LmSettingsTheme): its members are added at run time (_lmMergeDescriptors below) */
     var Settings = window.Settings;

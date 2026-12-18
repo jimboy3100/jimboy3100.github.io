@@ -7,7 +7,7 @@
  * virus ranges, waves, Battle Royale, helpers) and under the bridge of #canvas.
  */
 (function () {
-    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
+    var LM = window.legendmod;
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* The grid layers (grid, helper rings, food, Expanding Land land and debris; the retired
