@@ -519,18 +519,20 @@
         return /^\[(DosAttack|DosFight|DosRun)\]([^,\[\]]+),([^,\[\]]+)\[\/\1\]$/.test(trimmed);
     }
 
-    function runUrlInvite(senderNick: string, rawUrl: string) {
-        var url = normalizeInvitePayload('url', rawUrl);
-        if (!url || inviteSeenRecently(9, senderNick, url)) return;
-        var tUrl = _lmWarnToast(
+    function runLinkInvite(tag: LmInviteTag, seenId: number, senderNick: string, rawUrl: string) {
+        var url = normalizeInvitePayload(tag, rawUrl);
+        if (!url || inviteSeenRecently(seenId, senderNick, url)) return;
+        var tLink = _lmWarnToast(
             esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;">' + esc(window.Premadeletter24) + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
             '250px', INVITE_TOAST_OPTS
         );
-        bindAcceptance(tUrl, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
+        bindAcceptance(tLink, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
     }
+
+    function runUrlInvite(senderNick: string, rawUrl: string) { runLinkInvite('url', 9, senderNick, rawUrl); }
 
     function runTagInvite(senderNick: string, rawTag: string) {
         var tag = normalizeInvitePayload('tag', rawTag);
@@ -549,18 +551,7 @@
         }, true);
     }
 
-    function runYoutubeInvite(senderNick: string, rawUrl: string) {
-        var url = normalizeInvitePayload('yut', rawUrl);
-        if (!url || inviteSeenRecently(10, senderNick, url)) return;
-        var tYut = _lmWarnToast(
-            esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
-            ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
-            ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
-            '250px', INVITE_TOAST_OPTS
-        );
-        bindAcceptance(tYut, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
-    }
+    function runYoutubeInvite(senderNick: string, rawUrl: string) { runLinkInvite('yut', 10, senderNick, rawUrl); }
 
     function runDiscordInvite(senderNick: string, rawUrl: string) {
         var url = normalizeInvitePayload('discord', rawUrl);

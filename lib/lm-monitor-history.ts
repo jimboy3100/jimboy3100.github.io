@@ -497,13 +497,19 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     interface HistoricalVersions { from:number;to:number;days:HistoricalVersionDay[]; }
     interface HistoricalVersionWindow { samples:number;expected:number;total:number;known:number;complete:boolean;versions:Map<string,number>; }
     let historicalVersions: HistoricalVersions | null = null;
-    function decodeVersionHistory(value: unknown): HistoricalVersions | null {
+    function decodeEnvelope(value: unknown): { root: Record<string, unknown>; from: number; to: number } | null {
         const root = LMMonitorCommon.record(value);
         if (!root || root['schema'] !== 1 || root['interval'] !== 900 || !Array.isArray(root['days']) || root['days'].length > 31)
             return null;
         const from = populationInteger(root['from']), to = populationInteger(root['to']);
         if (from === null || to === null || to <= from || to - from > 30 * 86400 || to > 253402300799)
             return null;
+        return { root, from, to };
+    }
+    function decodeVersionHistory(value: unknown): HistoricalVersions | null {
+        const env = decodeEnvelope(value);
+        if (!env) return null;
+        const { root, from, to } = env;
         const days: HistoricalVersionDay[] = [];
         let last = -1;
         for (const raw of root['days']) {
@@ -637,12 +643,9 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     interface OperationalDay { start:number;samples:number;expected:number;socketSum:number;peakSockets:number|null;intervals:number;observedSeconds:number;statsOk:number;statsFailed:number;processingMicros:number;heartbeatTimeouts:number;dbWriteErrors:number;pressureRejects:number;restarts:number; }
     interface OperationalHistory { from:number;to:number;days:OperationalDay[]; }
     function decodeOperationalHistory(value: unknown): OperationalHistory | null {
-        const root = LMMonitorCommon.record(value);
-        if (!root || root['schema'] !== 1 || root['interval'] !== 900 || !Array.isArray(root['days']) || root['days'].length > 31)
-            return null;
-        const from = populationInteger(root['from']), to = populationInteger(root['to']);
-        if (from === null || to === null || to <= from || to - from > 30 * 86400 || to > 253402300799)
-            return null;
+        const env = decodeEnvelope(value);
+        if (!env) return null;
+        const { root, from, to } = env;
         const days: OperationalDay[] = [];
         const fields = ['start','samples','expected','socketSum','intervals','observedSeconds','statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects','restarts'];
         let next = Math.floor(from / 86400) * 86400;
@@ -1153,6 +1156,21 @@ function setSearchModeNote(text:string, isError = false):void {
     note.className = 'search-mode-note' + (isError ? ' error' : '');
     note.textContent = text;
 }
+function showRangeTooLarge(tbody:HTMLElement):void {
+    const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
+    setSearchModeNote(msg, true);
+    tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';
+}
+function sessionCols(s:HistorySession) {
+    const srv = parseServer(s.server);
+    /* the server string's own reading (a private server: its host, "Private"), else the stored columns */
+    const region = srv.region || s.region || '', mode = srv.mode || s.mode || '';
+    const mc = Object.prototype.hasOwnProperty.call(modeColors, mode) ? modeColors[mode] : '#636e72';
+    const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
+        ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
+        : formatDuration(s.duration_secs);
+    return { srv, region, mode, mc, durText };
+}
 function syncSearchMode():void {
     const hasQuery = control('search-q').value.trim().length > 0;
     for (const id of ['search-from', 'search-to', 'search-region']) {
@@ -1279,9 +1297,7 @@ async function doSearch():Promise<void> {
                 try { const errBody = LMMonitorCommon.record(await gate.readJson(resp, options)); errCode = typeof errBody?.['error'] === 'string' ? errBody['error'] : ''; } catch (_) {}
                 if (errCode === 'range_too_large') {
                     if(!current())return;
-                    const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
-                    setSearchModeNote(msg, true);
-                    tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';
+                    showRangeTooLarge(tbody);
                     return;
                 }
                 throw Error('History request failed (' + resp.status + ')');
@@ -1289,9 +1305,7 @@ async function doSearch():Promise<void> {
             const raw = await gate.readJson(resp, options);
             if(!current())return;
             if(LMMonitorCommon.record(raw)?.['error']==='range_too_large') {
-                const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
-                setSearchModeNote(msg, true);
-                tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';
+                showRangeTooLarge(tbody);
                 return;
             }
             const results=decodeRows(raw,decodeSession);
@@ -1370,13 +1384,7 @@ function renderResultsPage() {
         tbody.innerHTML = pageItems.map((s, idx) => {
             const globalIdx = start + idx + 1;
             const cc = ccOf(s.country);
-            const srv = parseServer(s.server);
-            /* the server string's own reading (a private server: its host, "Private"), else the stored columns */
-            const region = srv.region || s.region || '', mode = srv.mode || s.mode || '';
-            const mc = Object.prototype.hasOwnProperty.call(modeColors, mode) ? modeColors[mode] : '#636e72';
-            const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
-                ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
-                : formatDuration(s.duration_secs);
+            const { srv, region, mode, mc, durText } = sessionCols(s);
             return `<tr class="clickable" data-pid="${esc(s.player_id)}" tabindex="0" role="button">
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
                 <td class="nick">${esc(s.nickname || '—')}</td>
@@ -1511,13 +1519,7 @@ function renderDetailPage() {
     eventsBody.innerHTML = pageItems.map((s, idx) => {
         const globalIdx = start + idx + 1;
         const cc = ccOf(s.country);
-        const srv = parseServer(s.server);
-        /* the server string's own reading (a private server: its host, "Private"), else the stored columns */
-        const region = srv.region || s.region || '', mode = srv.mode || s.mode || '';
-        const mc = Object.prototype.hasOwnProperty.call(modeColors, mode) ? modeColors[mode] : '#636e72';
-        const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
-            ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
-            : formatDuration(s.duration_secs);
+        const { srv, region, mode, mc, durText } = sessionCols(s);
         return `<tr>
             <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
             <td class="time-text">${formatTime(s.started_at)}</td>
