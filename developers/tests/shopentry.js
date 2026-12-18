@@ -4525,6 +4525,7 @@ async function runRest() {
                     renderFriendsList: (d) => { rendered.push(d); }
                 });
                 fctx['window'] = fctx;
+                vm.runInContext(fAst.symbol('buildFriendsLoading'), fctx, { filename: 'friends.js#loading' });
                 vm.runInContext(fAst.symbol('refreshFriendsList'), fctx, { filename: 'friends.js#refresh' });
                 fctx['refreshFriendsList']();
                 return { rendered, text: text(content), spinner: !!find(content) };
