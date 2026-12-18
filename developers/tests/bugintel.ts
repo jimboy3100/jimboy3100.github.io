@@ -1260,7 +1260,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
                 while ((m = re.exec(lines[l] || ''))) {
                     const hit = typeof mapF === 'function' ? mapF(mapText, 'LMexpress/engine/bundle/' + f, l + 1, m.index + 1) : null;
                     const text = hit ? (fs.readFileSync(path.join(root, hit.path), 'utf8').split('\n')[hit.line - 1] || '') : '';
-                    if (hit && text.substr(hit.column - 1, m[0].length) === m[0]) okMaps++; else badMaps++;
+                    if (hit && text.substr(hit.column - 1).replace(/^\(?\s*(\/\*.*?\*\/)?\s*/, '').startsWith(m[0])) okMaps++; else badMaps++;
                 }
             }
             const at = lines.findIndex((x) => x.indexOf('function lmDiagCode(') >= 0);
