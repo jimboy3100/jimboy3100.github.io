@@ -264,7 +264,7 @@
         window.languagemod = $('#legendlanguages').val();
         if (!window.LMi18n) {
             var nextLang = String(window.languagemod);
-            var v2Lang = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && window.LM && window.LM.settings && window.LM.settings.syncV2SaveLanguage;
+            var v2Lang = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveLanguage;
             if (v2Lang) {
                 try {
                     v2Lang(nextLang);

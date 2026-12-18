@@ -782,7 +782,7 @@
                 lmCellPhysicsRollback(entry.diff, cur, del);
             /* A legacy history entry describes the old choice, not a new alias
              * mirror of the current canonical setting. Fold it before preview and commit. */
-            if (bag === 'ogarioSettings' && window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && LM.settings?.syncV2CommitHistory) {
+            if (bag === 'ogarioSettings' && window.lmStore?.syncV2Active?.() && LM.settings?.syncV2CommitHistory) {
                 for (var pair of [['virMassShots', 'virMassType'], ['shortMass', 'massFormat']]) {
                     var alias = pair[0], canonical = pair[1];
                     if (!Object.prototype.hasOwnProperty.call(entry.diff, alias) || Object.prototype.hasOwnProperty.call(entry.diff, canonical))
@@ -863,7 +863,7 @@
     function previewRollback(id, snap) {
         if (!snap)
             flushPendingEdits();
-        if (window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && LM.settings?.syncV2CommitHistory && !snap) {
+        if (window.lmStore?.syncV2Active?.() && LM.settings?.syncV2CommitHistory && !snap) {
             var latest = window.lmStore?.syncV2Snapshot();
             if (!latest)
                 return null;
@@ -959,7 +959,7 @@
         }
         /* #276 A5-PERSIST-07: the restore the player confirmed, or none: another tab's change since (coalesced into
          * the same entry, or a newer entry) would be restored unseen; refused, the window shows the rows again */
-        var v2History = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 ? LM.settings?.syncV2CommitHistory : undefined;
+        var v2History = window.lmStore?.syncV2Active?.() ? LM.settings?.syncV2CommitHistory : undefined;
         var v2Snap = null;
         if (v2History) {
             flushPendingEdits();
@@ -2099,7 +2099,7 @@
         }
     }
     function syncV2Ready() {
-        return !!(LM.settings && LM.settings.syncV2ExportRemote && LM.settings.syncV2CommitRemote && window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && !window.lmStore.blocked && window.lmStoreRules && window.lmStoreRules.syncV2);
+        return !!(LM.settings && LM.settings.syncV2ExportRemote && LM.settings.syncV2CommitRemote && window.lmStore?.syncV2Active?.() && !window.lmStore.blocked);
     }
     function syncV2StatesEqual(a, b) {
         var ak = Object.keys(a.rows), bk = Object.keys(b.rows);

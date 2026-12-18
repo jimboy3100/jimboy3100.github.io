@@ -619,6 +619,10 @@
             sections['languagemod'] = this.store().getItem('languagemod');
             return { sections: sections, metadata: metadata };
         }
+        /* #301: the one gate for versioned-sync paths; callers add their own LM.settings.syncV2X term. */
+        syncV2Active() {
+            return typeof this.syncV2Snapshot === 'function' && !!(window.lmStoreRules && window.lmStoreRules.syncV2);
+        }
         syncV2Snapshot() {
             if (this.docKey !== 'lmStore')
                 return null;

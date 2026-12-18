@@ -256,7 +256,7 @@
                 hotkeys['ESC'] = closeCmd;
             if (!Array.isArray(known)) {
                 /* #301: the versioned owner saves both sections together after load. */
-                if (window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings) {
+                if (window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings) {
                     this.queueSave();
                     return;
                 }
@@ -368,7 +368,7 @@
             /* #212: the rows (commands) another tab changed stay (map-settings.js lmBagText, _lmHotkeyMerge) */
             var setup = this, bag = typeof lmBagText === 'function', rows = bag ? this._lmHotkeyRows(hotkeys) : null, w = null;
             try {
-                var v2 = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings;
+                var v2 = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings;
                 if (v2 && rows) {
                     var result = v2(hotkeys, rows, Object.keys(hotkeysCommand), (stored, seen, knownRaw) => setup._lmHotkeyMerge(stored, seen, rows, knownRaw));
                     if (!result)
@@ -586,7 +586,7 @@
             if (typeof lmBagText === 'function') {
                 /* #212: the commands another tab changed stay (map-settings.js lmBagText); a refused read
                  * or write throws and notes nothing */
-                var _cmdRows = lmBagRows(chatCommand), v2 = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && window.LM && window.LM.settings && window.LM.settings.syncV2SaveCommands;
+                var _cmdRows = lmBagRows(chatCommand), v2 = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveCommands;
                 var _cmdW;
                 if (v2) {
                     var result = v2(chatCommand, _cmdRows);

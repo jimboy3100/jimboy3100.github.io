@@ -84,6 +84,7 @@ interface LmStoreApi {
     load(): void;
     migrate(): boolean;                                 /* moves the old keys in; false when one stays outside for now */
     flush(): boolean;                                   /* writes the changed sections now; false when refused (they stay to write) */
+    syncV2Active(): boolean;
     syncV2Snapshot(): LmSyncStorageSnapshot | null;
     syncV2Commit(expected: LmSyncStorageSnapshot, updates: Readonly<Record<string, string | null>>, meta: LmSyncStorageMeta, policy: LmSyncStoragePolicy, local?: boolean): boolean;
 }

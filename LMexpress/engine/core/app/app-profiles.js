@@ -409,7 +409,7 @@
                         }
                     }
                 }
-                var v2 = window.lmStore && typeof window.lmStore.syncV2Snapshot === 'function' && window.lmStoreRules && window.lmStoreRules.syncV2 && window.LM && window.LM.settings && window.LM.settings.syncV2SaveProfilePlan;
+                var v2 = window.lmStore?.syncV2Active?.() && window.LM && window.LM.settings && window.LM.settings.syncV2SaveProfilePlan;
                 if (v2) {
                     var explicit = !!tail && tail.some(entry => entry.key === 'ogarioSettings' && entry.raw !== entry.text);
                     if (!v2(plan, explicit))
