@@ -91,6 +91,10 @@
       "output": "LMexpress/modules/boot/inline/boot-screen.js"
     },
     {
+      "source": "LMexpress/modules/boot/inline/sentry-init.ts",
+      "output": "LMexpress/modules/boot/inline/sentry-init.js"
+    },
+    {
       "source": "LMexpress/modules/boot/inline/page-manifest.ts",
       "output": "LMexpress/modules/boot/inline/page-manifest.js"
     },

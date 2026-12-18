@@ -244,6 +244,7 @@
         "LMexpress/modules/boot/version.js",
         "LMexpress/modules/boot/inline/boot-loading-text.js",
         "LMexpress/modules/boot/inline/boot-screen.js",
+        "LMexpress/modules/boot/inline/sentry-init.js",
         "LMexpress/modules/boot/inline/page-manifest.js",
         "LMexpress/modules/boot/inline/retire-old-service-worker.js",
         "LMexpress/modules/boot/inline/storage-reset.js",
@@ -816,6 +817,7 @@
         "LMexpress/modules/boot/version.ts",
         "LMexpress/modules/boot/inline/boot-loading-text.ts",
         "LMexpress/modules/boot/inline/boot-screen.ts",
+        "LMexpress/modules/boot/inline/sentry-init.ts",
         "LMexpress/modules/boot/inline/page-manifest.ts",
         "LMexpress/modules/boot/inline/retire-old-service-worker.ts",
         "LMexpress/modules/boot/inline/storage-reset.ts",
@@ -2288,6 +2290,7 @@
       "inputs": [
         "LMexpress/modules/boot/inline/boot-loading-text.ts",
         "LMexpress/modules/boot/inline/boot-screen.ts",
+        "LMexpress/modules/boot/inline/sentry-init.ts",
         "LMexpress/modules/boot/inline/page-manifest.ts",
         "LMexpress/modules/boot/inline/retire-old-service-worker.ts",
         "LMexpress/modules/boot/inline/storage-reset.ts",

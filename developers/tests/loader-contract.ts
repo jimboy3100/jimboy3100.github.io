@@ -8278,6 +8278,67 @@ async function verifyServiceWorkerRetirement(): Promise<void> {
     console.log('ok WEB-032: legacy SW retirement scoped unregister and bounded single reload');
 }
 
+function verifySentryInit(): void {
+    const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    const code = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, 'play.html', page), 'lm-startup-sentry-init').code;
+    assert(!/<script\b[^>]*id="lm-sentry"[^>]*\bonload=/i.test(page), 'Sentry script uses load listener instead of inline onload attribute');
+    function runCase(opts: { preloaded?: boolean; existingClient?: boolean; host?: string; throwOnInit?: boolean }) {
+        const initCalls: Record<string, unknown>[] = [];
+        const listeners: Array<() => void> = [];
+        const listenerOpts: Array<{ ev: string; once: boolean }> = [];
+        const sdk = {
+            getClient: () => (opts.existingClient ? { active: true } : undefined),
+            browserTracingIntegration: () => ({ name: 'BrowserTracing' }),
+            init: (cfg: Record<string, unknown>) => {
+                if (opts.throwOnInit) throw new Error('sentry init blocked');
+                initCalls.push(cfg);
+            }
+        };
+        const ctx: Record<string, unknown> = {
+            location: { hostname: opts.host || 'www.legendmod.ml', origin: 'https://' + (opts.host || 'www.legendmod.ml'), pathname: '/play.html' },
+            document: {
+                getElementById: (id: string) => id === 'lm-sentry' ? {
+                    addEventListener: (ev: string, fn: () => void, optsArg?: { once?: boolean }) => {
+                        listenerOpts.push({ ev, once: !!(optsArg && optsArg.once) });
+                        listeners.push(fn);
+                    }
+                } : null
+            }
+        };
+        if (opts.preloaded) ctx['Sentry'] = sdk;
+        ctx['window'] = ctx;
+        vm.runInNewContext(code, ctx);
+        return { ctx, sdk, initCalls, listeners, listenerOpts };
+    }
+    /* Async load attaches load listener without throwing before Sentry arrives */
+    const asyncRun = runCase({});
+    assert.equal(asyncRun.initCalls.length, 0);
+    assert.equal(asyncRun.listeners.length, 1);
+    assert.deepEqual(asyncRun.listenerOpts, [{ ev: 'load', once: true }]);
+    asyncRun.ctx['Sentry'] = asyncRun.sdk;
+    asyncRun.listeners[0]!();
+    assert.equal(asyncRun.initCalls.length, 1);
+    const prodCfg = asyncRun.initCalls[0]!;
+    assert.equal(prodCfg['environment'], 'production');
+    assert.equal(prodCfg['sendDefaultPii'], false);
+    assert.equal(prodCfg['maxBreadcrumbs'], 0);
+    assert.equal(JSON.stringify(prodCfg['tracePropagationTargets']), '[]');
+    assert.equal(prodCfg['tracesSampleRate'], 0.05);
+    const beforeSend = prodCfg['beforeSend'] as (ev: { request?: { url?: string; headers?: unknown } }) => { request?: { url?: string; headers?: unknown } };
+    const scrubbed = beforeSend({ request: { url: 'https://www.legendmod.ml/play.html?token=secret', headers: { Cookie: 'a=1' } } });
+    assert.equal(JSON.stringify(scrubbed.request), JSON.stringify({ url: 'https://www.legendmod.ml/play.html' }));
+    /* Already-loaded cache path initializes immediately on localhost with development sample rate, and never double-inits */
+    const cachedRun = runCase({ preloaded: true, host: 'localhost' });
+    assert.equal(cachedRun.initCalls.length, 1);
+    assert.equal(cachedRun.initCalls[0]!['environment'], 'development');
+    assert.equal(cachedRun.initCalls[0]!['tracesSampleRate'], 1);
+    const skipExisting = runCase({ preloaded: true, existingClient: true });
+    assert.equal(skipExisting.initCalls.length, 0);
+    /* Throwing Sentry.init does not disrupt startup */
+    runCase({ preloaded: true, throwOnInit: true });
+    console.log('ok play.html: Sentry optional initialization via listener and preloaded fallback');
+}
+
 if (require.main === module) {
     verifyUpdateNotice();
     verifyScriptPolicy();
@@ -8307,6 +8368,7 @@ verifyUserscriptFirstRunLate();
     verifyBlockedStorage();
     verifyLabFollowsPlugin();
     verifyFeatureScope();
+    verifySentryInit();
     let asyncChecksSettled = false;
     /* a check whose promise never settles drains the event loop and would exit 0 without its asserts */
     process.on('exit', () => {

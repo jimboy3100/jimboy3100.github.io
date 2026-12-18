@@ -8155,6 +8155,68 @@ async function verifyServiceWorkerRetirement() {
     assert.equal(r3.reloads, 0, 'WEB-032: healthy ready session is not disrupted by reload');
     console.log('ok WEB-032: legacy SW retirement scoped unregister and bounded single reload');
 }
+function verifySentryInit() {
+    const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    const code = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, 'play.html', page), 'lm-startup-sentry-init').code;
+    assert(!/<script\b[^>]*id="lm-sentry"[^>]*\bonload=/i.test(page), 'Sentry script uses load listener instead of inline onload attribute');
+    function runCase(opts) {
+        const initCalls = [];
+        const listeners = [];
+        const listenerOpts = [];
+        const sdk = {
+            getClient: () => (opts.existingClient ? { active: true } : undefined),
+            browserTracingIntegration: () => ({ name: 'BrowserTracing' }),
+            init: (cfg) => {
+                if (opts.throwOnInit)
+                    throw new Error('sentry init blocked');
+                initCalls.push(cfg);
+            }
+        };
+        const ctx = {
+            location: { hostname: opts.host || 'www.legendmod.ml', origin: 'https://' + (opts.host || 'www.legendmod.ml'), pathname: '/play.html' },
+            document: {
+                getElementById: (id) => id === 'lm-sentry' ? {
+                    addEventListener: (ev, fn, optsArg) => {
+                        listenerOpts.push({ ev, once: !!(optsArg && optsArg.once) });
+                        listeners.push(fn);
+                    }
+                } : null
+            }
+        };
+        if (opts.preloaded)
+            ctx['Sentry'] = sdk;
+        ctx['window'] = ctx;
+        vm.runInNewContext(code, ctx);
+        return { ctx, sdk, initCalls, listeners, listenerOpts };
+    }
+    /* Async load attaches load listener without throwing before Sentry arrives */
+    const asyncRun = runCase({});
+    assert.equal(asyncRun.initCalls.length, 0);
+    assert.equal(asyncRun.listeners.length, 1);
+    assert.deepEqual(asyncRun.listenerOpts, [{ ev: 'load', once: true }]);
+    asyncRun.ctx['Sentry'] = asyncRun.sdk;
+    asyncRun.listeners[0]();
+    assert.equal(asyncRun.initCalls.length, 1);
+    const prodCfg = asyncRun.initCalls[0];
+    assert.equal(prodCfg['environment'], 'production');
+    assert.equal(prodCfg['sendDefaultPii'], false);
+    assert.equal(prodCfg['maxBreadcrumbs'], 0);
+    assert.equal(JSON.stringify(prodCfg['tracePropagationTargets']), '[]');
+    assert.equal(prodCfg['tracesSampleRate'], 0.05);
+    const beforeSend = prodCfg['beforeSend'];
+    const scrubbed = beforeSend({ request: { url: 'https://www.legendmod.ml/play.html?token=secret', headers: { Cookie: 'a=1' } } });
+    assert.equal(JSON.stringify(scrubbed.request), JSON.stringify({ url: 'https://www.legendmod.ml/play.html' }));
+    /* Already-loaded cache path initializes immediately on localhost with development sample rate, and never double-inits */
+    const cachedRun = runCase({ preloaded: true, host: 'localhost' });
+    assert.equal(cachedRun.initCalls.length, 1);
+    assert.equal(cachedRun.initCalls[0]['environment'], 'development');
+    assert.equal(cachedRun.initCalls[0]['tracesSampleRate'], 1);
+    const skipExisting = runCase({ preloaded: true, existingClient: true });
+    assert.equal(skipExisting.initCalls.length, 0);
+    /* Throwing Sentry.init does not disrupt startup */
+    runCase({ preloaded: true, throwOnInit: true });
+    console.log('ok play.html: Sentry optional initialization via listener and preloaded fallback');
+}
 if (require.main === module) {
     verifyUpdateNotice();
     verifyScriptPolicy();
@@ -8184,6 +8246,7 @@ if (require.main === module) {
     verifyBlockedStorage();
     verifyLabFollowsPlugin();
     verifyFeatureScope();
+    verifySentryInit();
     let asyncChecksSettled = false;
     /* a check whose promise never settles drains the event loop and would exit 0 without its asserts */
     process.on('exit', () => {

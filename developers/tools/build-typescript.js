@@ -750,6 +750,7 @@ const startupRegion = (output, name, opening = '<script>') => ({
     opening
 });
 const GAME_STARTUP_REGIONS = [
+    startupRegion('play.html', 'sentry-init'),
     startupRegion('play.html', 'page-manifest'),
     startupRegion('play.html', 'retire-old-service-worker', '<script id="lm-sw-retire">'),
     startupRegion('play.html', 'storage-reset', '<script data-lm-startup="current">'),

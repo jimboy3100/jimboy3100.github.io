@@ -512,6 +512,18 @@
       "consumers": [
         "LMexpress/modules/shop/shop-uploader.ts"
       ]
+    },
+    {
+      "url": "https://browser.sentry-cdn.com/11.28.0/bundle.tracing.min.js",
+      "name": "Sentry Browser SDK (bundle.tracing)",
+      "version": "11.28.0",
+      "upstream": "https://github.com/getsentry/sentry-javascript (11.28.0 commit 5de8a72 CDN tracing bundle; @sentry/browser@11.28.0 MIT)",
+      "integrity": "sha384-ZzQEfXQyMjFS0KUbLHkxAZS7WUhafSBjmhKYb/ytNZEHVmjFunTpMlY1PBU//sej",
+      "license": "MIT",
+      "notice": "LICENSE of npm:@sentry/browser@11.28.0",
+      "consumers": [
+        "play.html"
+      ]
     }
   ],
   "firstParty": []
