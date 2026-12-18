@@ -5,6 +5,8 @@
 (function () {
     var LM = window.legendmod;
     var drawRender = window.drawRender;
+    /* the map border read of lmCoords.mapBounds, copied out at once by the caller below */
+    var _lmMb = {};
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
          * render-2d-pixi-ctx.js). sphere (#222 Legend 3D): the variant of the 3D Graphics setting, the
@@ -399,18 +401,11 @@ ${add(`                        vec3 lm3dRgb = v_color.rgb;
                     0) {
                 return false;
             }
-            var mapMinX = Number(LM.mapMinX);
-            var mapMinY = Number(LM.mapMinY);
-            var mapMaxX = Number(LM.mapMaxX);
-            var mapMaxY = Number(LM.mapMaxY);
-            if (!Number.isFinite(mapMinX) ||
-                !Number.isFinite(mapMinY) ||
-                !Number.isFinite(mapMaxX) ||
-                !Number.isFinite(mapMaxY) ||
-                mapMaxX <= mapMinX ||
-                mapMaxY <= mapMinY) {
+            var _mb = _lmMb;
+            if (!lmCoords.mapBounds(LM, _mb)) {
                 return false;
             }
+            var mapMinX = _mb.minX, mapMinY = _mb.minY, mapMaxX = _mb.maxX, mapMaxY = _mb.maxY;
             this._elMapTriangleWrite =
                 0;
             var self = this;

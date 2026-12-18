@@ -5,6 +5,8 @@
 (function () {
     var LM = window.legendmod as LmConnection;
     var drawRender = window.drawRender;
+    /* the map border read of lmCoords.mapBounds, copied out at once by every caller below */
+    var _lmMb = {} as LmMapBounds;
 
     window._lmMergeDescriptors(drawRender, {
         resetDeathScreen() {
@@ -963,20 +965,9 @@
 
             var s = this._elMapDeform;
 
-            var minX = Number(LM.mapMinX);
-            var maxX = Number(LM.mapMaxX);
-            var minY = Number(LM.mapMinY);
-            var maxY = Number(LM.mapMaxY);
-
-            if (
-                !Number.isFinite(minX) ||
-                !Number.isFinite(maxX) ||
-                !Number.isFinite(minY) ||
-                !Number.isFinite(maxY) ||
-                maxX <= minX || maxY <= minY
-            ) {
-                return;
-            }
+            var _mb = _lmMb;
+            if (!lmCoords.mapBounds(LM, _mb)) return;
+            var minX = _mb.minX as number, maxX = _mb.maxX as number, minY = _mb.minY as number, maxY = _mb.maxY as number;
 
             /* Map center — prefer event center, fall back to border midpoint */
             var mapCenterX = (minX + maxX) * 0.5;
@@ -1490,40 +1481,9 @@
             }
 
 
-            var mapMinX =
-                Number(
-                    LM.mapMinX
-                );
-
-
-            var mapMinY =
-                Number(
-                    LM.mapMinY
-                );
-
-
-            var mapMaxX =
-                Number(
-                    LM.mapMaxX
-                );
-
-
-            var mapMaxY =
-                Number(
-                    LM.mapMaxY
-                );
-
-
-            if (
-                !Number.isFinite(mapMinX) ||
-                !Number.isFinite(mapMinY) ||
-                !Number.isFinite(mapMaxX) ||
-                !Number.isFinite(mapMaxY) ||
-                mapMaxX <= mapMinX ||
-                mapMaxY <= mapMinY
-            ) {
-                return 1;
-            }
+            var _mb = _lmMb;
+            if (!lmCoords.mapBounds(LM, _mb)) { return 1; }
+            var mapMinX = _mb.minX as number, mapMinY = _mb.minY as number, mapMaxX = _mb.maxX as number, mapMaxY = _mb.maxY as number;
 
 
             /*
@@ -2327,50 +2287,9 @@
             }
 
 
-            var minX =
-                Number(
-                    LM.mapMinX
-                );
-
-
-            var minY =
-                Number(
-                    LM.mapMinY
-                );
-
-
-            var maxX =
-                Number(
-                    LM.mapMaxX
-                );
-
-
-            var maxY =
-                Number(
-                    LM.mapMaxY
-                );
-
-
-            if (
-                !Number.isFinite(
-                    minX
-                ) ||
-                !Number.isFinite(
-                    minY
-                ) ||
-                !Number.isFinite(
-                    maxX
-                ) ||
-                !Number.isFinite(
-                    maxY
-                ) ||
-                maxX <=
-                    minX ||
-                maxY <=
-                    minY
-            ) {
-                return;
-            }
+            var _mb = _lmMb;
+            if (!lmCoords.mapBounds(LM, _mb)) { return; }
+            var minX = _mb.minX as number, minY = _mb.minY as number, maxX = _mb.maxX as number, maxY = _mb.maxY as number;
 
 
             var mapWidth =
