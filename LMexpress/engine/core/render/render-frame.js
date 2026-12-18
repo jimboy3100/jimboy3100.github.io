@@ -353,7 +353,11 @@
              * 0 goes straight to the target. Anything but a number of the schema's range is the default. The snaps above stay. */
             var _lmCamSet = defaultmapsettings.cameraSmoothness;
             var _lmCamS = typeof _lmCamSet === 'number' && _lmCamSet >= 0 && _lmCamSet <= 10 ? _lmCamSet : 1;
-            var _lmKFollow = _lmCamS > 0 ? 1 - Math.pow(1 / 3, _lmF / _lmCamS) : 1;
+            /* "Original-feel camera" (#311, optional, off by default: the line below is then the unchanged glide): the official
+             * client's cameraPositionSnapRate 9 (/s), read from its public GameConfiguration ("Default Settings - Controls",
+             * agario/live/GameConfiguration.json, 2026-11-18; the camera itself runs in the client's wasm, so the exponential
+             * approach 1 - e^(-rate * seconds) is a best-effort reading of "snap rate", frame-rate independent like the glide). */
+            var _lmKFollow = defaultmapsettings.cameraOriginalFeel === true ? 1 - Math.exp(-9 * _lmF / 60) : _lmCamS > 0 ? 1 - Math.pow(1 / 3, _lmF / _lmCamS) : 1;
             if (activeHasCells) {
                 if (snap || camInvalid || (this.camX == null && this.camY == null) || Math.hypot(targetCamX - this.camX, targetCamY - this.camY) > 1500 || (_lmCamSwitched && (!defaultmapsettings.cameraSmoothLerp || (defaultmapsettings.mbSkipCameraScroll && !defaultmapsettings.middleMultiView)))) {
                     this.camX = targetCamX;
@@ -493,7 +497,13 @@
              * centre (2/3 a frame, setView): at 10 % a frame a far unit taking the focus with "View
              * on middle of both (when close)" stayed off screen while the centre was already there. f: setView's
              * factor (0: no zoom; none yet, a direct call before any setView, or NaN: one 60 fps step) */
-            var f = this._lmFrameF, k = 1 - Math.pow(fit < 1 && target < prev ? 1 / 3 : 0.9, Number.isFinite(f) && f >= 0 ? f : 1);
+            var f = this._lmFrameF, k;
+            if (defaultmapsettings.cameraOriginalFeel === true && !(fit < 1 && target < prev)) {
+                /* "Original-feel camera" (#311, setView): the official cameraScaleSnapRate 2 (/s), same source and reading */
+                k = 1 - Math.exp(-2 * (Number.isFinite(f) && f >= 0 ? f : 1) / 60);
+            }
+            else
+                k = 1 - Math.pow(fit < 1 && target < prev ? 1 / 3 : 0.9, Number.isFinite(f) && f >= 0 ? f : 1);
             var next = prev + (target - prev) * k;
             this.scale = next > 0 && next <= maxScale ? next : prev;
             LM.viewScale = this.scale;

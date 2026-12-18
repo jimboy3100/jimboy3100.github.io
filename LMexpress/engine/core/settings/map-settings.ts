@@ -305,6 +305,7 @@ var defaultmapsettings: LmSettingsValues = {
     /* "Camera smoothness" (#233): how long the playing camera takes to reach its target, times today's glide
      * (render-frame setView; 0 = no glide, 1 = as before, 10 = ten times as long). The zoom is not part of it. */
     cameraSmoothness: 1,
+    cameraOriginalFeel: false, /* #311 optional preset: the official follow and zoom speeds (render-frame) */
     /* zoomSmooth ("Zoom glide speed") is gone: the zoom always glides as originally, a saved value is skipped on load */
     videoSkinSoundLevel: 1,
     leaderboardlimit: 20,
@@ -632,6 +633,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     borderGlow: { owner: 'map', consumers: ['render-2d-borders-food', 'render-pixi-land-pack', 'render-frame', 'map-settings'] },
     zoomSpeedValue2: { owner: 'camera', range: [-0.9, 0.9, 0.01], consumers: ['world-init'] },
     cameraSmoothness: { owner: 'camera', range: [0, 10, 0.1], consumers: ['render-frame'] },
+    cameraOriginalFeel: { owner: 'camera', consumers: ['app-menu-build', 'render-frame'] },
     videoSkinSoundLevel: { owner: 'skins', range: [0, 1, 0.01], from: ['volVideo'], consumers: ['app-menu-build', 'map-settings', 'video-skins'] },
     leaderboardlimit: { owner: 'leaderboard', range: [10, 30, 5], consumers: ['leaderboard'] },
     teamboardlimit: { owner: 'leaderboard', range: [5, 40, 5], consumers: ['app-hud'] },

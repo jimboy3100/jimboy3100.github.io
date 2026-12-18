@@ -664,7 +664,7 @@
             this.addOptionTo(".animationGroup", "graphics3d");
             lmRenderBackendMenu(this); /* the Renderer select (render-backend-pref.js) */
 
-            this.addOptions(["autoZoom", "centerWeightCamera"], "zoomGroup");
+            this.addOptions(["autoZoom", "centerWeightCamera", "cameraOriginalFeel"], "zoomGroup");
             this.addOptions([], "boardGroup");
             /* "Spawn special effects" is gone: its effect was taken out, and the switch only made every frame use the Canvas renderer */
             this.addOptions(["quickResp", "autoResp"], "respGroup");

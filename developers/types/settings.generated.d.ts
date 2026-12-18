@@ -220,6 +220,7 @@ interface LmSettingsValues {
     borderGlow: boolean; /* owner map */
     zoomSpeedValue2: number; /* owner camera, range [-0.9,0.9,0.01] */
     cameraSmoothness: number; /* owner camera, range [0,10,0.1] */
+    cameraOriginalFeel: boolean; /* owner camera */
     videoSkinSoundLevel: number; /* owner skins, range [0,1,0.01] */
     leaderboardlimit: number; /* owner leaderboard, range [10,30,5] */
     teamboardlimit: number; /* owner leaderboard, range [5,40,5] */
