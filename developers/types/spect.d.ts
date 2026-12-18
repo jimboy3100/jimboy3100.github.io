@@ -40,6 +40,7 @@ interface LmFullMapTile { index: number; col: number; row: number; x: number; y:
 interface LmFullMapPlan {
     cols: number; rows: number; viewW: number; viewH: number; stepX: number; stepY: number;
     seamX: number; seamY: number; marginX: number; marginY: number;
+    mapW?: number; mapH?: number;
     tiles: LmFullMapTile[];
 }
 /* a spectator's state (Spect#_lmTileTo; 'none' before the first one) and a pattern of the table

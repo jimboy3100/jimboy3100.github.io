@@ -132,9 +132,9 @@
             }
             return seen !== ((1 << plan.tiles.length) - 1);
         },
-        /* Teams and Battle Royale: no Full Map grid until a recording shows it works there (owner) */
+        /* Teams: no Full Map grid until a recording shows it works there (owner) */
         _lmFullMapModeOff() {
-            return this.gameMode === ':teams' || this.gameMode === ':battleroyale';
+            return this.gameMode === ':teams';
         },
         /* a replay or Practice session (no game server to spectate) */
         _lmSpecLocal() {
@@ -207,10 +207,10 @@
                     addSpectator();
                 return 0;
             }
-            /* Full Map on and the player moved to Teams / Battle Royale, or the server has too many
+            /* Full Map on and the player moved to Teams, or the server has too many
              * players or no current-generation count yet (_lmFullMapCrowdCheck): its tiles close
-             * quietly, the mode stays and the grid opens again when eligible (FFA, Experimental or
-             * Party; few enough players). MB-R27: an ordinary spectator closes too. */
+             * quietly, the mode stays and the grid opens again when eligible (FFA, Experimental,
+             * Party or Battle Royale; few enough players). MB-R27: an ordinary spectator closes too. */
             if (this._lmFullMapModeOff() || !this.integrity ||
                 this._lmLbSeq !== (this._connectSeq || 0) || this._lmFullMapCrowd !== false) {
                 lmSpects.retain(_lmSpecKeepOwn, 'reconcile crowd');
@@ -234,6 +234,11 @@
                     if (!(s.tile >= 0 && s.tile < n) || have[s.tile]) {
                         _lmSpecClose(s);
                         return false;
+                    }
+                    var pt = plan ? plan.tiles[s.tile] : null;
+                    if (pt && (s.staticX !== pt.x || s.staticY !== pt.y)) {
+                        s.staticX = pt.x;
+                        s.staticY = pt.y;
                     }
                     have[s.tile] = true;
                     open++;
@@ -302,7 +307,7 @@
             this._lmFollowKick();
         },
         /* Follow views (#137 gap 2; design: multibox README "Follow views"): where Full Map is refused
-         * on this connection (Teams / Battle Royale, _lmFullMapModeOff; more than
+         * on this connection (Teams, _lmFullMapModeOff; more than
          * LM_FULLMAP_MAX_PLAYERS players by this connection's own leaderboard, _lmFullMapCrowd) and
          * only on agar.io (integrity: the free spectator and its transform are Full Map's), with the
          * main socket live and its border known. Not where no spectator runs (_lmSpecReconcile: a

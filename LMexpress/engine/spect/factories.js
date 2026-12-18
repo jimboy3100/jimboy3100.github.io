@@ -101,11 +101,25 @@ window.addSpectator = addSpectator;
  * whatever the main connection's own scale (its border is 14073..14211 wide), so the plan never
  * changes and is made once (LM.addSpect asks for it on every border packet). */
 function lmFullMapTilePlan() {
-    if (window.lmFullMapLastPlan)
-        return window.lmFullMapLastPlan;
+    var LM = typeof window !== 'undefined' ? window.legendmod : null;
+    var mapW = LM_WORLD_SIZE, mapH = LM_WORLD_SIZE;
+    var fixed = !!(LM && LM.mapOffsetFixed &&
+        Number.isFinite(LM.mapMinX) && Number.isFinite(LM.mapMaxX) &&
+        Number.isFinite(LM.mapMinY) && Number.isFinite(LM.mapMaxY) &&
+        LM.mapMaxX > LM.mapMinX && LM.mapMaxY > LM.mapMinY);
+    if (fixed && LM) {
+        var kx = LM._lmBorderKX && LM._lmBorderKX > 0 && Number.isFinite(LM._lmBorderKX) ? LM._lmBorderKX : 1;
+        var ky = LM._lmBorderKY && LM._lmBorderKY > 0 && Number.isFinite(LM._lmBorderKY) ? LM._lmBorderKY : 1;
+        mapW = (LM.mapMaxX - LM.mapMinX) * kx;
+        mapH = (LM.mapMaxY - LM.mapMinY) * ky;
+    }
     var view = lmServerViewSize(LM_SPECT_FREE_SCALE);
-    var plan = lmFullMapPlan(LM_WORLD_SIZE, LM_WORLD_SIZE, view[0], view[1], LM_FULLMAP_MAX);
-    if (plan)
+    var cached = window.lmFullMapLastPlan;
+    if (cached && cached.mapW === mapW && cached.mapH === mapH && cached.viewW === view[0] && cached.viewH === view[1]) {
+        return cached;
+    }
+    var plan = lmFullMapPlan(mapW, mapH, view[0], view[1], LM_FULLMAP_MAX);
+    if (plan && fixed)
         window.lmFullMapLastPlan = plan;
     return plan;
 }

@@ -53,10 +53,14 @@
                 /* back to P1 through the selection operation (automatic, no spawn: lmSetMbUnit); with the
                  * units kept the focus stays (P1's lost life: onClose, _lmMbMainLost) */
                 if (keep) { /* no session reset */ }
-                else if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer)
-                    lmMbPlayers.selectPlayer(null, 'session');
-                else
-                    lmSetMbUnit(0);
+                else {
+                    if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer)
+                        lmMbPlayers.selectPlayer(null, 'session');
+                    else
+                        lmSetMbUnit(0);
+                    if (this === window.legendmod && typeof window !== 'undefined')
+                        window.lmFullMapLastPlan = null;
+                }
                 if (this.socket !== flushSock || this._connectSeq !== flushSeq)
                     return false;
                 /* the Expanding Land spawn gate (onPlay) waits for opcode 32 of this connection:

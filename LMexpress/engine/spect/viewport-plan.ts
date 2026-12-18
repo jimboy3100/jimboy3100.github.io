@@ -79,13 +79,14 @@ function lmFullMapPlan(mapW: number, mapH: number, viewW: number, viewH: number,
         seamX: cols > 1 ? viewW - stepX : 0, seamY: rows > 1 ? viewH - stepY : 0,
         /* how far the outer views reach past the map edge */
         marginX: cols > 1 ? e : (viewW - mapW) / 2, marginY: rows > 1 ? e : (viewH - mapH) / 2,
+        mapW: mapW, mapH: mapH,
         tiles: tiles };
 }
 window.lmFullMapPlan = lmFullMapPlan;
 
 /*
  * Follow views (#137 gap 2; their owner is LM._lmFollowSync, spectator/spect-controller.js): where
- * Full Map is refused (Teams / Battle Royale, a crowded server) each own living player may have 1 or
+ * Full Map is refused (Teams, a crowded server) each own living player may have 1 or
  * a 2 x 2 group of free spectators centred on it. The group is cols x rows free-spectator views
  * (viewW x viewH, lmServerViewSize) overlapping their neighbours by LM_FULLMAP_MIN_SEAM, centred on
  * the player and moved inside the map (map wide and high, + LM_FULLMAP_EDGE past each edge, as the

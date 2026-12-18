@@ -3640,7 +3640,7 @@
 "pkg.dlv4p.kept": "Your gameplay settings stay unchanged. The same banner turns it off at any time.",
 "pkg.dlv4p.cancel": "Cancel",
 "pkg.fmg4w.spRefused": "The server takes no more spectators: a Full Map or in-game spectator connection was closed. Turn it off and on to try again.",
-"pkg.fmg4w.fullMapModeOff": "Full Map is not available in Teams and Battle Royale yet.",
+"pkg.fmg4w.fullMapModeOff": "Full Map is not available in Teams yet.",
 "pkg.fmg4w.spCaptcha": "The server asked a Full Map or in-game spectator connection for a captcha: it was closed. Turn it off and on to try again.",
 "pkg.fmg4w.fmOff": "Full Map: off",
 "pkg.fmg4w.fmNotReady": "Full Map is not ready. Reload or wait for initialization.",

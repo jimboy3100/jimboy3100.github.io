@@ -59,7 +59,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 
 ### Follow views (#137 gap 2)
 
-Where the Full Map grid cannot run on this connection (Teams / Battle Royale, `_lmFullMapModeOff`;
+Where the Full Map grid cannot run on this connection (Teams, `_lmFullMapModeOff`;
 more than `LM_FULLMAP_MAX_PLAYERS` players by this connection's own leaderboard, `_lmFullMapCrowd`),
 on agar.io only, Settings > MultiBox "Follow views" (`spectFollowViews`: 0 off, the default; 1 or 4
 per player) gives each own living player (P1, then P2-P6 in slot order) that many free spectators

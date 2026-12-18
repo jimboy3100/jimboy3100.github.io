@@ -353,13 +353,24 @@
                 }
             }))
                 return;
-            if (Number.isFinite(LM.mapMinX) && Number.isFinite(LM.mapMaxX) && Number.isFinite(LM.mapMinY) && Number.isFinite(LM.mapMaxY)) {
+            var hasMap = Number.isFinite(LM.mapMinX) && Number.isFinite(LM.mapMaxX) && Number.isFinite(LM.mapMinY) && Number.isFinite(LM.mapMaxY) &&
+                LM.mapMaxX > LM.mapMinX && LM.mapMaxY > LM.mapMinY;
+            if (hasMap) {
                 this.drawViewport(ctx, 'map', LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, '#808080', 15);
             }
+            var clipToMap = hasMap && !!LM.mapOffsetFixed;
             /* settled, verified spectator views (kind 1): drawn after the others, trimmed where they
              * overlap (_lmViewTrim; reused entries) */
             var grid = this._lmViewGrid || (this._lmViewGrid = []), gn = 0, self = this;
             this._lmEachView(function (name, minX, minY, maxX, maxY, color, kind) {
+                if (clipToMap) {
+                    minX = Math.max(LM.mapMinX, minX);
+                    minY = Math.max(LM.mapMinY, minY);
+                    maxX = Math.min(LM.mapMaxX, maxX);
+                    maxY = Math.min(LM.mapMaxY, maxY);
+                    if (!(maxX > minX && maxY > minY))
+                        return;
+                }
                 if (kind !== 1) {
                     self.drawViewport(ctx, name, minX, minY, maxX, maxY, color, 15);
                     return;

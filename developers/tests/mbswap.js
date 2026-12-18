@@ -3637,7 +3637,7 @@ if (groups.on()) {
         !toasts.length && !('_lmSpecEligible' in lmo), JSON.stringify({ ingame, full, mode: sc['lmSpecMode'], reconciles, dom, toasts }));
     // #305: repeated refused presses never change mode or stack the same live toast.
     lmo._lmSpecSetMode('off');
-    lmo['gameMode'] = ':battleroyale';
+    lmo['gameMode'] = ':teams';
     for (let i = 0; i < 6; i++)
         lmo._lmSpecSetMode('full');
     const first = toasts.length === 1 && sc['lmSpecMode'] === 'off';
@@ -3861,6 +3861,115 @@ if (groups.on()) {
     lmo._lmFollowSync(t += 250);
     want('off: all closed, the round stopped', before.length === 3 && before.every((v) => v.closed) && views().length === 0 && ticks.join() === 'remove' && !lmo._lmFollowTick, { n: before.length, ticks });
     check('#137 gap 2 follow views (real _lmFollowSync, lmFollowPlan): 1 or 4 per own player where Full Map is refused, budget, re-target, death cleanup, disconnect, modes, FFA, off', bad.length === 0, bad.join('; '));
+}
+/* #305 Battle Royale Full Map: official :battleroyale is enabled (while :teams stays disabled),
+ * authoritative physical map extents constrain the tile plan (smaller arena opens fewer tiles),
+ * safe-zone shrink does not alter bounds/plan, and drawViewPorts clips overlays to [mapMinX..mapMaxX, mapMinY..mapMaxY]. */
+if (groups.on()) {
+    const root = path.join(__dirname, '..', '..', 'LMexpress', 'engine');
+    const scSrc = fs.readFileSync(path.join(root, 'core', 'spectator', 'spect-controller.js'), 'utf8');
+    const vpSrc = fs.readFileSync(path.join(root, 'spect', 'viewport-plan.js'), 'utf8');
+    const mbSrc = fs.readFileSync(path.join(root, 'core', 'world', 'map-bounds.js'), 'utf8');
+    const utSrc = fs.readFileSync(path.join(root, 'spect', 'unit-transform.js'), 'utf8');
+    const fnPlan = testHelpers.needBlock(fs.readFileSync(path.join(root, 'spect', 'factories.js'), 'utf8'), 'function lmFullMapTilePlan()', 'factories.js');
+    const rmSrc = fs.readFileSync(path.join(root, 'core', 'render', 'render-2d-map.js'), 'utf8');
+    const spects = [];
+    const toasts = [];
+    const brLm = {
+        gameMode: ':battleroyale', integrity: true, connectionIntegrity: true, isLegendWorld: false, serverType: 'agario',
+        ws: 'wss://live.example', _connectSeq: 1, _lmLbSeq: 1, _lmFullMapCrowd: false, mapOffsetFixed: false,
+        mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, mapSize: 14142, mapOffset: 7071,
+        battleRoyale: { radius: 4000, targetRadius: 2000, maxRadius: 4000 },
+        isSocketOpen: () => true, _lmConnIs: () => true, _lmSpecLocal: () => false, addSpect() { return brLm._lmSpecReconcile(); }
+    };
+    function BrSpect() { }
+    BrSpect.prototype = {};
+    const brCtx = {
+        console, Date, Math, Object, Number, Array, Set, Map, setTimeout, clearTimeout, performance: { now: () => 1 },
+        LM_WORLD_SIZE: 14142.135623730952, lmSpecMode: 'off', fullSpectator: false, ingameSpectator: false,
+        lmFullMapLastPlan: null,
+        spects, legendmod: brLm, window: null, ogario: { mapOffsetFixed: false }, LMEvents: { _has: () => false, emit() { } },
+        Spect: BrSpect,
+        lmCoords: { borderValid: (l, t, r, b) => Number.isFinite(l) && Number.isFinite(t) && Number.isFinite(r) && Number.isFinite(b) && r - l >= 1 && b - t >= 1 },
+        _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+        lmSpects: {
+            retain: (pred) => {
+                const keep = spects.filter(pred);
+                const rem = spects.length - keep.length;
+                spects.length = 0;
+                spects.push(...keep);
+                return rem;
+            }
+        },
+        lmMbSyncExists: () => false, lmWorldDom: () => '', lmMainCentre: () => 0, lmFoodRefInvalidate: () => { },
+        toastr: { warning: (m) => toasts.push(m), error: (m) => toasts.push(m) },
+        lmT: (k) => k, defaultSettings: { bordersColor: '#ffffff' }, defaultmapsettings: {},
+        drawRender: {}
+    };
+    brCtx['window'] = brCtx;
+    vm.createContext(brCtx);
+    vm.runInContext(vpSrc + '\n' + fnPlan + '\nwindow.lmFullMapTilePlan = lmFullMapTilePlan;', brCtx);
+    vm.runInContext(mbSrc, brCtx);
+    vm.runInContext(scSrc, brCtx);
+    vm.runInContext(utSrc, brCtx);
+    vm.runInContext(rmSrc, brCtx);
+    brCtx['addFullSpectator'] = (idx) => {
+        const plan = brCtx['lmFullMapTilePlan']();
+        const t = plan.tiles[idx];
+        const s = { player: false, tile: idx, staticX: t.x, staticY: t.y, closed: false, closeConnection() { this.closed = true; } };
+        spects.push(s);
+        return s;
+    };
+    const planFn = brCtx['lmFullMapTilePlan'];
+    /* 1. Official :battleroyale is unblocked, pre-border plan is uncached; :teams stays blocked */
+    const brEnabled = brLm._lmFullMapModeOff() === false;
+    brLm._lmSpecSetMode('full');
+    const brModeFull = brCtx['lmSpecMode'] === 'full' && toasts.length === 0;
+    const preBorderPlan = planFn();
+    const uncachedPreBorder = !!preBorderPlan && preBorderPlan.tiles.length === 15 && brCtx['lmFullMapLastPlan'] === null;
+    brLm.gameMode = ':teams';
+    const teamsStillOff = brLm._lmFullMapModeOff() === true;
+    brLm.gameMode = ':battleroyale';
+    /* 2. View-rect rejection + smaller authoritative 8000x8000 BR map bounds and tile transform */
+    brLm.setMapOffset(-2125, -1280, 2125, 1280);
+    const viewRectIgnored = brLm.mapOffsetFixed === false;
+    brLm.setMapOffset(-4000, -4000, 4000, 4000);
+    const smallAccepted = viewRectIgnored && brLm.mapOffsetFixed === true && brLm.mapSize === 8000 && brLm.mapMinX === -4000 && brLm.mapMaxX === 4000 && brLm._lmBorderKX === 1;
+    brLm._lmSpecReconcile();
+    const smallPlan = planFn();
+    const smallTileCountOk = !!smallPlan && smallPlan.cols === 2 && smallPlan.rows === 3 && smallPlan.tiles.length === 6 &&
+        smallPlan.tiles.every(t => t.x >= -4000 && t.x <= 4000 && t.y >= -4000 && t.y <= 4000);
+    const smallOpenOk = spects.length === 6 && spects.every(s => s.tile !== null && s.tile >= 0 && s.tile < 6);
+    const tileInst = Object.assign(Object.create(BrSpect.prototype), {
+        player: false, tile: 0, number: 9, integrity: true, mapOffsetFixed: false, _lmOri: 'WAITING_BORDER',
+        _lmSameFrame: true, _lmOriSet(st) { this._lmOri = st; }, _lmOriIndex() { return 0; },
+        _lmXf() { return { cx: 0, cy: 0, kx: 1, ky: 1 }; }, _lmReproject() { }, detectOrientation() { }
+    });
+    tileInst.setMapOffset(-2125, -1280, 2125, 1280);
+    const tileViewIgnored = tileInst.mapOffsetFixed === false;
+    tileInst.setMapOffset(-4000, -4000, 4000, 4000);
+    const tileSmallOk = tileViewIgnored && tileInst.mapOffsetFixed === true && tileInst.mapSize === 8000 && tileInst._lmKX === 1 && tileInst._lmKY === 1;
+    /* 3. Safe-zone shrink does not alter physical map bounds or tile plan */
+    brLm.battleRoyale.radius = 600;
+    brLm.battleRoyale.targetRadius = 300;
+    const safeZonePreservesPlan = planFn() === smallPlan && brLm._lmSpecReconcile() === 0 && spects.length === 6;
+    /* 4. drawViewPorts clips world viewports strictly to authoritative [mapMinX..mapMaxX, mapMinY..mapMaxY] and drops outside boxes */
+    const drawnVps = [];
+    const dr = brCtx['drawRender'];
+    dr['ctx'] = {};
+    dr['drawViewport'] = (_c, name, a, b, c, d) => drawnVps.push([name, a, b, c, d]);
+    dr['_lmViewTrim'] = () => undefined;
+    dr['_lmEachView'] = (emit) => {
+        emit('Viewport# 1', -4500, -4500, -500, -500, '#fff', 1);
+        emit('Viewport# 2', 4200, 100, 6200, 900, '#fff', 1);
+        emit('P1', -4100, -200, 500, 4100, '#fff', 0);
+    };
+    dr['drawViewPorts'](dr['ctx']);
+    const vp1 = drawnVps.find(v => v[0] === 'Viewport# 1'), vp2 = drawnVps.find(v => v[0] === 'Viewport# 2'), vpP1 = drawnVps.find(v => v[0] === 'P1');
+    const clippedOk = !!vp1 && vp1[1] === -4000 && vp1[2] === -4000 && vp1[3] === -500 && vp1[4] === -500 &&
+        !vp2 && !!vpP1 && vpP1[1] === -4000 && vpP1[4] === 4000;
+    check('#305 Battle Royale Full Map: official mode is enabled, :teams stays off, smaller authoritative bounds constrain tile plan/transform and drawViewPorts clipping', brEnabled && brModeFull && uncachedPreBorder && teamsStillOff && smallAccepted &&
+        smallTileCountOk && smallOpenOk && tileSmallOk && safeZonePreservesPlan && clippedOk, JSON.stringify({ brEnabled, brModeFull, uncachedPreBorder, teamsStillOff, smallAccepted, smallTileCountOk, smallOpenOk, tileSmallOk, safeZonePreservesPlan, clippedOk, tiles: smallPlan && smallPlan.tiles.length, drawnVps }));
 }
 /* CARRY (#137 gap 1, multibox README "Main connection lost, server change"): the real world-session.js
  * members in a vm with stubs: the decision LM._lmMbCarryFor, the connection-level flush with the units

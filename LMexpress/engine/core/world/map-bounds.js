@@ -117,8 +117,9 @@
             this.mapMidY = (top + bottom) / 2;
             this._lmBorderCX = (left + right) / 2;
             this._lmBorderCY = (top + bottom) / 2;
-            this._lmBorderKX = 14142.135623730952 / (right - left);
-            this._lmBorderKY = 14142.135623730952 / (bottom - top);
+            var brSmall = this.gameMode === ':battleroyale' && !(right - left > 14000 && bottom - top > 14000);
+            this._lmBorderKX = brSmall ? 1 : 14142.135623730952 / (right - left);
+            this._lmBorderKY = brSmall ? 1 : 14142.135623730952 / (bottom - top);
             this._lmFullBorder = Object.freeze({ minX: left, minY: top, maxX: right, maxY: bottom, epoch: this._connectSeq || 0 });
         },
         /* this connection's agar.io full border, or null (none yet, or from an earlier socket) */
@@ -162,6 +163,8 @@
             }
             var pWidth = Math.abs(right - left);
             var pHeight = Math.abs(bottom - top);
+            var brSmallOfficial = !LM.isLegendWorld && this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga' &&
+                !temp2 && this.gameMode === ':battleroyale' && !(pWidth > 14000 && pHeight > 14000) && pWidth >= 5000 && pHeight >= 5000;
             if (LM.isLegendWorld) {
                 /* Expanding Land: dynamic sizing from border values */
                 var newMapSize = ~~pWidth;
@@ -182,7 +185,7 @@
                 }
                 LM.mapTier = derivedTier;
             }
-            else if ((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga') || temp2) {
+            else if (((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga') || temp2) && !brSmallOfficial) {
                 /* agar.io standard server: hardcoded 14142 (delt.io and Raga.pw have the agar.io keys
                  * but send their own border, read as the generic private servers' below) */
                 this.mapSize = 14142;
@@ -222,7 +225,7 @@
              */
             var isFullPacket = LM.isLegendWorld ||
                 ((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga')
-                    ? (!this.mapOffsetFixed && pWidth > 14000 && pHeight > 14000)
+                    ? (!this.mapOffsetFixed && ((pWidth > 14000 && pHeight > 14000) || brSmallOfficial))
                     : (isGenericPrivate ||
                         (pWidth > 6000 && pHeight > 6000) ||
                         (pWidth >= (this.mapSize - 500))));

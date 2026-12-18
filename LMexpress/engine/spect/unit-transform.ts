@@ -666,7 +666,9 @@
             var pWidth = right - left;
             var pHeight = bottom - top;
             if (this.mapOffsetFixed) return;
-            var fullMap = pWidth > 14000 && pHeight > 14000;
+            var brTileSmall = !this.player && this.tile != null && legendmod.gameMode === ':battleroyale' &&
+                !(pWidth > 14000 && pHeight > 14000) && pWidth >= 5000 && pHeight >= 5000;
+            var fullMap = (pWidth > 14000 && pHeight > 14000) || brTileSmall;
             var official = this.integrity && !legendmod.isLegendWorld && legendmod.serverType !== 'deltio';
             if (official && !fullMap) return;
             /* main border not known yet (server switch: the main waits for its old socket while this
@@ -679,7 +681,8 @@
             }
             this._lmPendingBorder = null;
 
-            this.mapSize = (official || fullMap) ? 14142 : pWidth;
+            var scaledStd = official && !brTileSmall;
+            this.mapSize = (scaledStd || (!brTileSmall && fullMap)) ? 14142 : Math.max(pWidth, pHeight);
             this.mapOffset = this.mapSize / 2;
             /* C = the exact centre of the full border on every server (mapOffsetX = -C).
              * On agar.io this was mapOffset - right like the main client's mapOffsetX:
@@ -689,8 +692,8 @@
             this.mapOffsetX = -(left + right) / 2;
             this.mapOffsetY = -(top + bottom) / 2;
             /* k: agar.io scales every connection per axis; the full border spans the whole map */
-            this._lmKX = official ? LM_WORLD_SIZE / pWidth : 1;
-            this._lmKY = official ? LM_WORLD_SIZE / pHeight : 1;
+            this._lmKX = scaledStd ? LM_WORLD_SIZE / pWidth : 1;
+            this._lmKY = scaledStd ? LM_WORLD_SIZE / pHeight : 1;
             this.mapMinX = left;
             this.mapMinY = top;
             this.mapMaxX = right;
