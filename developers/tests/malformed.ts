@@ -1014,17 +1014,18 @@ compressedLimits('');
     {
         let cfg: Record<string, unknown> = { playerDotRadius: 7, dangerAreaFillColor: 'red' };
         const vars: Record<string, string> = {};
-        let phaseFn: ((e: { detail: unknown }) => void) | null = null, banner: { id: string; style: Record<string, string>; innerHTML: string } | null = null;
+        let phaseFn: ((e: { detail: unknown }) => void) | null = null, banner: { id: string; style: Record<string, string>; innerHTML: string; textContent: string; dataset: Record<string, string>; setAttribute(n: string, v: string): void; removeAttribute(n: string): void } | null = null;
         const vc = ui('ui/visual-config.js', {
             getAgarMinimapSetting: (k: string, d: unknown) => (k in cfg ? cfg[k] : d),
             parseAgarRgbaColor: (raw: unknown) => ({ valid: true, css: String(raw) }),
-            legendmod: { gameMode: ':battleroyale' },
+            lmT: (k: string) => k,
+            legendmod: { serverType: 'agario', isLegendWorld: false, gameMode: ':battleroyale' },
             document: {
                 documentElement: { style: { setProperty: (n: string, v: string) => { vars[n] = v; }, removeProperty: (n: string) => { delete vars[n]; } } },
                 addEventListener: (_n: string, fn: (e: { detail: unknown }) => void) => { phaseFn = fn; },
                 getElementById: () => banner,
-                createElement: () => ({ id: '', style: {}, innerHTML: '' }),
-                body: { appendChild: (b: { id: string; style: Record<string, string>; innerHTML: string }) => { banner = b; } }
+                createElement: () => ({ id: '', style: {}, innerHTML: '', textContent: '', dataset: {}, setAttribute() { }, removeAttribute() { } }),
+                body: { appendChild: (b: { id: string; style: Record<string, string>; innerHTML: string; textContent: string; dataset: Record<string, string>; setAttribute(n: string, v: string): void; removeAttribute(n: string): void }) => { banner = b; } }
             }
         });
         const radiusFirst = vars['--lm-agar-minimap-player-dot-radius'];

@@ -1016,12 +1016,13 @@ compressedLimits('');
         const vc = ui('ui/visual-config.js', {
             getAgarMinimapSetting: (k, d) => (k in cfg ? cfg[k] : d),
             parseAgarRgbaColor: (raw) => ({ valid: true, css: String(raw) }),
-            legendmod: { gameMode: ':battleroyale' },
+            lmT: (k) => k,
+            legendmod: { serverType: 'agario', isLegendWorld: false, gameMode: ':battleroyale' },
             document: {
                 documentElement: { style: { setProperty: (n, v) => { vars[n] = v; }, removeProperty: (n) => { delete vars[n]; } } },
                 addEventListener: (_n, fn) => { phaseFn = fn; },
                 getElementById: () => banner,
-                createElement: () => ({ id: '', style: {}, innerHTML: '' }),
+                createElement: () => ({ id: '', style: {}, innerHTML: '', textContent: '', dataset: {}, setAttribute() { }, removeAttribute() { } }),
                 body: { appendChild: (b) => { banner = b; } }
             }
         });
