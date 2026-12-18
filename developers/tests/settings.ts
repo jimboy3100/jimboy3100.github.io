@@ -1806,6 +1806,40 @@ if (groups.on()) {
             created === null && applied && afterUndo === null && undoLive && overwritten === kept, { created, afterUndo, overwritten });
         ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
     }
+    /* #276 A5-PERSIST-10: another tab's newer stored Undo copy is neither put back from this menu's old copy nor removed
+     * (the button follows the newer one); A5-PERSIST-11: a refused removal of the used copy keeps it and the button and
+     * is told, the next Undo removes it */
+    {
+        const oldT = ctx.toastr, oldLmT = ctx.lmT, warned: string[] = [];
+        ctx.toastr = { warning: (t: string) => warned.push(t), info() { }, success() { } };
+        ctx.lmT = (k: string) => k;
+        S.showGrid = g0; S.macroFeeding = m0;
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+        row.handlers[0].call({ _preset: 't' });
+        const peer = J({ macroFeeding: 4 }), gMid = S.showGrid;
+        ctx.localStorage.setItem('lmPresetUndo', peer);
+        undo.handlers[0].call({});
+        const stale = { kept: ctx.localStorage.getItem('lmPresetUndo') === peer, untouched: S.showGrid === gMid, shown: undo.shown };
+        S.showGrid = g0; S.macroFeeding = m0;
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+        row.handlers[0].call({ _preset: 't' });
+        const copy = ctx.localStorage.getItem('lmPresetUndo'), ls = ctx.localStorage as { removeItem(k: string): void }, rm0 = ls.removeItem;
+        ls.removeItem = (k: string) => { if (k === 'lmPresetUndo') throw new Error('refused'); rm0.call(ls, k); };
+        try { undo.handlers[0].call({}); } finally { ls.removeItem = rm0; }
+        const refused = { back: S.showGrid === g0, kept: ctx.localStorage.getItem('lmPresetUndo') === copy && copy !== null, shown: undo.shown, told: warned.length >= 1 };
+        undo.handlers[0].call({});
+        const retried = { gone: ctx.localStorage.getItem('lmPresetUndo') === null, hidden: undo.shown === false };
+        /* #276 A5-PERSIST-22: a refused Undo copy: the preset is not applied (its confirmation promised Undo), told */
+        warned.length = 0;
+        const ls2 = ctx.localStorage as { setItem(k: string, v: string): void }, set0 = ls2.setItem;
+        ls2.setItem = (k: string, v: string) => { if (k === 'lmPresetUndo') throw new Error('refused'); set0.call(ls2, k, v); };
+        try { row.handlers[0].call({ _preset: 't' }); } finally { ls2.setItem = set0; }
+        const noCopy = { notApplied: S.showGrid === g0 && S.macroFeeding === m0, none: ctx.localStorage.getItem('lmPresetUndo') === null, hidden: undo.shown === false, told: warned.length === 1 };
+        ctx.toastr = oldT; ctx.lmT = oldLmT;
+        check('#276 A5-PERSIST-10/11: Undo preset leaves another tab\'s newer copy (not put back, not removed); a refused removal keeps the copy and the button and is told, the next Undo removes it; A5-PERSIST-22: a refused Undo copy keeps the preset from applying (told)',
+            stale.kept && stale.untouched && stale.shown === true && refused.back && refused.kept && refused.shown === true && refused.told && retried.gone && retried.hidden && Object.values(noCopy).every(Boolean), J({ stale, refused, retried, noCopy, warned }));
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+    }
     S.showGrid = g0; S.macroFeeding = m0; app2.saveSettings = realSave; realSave.call(app2, S, 'ogarioSettings');
     ctx.$ = old$; ctx.document = oldDoc; delete app2.lmPresets['t'];
 }
@@ -3447,7 +3481,7 @@ if (groups.on()) {
     {
         const imp = (o: Record<string, unknown>): string => {
             app2.setSettings('cellPhysicsMode', 'liquid');
-            /* as importSettings folds it once (lmFoldLegacySettings) and _lmImportLive applies it: each key
+            /* as importSettings folds it once (lmFoldLegacySettings) and the import applies it: each key
              * of the set through setSettings, in its order (#266 FX-SET-02: no second fold of the import) */
             const sv = lfold(o);
             Object.keys(sv).forEach((k) => app2.setSettings(k, sv[k]));
@@ -5181,7 +5215,7 @@ if (groups.on()) {
         const x = profileOpen();
         x.w['location'] = { reload() { x.w['reloaded'] = true; } };
         const src = _lmReadSource('LMexpress/engine/core/app/app-menu.js'), symbols = sourceAst.symbols(src,'app-menu.js');
-        x.run("Object.assign(application,({"+symbols.symbol('_lmResetStoredSettings')+","+symbols.symbol('restoreSettings')+"})); LM.settings.syncV2ResetStored=lmSyncV2ResetStored; LM.settings.syncNoteReset=()=>{throw Error('legacy stamp used')}; LM.settings.syncNoteThemeReset=LM.settings.syncNoteReset;");
+        x.run("Object.assign(application,({"+symbols.symbol('_lmResetStoredSettings')+","+symbols.symbol('restoreSettings')+"})); LM.settings.syncV2ResetStored=lmSyncV2ResetStored;");
         return x;
     };
     const x = resetOpen();
@@ -5394,6 +5428,83 @@ if (groups.on()) {
     check('#301 history live effect failure reloads committed state without an unversioned rollback',
         liveFailureOk && hist.run('window._testReloaded') === true && liveFailureSnap.sections['lmSettingsHistory'] === null &&
         settings(liveFailureSnap)['customSkins'] === true && meta(liveFailureSnap).rows['settings.customSkins']?.value === 'true');
+    /* #309: the history restore on the versioned owner (the unversioned path these checks covered is gone): the fits and drops
+     * of a restore, damaged entries, duplicate ids, a refused read, the load migrations of restored hotkeys */
+    {
+        const hxEntryBytes = physical.getItem('lmStore');
+        const hx = open();
+        hx.run("Settings.lmThemeApply=function(){}");
+        hx.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
+        hx.run("LM.settings.syncV2CommitHistory=lmSyncV2CommitHistory");
+        const put = (k: string, v: unknown) => hx.run("lmStore.setItem(" + J(k) + "," + J(J(v)) + ");lmStore.flush()");
+        const sect = (k: string): string | null => hx.snap().sections[k] ?? null;
+        const putHk = (map: Record<string, string>): boolean => hx.run("for (var _k of ['hk-feed','hk-screenshotMode','hk-showHUD','hk-split']) hotkeysCommand[_k]={}; for (var _o in hotkeys) delete hotkeys[_o]; Object.assign(hotkeys," + J(map) + "); lmBagTouch('ogarioHotkeys'); hotkeysSetup._lmCommitBindings()") === true;
+        /* the bindings without the two chat / spectate keys the owner always keeps beside them, in a fixed order */
+        const sortedJ = (o: unknown) => J(Object.entries((o || {}) as Record<string, unknown>).filter((e) => e[0].indexOf('spec-') !== 0).sort((x, y) => x[0] < y[0] ? -1 : 1));
+        const now = Date.now(), hudDefault = hx.run("LM_THEME_DEFAULTS['hudScale']");
+        type Pv = { bag: string; key: string; from: unknown; to: unknown }[] | null;
+        hx.run("lmThemeWrite('borderGlowSize',10); Settings.saveThemeSettings()");
+        putHk({ Q: 'hk-split' });
+        put('lmSettingsHistory', [
+            { id: 'h0', t: now, bag: 'ogarioHotkeys', diff: { Q: [{ bad: 1 }, 'hk-split'], W: ['hk-feed', null] } },
+            { id: 'h1', t: now - 5000, bag: 'ogarioThemeSettings', diff: { borderGlowSize: [100, 10], hudScale: ['x', hudDefault] } }
+        ]);
+        const histRaw = sect('lmSettingsHistory');
+        const pv = (hx.run("LM.settings.previewRollback('h1')") || []) as NonNullable<Pv>;
+        const pvKeys = pv.map((c) => c.bag + ':' + c.key + '=' + J(c.from) + '>' + J(c.to)).sort();
+        check('#309 history preview: the changes Restore would make (a binding that is no command name unbound, a bound one, border glow fitted 100 -> 40), nothing written',
+            J(pvKeys) === J(['ogarioHotkeys:Q="hk-split">null', 'ogarioHotkeys:W=null>"hk-feed"', 'ogarioThemeSettings:borderGlowSize=10>40']) &&
+            sect('lmSettingsHistory') === histRaw && sortedJ(JSON.parse(sect('ogarioHotkeys') || '{}')) === sortedJ({ Q: 'hk-split' }) && hx.run("LM.settings.previewRollback('nope')") === null, J(pvKeys));
+        const rolled = hx.run("LM.settings.rollbackHistory('h1')") === true;
+        const storedT = theme(hx.snap());
+        check('#309 history Restore: a theme value is fitted to its range as the load does (border glow 100 -> 40), an unusable one is the default',
+            rolled && storedT['borderGlowSize'] === 40 && (storedT['hudScale'] === undefined || storedT['hudScale'] === hudDefault), J([storedT['borderGlowSize'], storedT['hudScale']]));
+        check('#309 history Restore: a hotkey binding that is not a command name is left out, the others come back (stored and live)',
+            sortedJ(JSON.parse(sect('ogarioHotkeys') || '{}')) === sortedJ({ W: 'hk-feed' }) && sortedJ(JSON.parse(hx.run('JSON.stringify(hotkeys)') as string)) === sortedJ({ W: 'hk-feed' }), J([sect('ogarioHotkeys'), hx.run('JSON.stringify(hotkeys)')]));
+        /* a change that is no [before, after] pair (null, a number) is left out, an older entry still restores */
+        put('lmSettingsHistory', [
+            { id: 'd0', t: now, bag: 'ogarioHotkeys', diff: { E: null, R: 5 } },
+            { id: 'd1', t: now - 1000, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', null] } }
+        ]);
+        let dErr = '', dPv: Pv = null, dRb: unknown = false;
+        try { dPv = hx.run("LM.settings.previewRollback('d1')") as Pv; dRb = hx.run("LM.settings.rollbackHistory('d1')"); } catch (e) { dErr = String(e); }
+        check('#309 history: a damaged change (no [before, after] pair) is left out; Restore of an older entry previews and restores',
+            !dErr && J(dPv) === J([{ bag: 'ogarioHotkeys', key: 'Q', from: null, to: 'hk-split' }]) && dRb === true &&
+            sortedJ(JSON.parse(sect('ogarioHotkeys') || '{}')) === sortedJ({ W: 'hk-feed', Q: 'hk-split' }), J([dErr, dPv, dRb, sect('ogarioHotkeys')]));
+        /* A5-PERSIST-15: a change that is an array of another length is left out ([] read as "before: none" took the setting back to its default) */
+        put('lmSettingsHistory', [
+            { id: 'p0', t: now, bag: 'ogarioHotkeys', diff: { W: [], Q: ['a', 'b', 'c'] } },
+            { id: 'p1', t: now - 1000, bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } }
+        ]);
+        const shapePv = hx.run("LM.settings.previewRollback('p1')") as Pv;
+        const shape = J(shapePv) === J([{ bag: 'ogarioHotkeys', key: 'Q', from: 'hk-split', to: 'hk-feed' }]);
+        /* A5-PERSIST-25: an id two entries share names no restore */
+        put('lmSettingsHistory', [
+            { id: 'x', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', 'hk-feed'] } },
+            { id: 'x', t: now - 5, bag: 'ogarioHotkeys', diff: { W: [null, 'hk-feed'] } }
+        ]);
+        const hkBefore = sect('ogarioHotkeys');
+        const dupRefused = hx.run("LM.settings.previewRollback('x')") === null && hx.run("LM.settings.rollbackHistory('x')") === false && sect('ogarioHotkeys') === hkBefore;
+        /* A5-PERSIST-06: a refused read of the history records nothing and keeps the stored entries */
+        const priorHist = [{ id: 'prior', t: now - 9000, bag: 'ogarioThemeSettings', diff: { mainColor: ['#111111', '#222222'] } }];
+        put('lmSettingsHistory', priorHist);
+        const keptBefore = sect('lmSettingsHistory');
+        hx.run("var _lmHistGet=lmStore.getItem; lmStore.getItem=function(k){if(k==='lmSettingsHistory')throw new Error('SecurityError');return _lmHistGet.apply(lmStore,arguments)}; " +
+            "try{LM.settings.recordHistory('ogarioThemeSettings',{mainColor:'#333333'},false,{mainColor:'#222222'})}finally{lmStore.getItem=_lmHistGet}");
+        const readKept = sect('lmSettingsHistory') === keptBefore;
+        check('#309 A5-PERSIST-15/25/06: a history change of another length is left out; an id two entries share names no restore; a refused history read keeps the stored entries',
+            shape && dupRefused && readKept, J({ shapePv, dupRefused, readKept, hist: sect('lmSettingsHistory') }));
+        /* a restored entry of an older version: the live bindings get the load migrations (a merged command's key moves, an old key name is renamed) */
+        hx.run(mainAst.symbol('lmRenameOldHotkeys'));
+        putHk({ Q: 'hk-split' });
+        put('lmSettingsHistory', [{ id: 'm1', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-screenshotMode', 'hk-split'], p: ['hk-feed', null] } }]);
+        const migOk = hx.run("LM.settings.rollbackHistory('m1')") === true;
+        const migLive = hx.run('JSON.stringify(hotkeys)') as string;
+        check('#309 history restore: the restored bindings get the load migrations (a merged command\'s key moves, an old key name is renamed), stored and live',
+            migOk && sortedJ(JSON.parse(migLive)) === sortedJ({ Q: 'hk-showHUD', F1: 'hk-feed' }) && sortedJ(JSON.parse(sect('ogarioHotkeys') || '{}')) === sortedJ({ Q: 'hk-showHUD', F1: 'hk-feed' }),
+            J({ migOk, migLive, stored: sect('ogarioHotkeys') }));
+        if (hxEntryBytes === null) physical.removeItem('lmStore'); else physical.setItem('lmStore', hxEntryBytes);
+    }
     /* #301 Stage 10b: isolated durable gameplay-row import owner (not UI-installed). */
     const gi = open();
     gi.set('customSkins', true); gi.set('fpsLimit', 90); gi.set('cursorTracking', true);
@@ -5866,6 +5977,19 @@ if (groups.on()) {
             cFailRes?.applied === false && cFail.run('hotkeysSetup._lmCommandsReadBlocked') === true &&
             JSON.parse(cFail.snap().sections['ogarioCommands'] || '{}').comm1 === 'Hold line' &&
             physical.getItem('lmStore') === cFailBytes);
+        /* a stale tab shows the newly committed full command map, including a peer deletion, and keeps a future local command */
+        const cPeer = open();
+        const peerDeletion = cPeer.run("var _peer=lmStore.syncV2Snapshot(),_cmds=JSON.parse(_peer.sections.ogarioCommands);delete _cmds.comm3;_cmds.comm51='Future version';lmSyncV2CommitLocal(_peer,{ogarioCommands:JSON.stringify(_cmds)},[],undefined,['commands.comm3'])") === true;
+        const cPeerSnap = cPeer.snap();
+        cImp.run("lmSyncV2ImportCommandsWithLive(application,hotkeysSetup,{comm4:'New command',comm51:'Must not replace future version'})");
+        const cAfterPeer = cImp.snap();
+        check('#309 command import respects a peer deletion in live commands and preserves its exact tombstone',
+            peerDeletion && cImp.run('chatCommand.comm3') === 'Default 3' && cImp.run('_testCommandInput.comm3') === 'Default 3' &&
+            !Object.prototype.hasOwnProperty.call(JSON.parse(cAfterPeer.sections['ogarioCommands'] || '{}'), 'comm3') &&
+            J(meta(cAfterPeer).rows['commands.comm3']) === J(meta(cPeerSnap).rows['commands.comm3']),
+            J({ peerDeletion, live: cImp.run('chatCommand.comm3'), row: meta(cAfterPeer).rows['commands.comm3'] }));
+        check('#309 command import preserves future local command keys without accepting imported unknown keys',
+            JSON.parse(cAfterPeer.sections['ogarioCommands'] || '{}').comm51 === 'Future version');
 
         const lf = open();
         const lfGPlan = lf.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot(),{fpsLimit:75},{legendSettings:{SHOSHOBtn:'true'}})");
@@ -6073,6 +6197,29 @@ if (groups.on()) {
                 bun.run('_bunHudAd') === 1 && bun.run('_bunDone[0][0].includes("lmGamepad")') === true &&
                 bun.run('_bunHist.length') === 3,
                 J({ lang: bunAfter.sections['languagemod'], langRow: meta(bunAfter).rows['locale.language'], nick: bun.run("lmStore.getItem('previousnickname')"), bunTheme, bunInfos: bun.run('_bunInfos'), customSkins: bunSet['customSkins'], rb: bunSet['renderBackend'], sc: bunSet['showShortcuts'], pn: bunSet['profileNumber'], fps: bunSet['fpsLimit'], _bunRb: bun.run('_bunRb'), profLen: JSON.parse(bunAfter.sections['ogarioPlayerProfiles'] || '[]').length, slots: bunAfter.sections['lmMbProfileSlots'], sel: bunAfter.sections['ogarioSelectedProfile'], oldSel: bunAfter.sections['ogarioSelectedOldProfile'], hkKnown: bunAfter.sections['ogarioHotkeysKnown'], cmd0: bun.run('chatCommand.comm0'), scale: bunAfter.sections['scale_setting'], bunPrac, bunHad, _bunHudAd: bun.run('_bunHudAd'), _bunDone: bun.run('_bunDone'), _bunHist: bun.run('_bunHist') }));
+
+            /* #203 acceptance 1 on the versioned owner: the four Show Shortcuts / Show Everything combinations through the real export and
+             * import (an older save's opposite values are replaced by the file's) */
+            bun.run("var _bunPrevJq=window.$; window._bunExp={text:''}; window.$=function(x){" +
+                "if(x==='#export-settings')return{val:function(v){if(arguments.length){_bunExp.text=v;return this}return _bunExp.text}}; " +
+                "if(typeof x==='string'&&x.indexOf('#export-')===0)return{prop:function(){return x==='#export-ogarioSettings'}}; " +
+                "return _bunPrevJq.apply(this,arguments)}");
+            bun.run("application.setShortcutsRow=function(){}; application.setShowEverything=function(){}");
+            const rtRes: Record<string, unknown> = {};
+            let rtOk = true;
+            for (const [sc, se] of [[true, true], [true, false], [false, true], [false, false]] as Array<[boolean, boolean]>) {
+                bun.set('showShortcuts', sc); bun.set('showEverything', se); bun.save();
+                bun.run("application.exportSettings()");
+                const rtText = bun.run('_bunExp.text') as string;
+                const rtExp = ((JSON.parse(rtText || '{}') as { ogarioSettings?: Record<string, unknown> }).ogarioSettings) || {};
+                bun.set('showShortcuts', !sc); bun.set('showEverything', !se); bun.save();
+                bun.run("window._bunChecks={}; window._bunImport=JSON.parse(" + J(rtText) + "); application.importSettings()");
+                const rtAfter = settings(bun.snap());
+                rtRes[String(sc) + '/' + String(se)] = { exp: [rtExp['showShortcuts'], rtExp['showEverything']], after: [rtAfter['showShortcuts'], rtAfter['showEverything']] };
+                rtOk = rtOk && rtExp['showShortcuts'] === sc && rtExp['showEverything'] === se && rtAfter['showShortcuts'] === sc && rtAfter['showEverything'] === se;
+            }
+            bun.run("window.$=_bunPrevJq");
+            check('#203 acceptance 1: the four Show Shortcuts / Show Everything combinations survive the export / import round trip (real exportSettings, importSettings)', rtOk, J(rtRes));
 
             bun.run("window._bunChecks={ogarioThemeSettings:false}; window._bunWarns=[]; window._bunImport=" + J({
                 ogarioThemeSettings: { mainColor: '#999999' },
@@ -10605,7 +10752,7 @@ if (groups.on()) {
     st.setItem('ogarioSettings', J({ showGrid: true }));
     if (!rctx['lmStoreRules']) rctx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rctx, { filename: 'settings-io.js' });
-    const ls = (rctx['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void; syncNoteReset(): void } }).settings;
+    const ls = (rctx['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void } }).settings;
     const rev = (): number => (JSON.parse(st.getItem('_lmSyncMeta') || '{"updatedAt":0}') as { updatedAt: number }).updatedAt;
     const live = (): RFrame[] => frames.filter((f) => !f.removed);
     const say = (f: RFrame, msg: Record<string, unknown>) => {
@@ -10654,15 +10801,9 @@ if (groups.on()) {
     const again = live().length === 3;
     live().forEach((f) => say(f, { type: 'ready', updatedAt: 0 }));
     live().forEach((f) => say(f, { type: 'ack' }));
-    /* reset: stamped only while sync is on */
-    const r1 = rev();
-    S['settingsAutoSync'] = false;
-    ls.syncNoteReset();
-    const resetOff = rev() === r1;
     S['settingsAutoSync'] = true;
-    ls.syncNoteReset();
-    check('#210 SET-R05/R06 sync switched off during the resumed pull writes nothing and a new pull starts when on again; Restore defaults is stamped as the newest change only with sync on',
-        offEnded && again && resetOff && rev() > r1, J({ offEnded, again, resetOff, r1, rev: rev() }));
+    check('#210 SET-R05 sync switched off during the resumed pull writes nothing and a new pull starts when on again',
+        offEnded && again, J({ offEnded, again }));
     /* pass 3: switched on while the page has no body (its frames need one): no endless start-again (the
      * exchange ended at once as interrupted and initAutoSync started it again, until the stack overflowed);
      * while the page loads, one start at DOMContentLoaded, however often it was asked */
@@ -10741,14 +10882,7 @@ if (groups.on()) {
         /* SET-R06 reset */
         st.setItem('ogarioSettings', J({ settingsAutoSync: false, a: 4 }));
         st.removeItem('ogarioSettings');
-        const rs2 = rev();
-        S['settingsAutoSync'] = false;
-        ls.syncNoteReset();
-        const optOut = st.getItem('ogarioSettings') === J({ settingsAutoSync: false }) && rev() === rs2;
-        st.removeItem('ogarioSettings');
         S['settingsAutoSync'] = true;
-        ls.syncNoteReset();
-        const stamped = rev() > rs2;
         let saves = 0;
         rctx['application'] = { saveSettings(o: unknown, n: string) { saves++; st.setItem(n, J({ settingsAutoSync: true, a: 0 })); return o === S ? undefined : false; } };
         ls.syncPushNow(true);
@@ -10760,8 +10894,8 @@ if (groups.on()) {
         }));
         pr.forEach((f) => say(f, { type: 'ack' }));
         delete rctx['application'];
-        check('#210 SET-R06 reset with sync off keeps the opt-out (only settingsAutoSync:false stored, nothing stamped); with sync on it is stamped and the first copy sent stores and carries the default settings',
-            optOut && stamped && saves === 1 && sentDefaults, J({ optOut, stamped, saves, sentDefaults }));
+        check('#210 SET-R06 with sync on the first copy sent stores and carries the default settings',
+            saves === 1 && sentDefaults, J({ saves, sentDefaults }));
     }
     /* sync off at load, switched on in this page for the first time: also a pull at once with the switch's own
      * save held (it was the start's pull 1.5 s later, after that save was stamped and pushed over a newer copy) */
@@ -10814,7 +10948,7 @@ if (groups.on()) {
     /* review 7650898827: SET-R13 the start's pull is the held, single, cancellable pull of a switch-on; SET-R14 a pulled
      * copy the storage refused is never followed by a newer stamp or push, and a later pull stores it with the values
      * saved here meanwhile; SET-R15 a refused reset stamp or opt-out takes the reset back (below) */
-    const failSet = new Set<string>(), rv210: Record<string, boolean> = {};
+    const failSet = new Set<string>();
     const freshIo = (S3: Record<string, unknown>, readyState: string) => {
         const base = makeStorage();
         const st3 = { getItem: base.getItem, removeItem: base.removeItem, _map: base._map,
@@ -10843,7 +10977,7 @@ if (groups.on()) {
         st3.setItem('ogarioThemeSettings', J({ a: 1 }));
         if (!c3['lmStoreRules']) c3['lmStoreRules'] = testHelpers.realStoreRules();
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c3, { filename: 'settings-io.js' });
-        const io = (c3['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void; syncNoteReset(): boolean } }).settings;
+        const io = (c3['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void } }).settings;
         return {
             io, st: st3, timers: timers3, loads, c: c3,
             rev: (): number => (JSON.parse(st3.getItem('_lmSyncMeta') || '{"updatedAt":0}') as { updatedAt: number }).updatedAt,
@@ -10946,28 +11080,6 @@ if (groups.on()) {
         const sentAfter = d.rev() > 100 && d.timers.length === 1;
         check('#210 SET-R14 a pulled copy the storage refused (two newer peers) is not stamped, sent or followed by a push; a later save pulls first; once the storage takes it, the values saved here meanwhile stay and the push follows',
             notPromoted && pullFirst && stillWaiting && stored && sentAfter, J({ notPromoted, pullFirst, stillWaiting, stored, sentAfter, rev: d.rev(), lang: d.st.getItem('languagemod') }));
-        /* SET-R15 the reset's sync part refused: syncNoteReset says so (opt-out with sync off, revision with sync on) */
-        const e = freshIo({ settingsAutoSync: false }, 'complete');
-        failSet.add('ogarioSettings');
-        const optOutRefused = e.io.syncNoteReset() === false;
-        failSet.clear();
-        const optOutOk = e.io.syncNoteReset() === true && e.st.getItem('ogarioSettings') === J({ settingsAutoSync: false });
-        (e.c['defaultmapsettings'] as Record<string, unknown>)['settingsAutoSync'] = true;
-        failSet.add('_lmSyncMeta');
-        const stampRefused = e.io.syncNoteReset() === false && e.rev() === 50;
-        failSet.clear();
-        rv210['r15io'] = optOutRefused && optOutOk && stampRefused;
-        /* #276 A5-PERSIST-13: Restore theme with sync on stores an empty theme and stamps it (a removed theme was sent as
-         * nothing and the peer's old copy came back); sync off changes nothing; a refused stamp removes it again */
-        const t = freshIo({ settingsAutoSync: false }, 'complete'), tio = t.io as unknown as { syncNoteThemeReset(): boolean };
-        t.st.removeItem('ogarioThemeSettings');
-        const tOff = tio.syncNoteThemeReset() === true && t.st.getItem('ogarioThemeSettings') === null && t.rev() === 50;
-        (t.c['defaultmapsettings'] as Record<string, unknown>)['settingsAutoSync'] = true;
-        failSet.add('_lmSyncMeta');
-        const tRefused = tio.syncNoteThemeReset() === false && t.st.getItem('ogarioThemeSettings') === null && t.rev() === 50;
-        failSet.clear();
-        const tOn = tio.syncNoteThemeReset() === true && t.st.getItem('ogarioThemeSettings') === '{}' && t.rev() > 50;
-        rv210['t13io'] = tOff && tRefused && tOn;
     }
     /* review 7657327246: SET-R16 a copy without the settings a reset needs is never sent (a push, the copy a pull sends an
      * older peer) and goes once they can be stored; a refused stamp sends nothing. SET-R17 an ack below the revision sent

@@ -6,7 +6,7 @@ type LmProfilePartitionStage = (next: LmPlayerProfile[], extra: LmPlayerProfile[
  * keep on `this` that app.d.ts, app-core.d.ts and multibox.d.ts do not declare already (interfaces
  * merge; a member is declared in one place only). */
 
-/* the setters an import runs after a setting changed (_lmImportLive AFTER) and the setting a
+/* the setters an import runs after a setting changed and the setting a
  * preset button runs after its values (setMenu presets) */
 type LmAppSetter = 'setStreamMode' | 'setHideSkinUrl' | 'setShowQuickMenu' | 'setShowQuickBots' | 'setShowSkinsPanel' | 'setHideChat';
 /* the method a slider or a text box runs after its value changed (addSliderBox / addInputBox) */
@@ -24,10 +24,6 @@ interface LmNewBest { mass: boolean; time: boolean; best: { m: number; t: number
 interface LmApplication {
     /* ---- the import and the reset of the settings ---- */
     importSettings(): void;
-    /* v: the parsed import; sel(key): that part was chosen; backup / touched: the storage values
-     * before the import and the keys it wrote; failed: filled with the settings that could not be
-     * applied now. Returns the parts that take effect at the next load. */
-    _lmImportLive(v: LmStoredSettings, sel: (key: string) => boolean, backup: Record<string, string | null>, touched: string[], failed?: string[]): string[];
     _lmImportCommandsLive(committed?: string): void;
     _lmImportProfilesLive(adoptSlots?: boolean, strict?: boolean, foreign?: boolean): boolean;
     _lmImportProfilesPending?: boolean | undefined;

@@ -26,10 +26,9 @@
             this._lmSettingsSaveT = null;
             /* the Legend Mod part of this import, written just before (settings-io.js): the keys it
              * wrote and their old values, rolled back with the rest when the import fails, and the
-             * language it brought, switched to once the import is written, as the plugins of the user
-             * script slots it switched off are stopped then */
+             * user script slots it switched off, whose plugins are stopped once the import is written */
             var _impIo = window.LM && window.LM.settings;
-            /** @type {{ backup: Record<string, string | null>, touched: string[], writtenValues?: Record<string, string | null>, lang?: string | null, off?: number[] } | null} */
+            /** @type {{ backup: Record<string, string | null>, touched: string[], writtenValues?: Record<string, string | null>, off?: number[] } | null} */
             var _impLegend = null;
             var _impAbort = function () {
                 if (_impIo && typeof _impIo.importTx === 'function')
@@ -129,6 +128,7 @@
                 }
                 /* Only the versioned store imports: without its owners nothing is written. */
                 _impAbort();
+                toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
             }
             else
                 _impAbort();
@@ -149,7 +149,7 @@
                 return;
             /* A committed versioned map is the complete durable view, not the
              * incoming partial file. Reset defaults before merging so a peer-deleted
-             * command cannot remain live in a stale tab. Legacy imports keep their old semantics. */
+             * command cannot remain live in a stale tab. */
             if (committed !== undefined)
                 defineChatCommand();
             hotkeysSetup._lmCommandsMerge(stored);

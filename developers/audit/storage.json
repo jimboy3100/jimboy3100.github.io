@@ -2046,7 +2046,7 @@
         "lm-mobile-prefs"
       ],
       "keeps": "theme, hotkeys, commands, profiles, Multibox slots, touch layouts (lm-mobile-layouts), gamepad map, feature data, histories",
-      "note": "lm-mobile-prefs are the Settings > Mobile / Touch rows of the same tab (#198); with sync on the reset is stamped newest (syncNoteReset); all-or-nothing with rollback"
+      "note": "lm-mobile-prefs are the Settings > Mobile / Touch rows of the same tab (#198); with sync on the reset is stamped newest (the versioned reset, lmSyncV2ResetStored); all-or-nothing with rollback"
     },
     {
       "action": "Theme tab: Restore (Settings.restoreThemeSettings)",
@@ -2134,19 +2134,15 @@
           "how": "profile count: profileNumber over the stored record (read in the same transaction), the other stored values kept until the next saveSettings, which writes the same profileNumber"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
-          "how": "import transaction (backup, peer-change check, rollback) then reload; Restore removes it"
-        },
-        {
-          "file": "LMexpress/modules/settings/settings-io.ts",
-          "how": "Settings History restore and the cross-site sync pull: written, then loadSettings / saveSettings rebuild the view from it (a pending save reads the view when it runs, not a copy)"
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "the versioned store: saveSettings (lmSyncV2SaveGameplay); the import (lmSyncV2ImportBundle: backup, peer-change check, rollback) then reload; Restore (lmSyncV2ResetStored); Settings History restore (lmSyncV2CommitHistory) and the cross-site sync pull (lmSyncV2CommitRemote, lmSyncV2CommitLegacyPull): written, then loadSettings / saveSettings rebuild the view from it (a pending save reads the view when it runs, not a copy)"
         },
         {
           "file": "LMexpress/modules/settings/settings-sync-frame.ts",
           "how": "the hub frame: a push of another site, only while this site's own sync is on, coupled with the profiles"
         }
       ],
-      "verdict": "no lost update inside one page: every writer either writes the whole current view or changes a field the view already holds. Two tabs of one site: saveSettings writes the whole view only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the keys this tab changed since then over it (map-settings.ts lmBagText), so the last tab to change a key wins that key and keeps the other tab's (#212). ogarioThemeSettings (saveThemeSettings) and ogarioHotkeys (_lmCommitBindings, per command) save the same way. Keys this version does not know (a newer version's or an older one's) stay in the stored object, also on a save that writes the whole object, unless this tab's load retired them (#212 review); an explicit replacement (Reset, a preset, Undo, an import) is this tab's even where it equals what the tab had (lmBagTouch). The baseline is the exact text the load read (no second read), and a merged save's Settings History step counts from the stored copy it went over (lmBagHistory)."
+      "verdict": "no lost update inside one page: every writer either writes the whole current view (saveSettings, through the versioned store's lmSyncV2SaveGameplay) or changes a field the view already holds. Two tabs of one site: saveSettings writes the whole view only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the keys this tab changed since then over it (map-settings.ts lmBagText), so the last tab to change a key wins that key and keeps the other tab's (#212). ogarioThemeSettings (saveThemeSettings) and ogarioHotkeys (_lmCommitBindings, per command) save the same way. Keys this version does not know (a newer version's or an older one's) stay in the stored object, also on a save that writes the whole object, unless this tab's load retired them (#212 review); an explicit replacement (Reset, a preset, Undo, an import) is this tab's even where it equals what the tab had (lmBagTouch). The baseline is the exact text the load read (no second read), and a merged save's Settings History step counts from the stored copy it went over (lmBagHistory)."
     },
     {
       "key": "ogarioCommands",
@@ -2156,12 +2152,8 @@
           "how": "saveCommands: the chat commands as one object, with every hotkey save; refused while the stored commands were unreadable (_lmCommandsReadBlocked)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
-          "how": "import transaction (backup, rollback), then _lmImportCommandsLive reads them into the running commands"
-        },
-        {
-          "file": "LMexpress/modules/settings/settings-io.ts",
-          "how": "Settings History restore and the cross-site sync pull: written, then _lmImportCommandsLive reads them"
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "the versioned store: the import (lmSyncV2ImportCommands: backup, rollback), Settings History restore (lmSyncV2CommitHistory) and the cross-site sync pull (lmSyncV2CommitRemote): written, then _lmImportCommandsLive reads them into the running commands"
         },
         {
           "file": "LMexpress/modules/settings/settings-sync-frame.ts",
@@ -2192,8 +2184,8 @@
           "how": "savePrefs: the whole preferences object with each control change; nothing replaces preferences whose read failed (lmUtil.lsWritable)"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
-          "how": "import (LM_EXPORT_KEYS, lmImportExtras), then MH.reloadPrefs; the Settings reset removes it"
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras through lmSyncV2ImportLocalExtrasWithLive), then MH.reloadPrefs; the Settings reset (lmSyncV2ResetStored) removes it"
         }
       ],
       "verdict": "Two tabs of one site: savePrefs writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the preferences this tab changed since then over it (map-settings.ts lmBagText, #212). Unknown keys stay as for ogarioSettings (#212 review)."
@@ -2252,8 +2244,8 @@
           "how": "the share code's import (Settings > Mobile / Touch, importFromBox): the decoded layouts, checked per entry by map-settings.ts lmTouchLayoutsFit (a failing code writes nothing), written over the stored ones with the device's named layouts kept (mergeShareLayouts: the code's named ones added first, its current layout, active name, snap and bar place applied; more named layouts together than the editor keeps, map-settings.ts lmTouchNamedKept over LM_TOUCH_MAX_NAMED, refuse the code with misc.editor.maxNamed and write nothing), then LMMobileEditor.reload"
         },
         {
-          "file": "LMexpress/engine/core/app/app-menu.ts",
-          "how": "import (LM_EXPORT_KEYS, lmImportExtras), then ME.reload"
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras through lmSyncV2ImportLocalExtrasWithLive), then ME.reload"
         }
       ],
       "verdict": "Two tabs of one site: save writes the whole store only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and merges per named layout (lmBagText with LMmobile-editor.ts mergeLayouts and map-settings.ts lmBagMergeRows, #212): a named layout this tab changed, added or deleted since then is its own, every other one the stored one (one deleted in another tab stays deleted); each orientation of the current layout, the active name, snap and barBottom by the same rule; a layout saved by name (saveNamed) is this tab's with the active name even when it equals what this tab had; an active name that names no layout after the merge falls back to none, as a read does. A layout this tab deleted stays deleted when an older version's whole save brings it back unchanged (a tombstone in memory for the session, never stored). A gone or damaged store gets this tab's whole store, as before. The share code's import and the settings import replace the store whole, as an import does."
@@ -2374,8 +2366,8 @@
           "how": "only without LMi18n: the Choose Language value"
         },
         {
-          "file": "LMexpress/modules/settings/settings-io.ts",
-          "how": "legendSettings import and sync: through LMi18n (importLanguage)"
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "legendSettings import and sync: lmSyncV2SaveLanguage / lmSyncV2ImportLanguageWithLive, through LMi18n"
         }
       ],
       "verdict": "one scalar, written whole from an explicit choice: no read-modify-write, the last choice wins (as intended); a refused read never saves a fallback"

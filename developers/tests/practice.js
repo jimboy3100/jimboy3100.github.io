@@ -836,7 +836,7 @@ S.SPLIT_MODES.forEach(mode => {
     catch (e) { }
     delete w._lmBotsStop;
     delete w.userBots;
-    /* a live settings import (app-menu.js _lmImportLive) wrote lmPracticeCfg: read again, and the
+    /* a live settings import (syncV2ImportBundle) wrote lmPracticeCfg: read again, and the
      * next Start keeps it instead of writing the old settings back */
     const ls = {};
     w.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } };

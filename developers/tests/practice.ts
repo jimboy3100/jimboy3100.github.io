@@ -914,7 +914,7 @@ S.SPLIT_MODES.forEach(mode => {
     check('practice start: party bots stop as on a server change (' + botStops.join() + ')', botStops.join() === 'true' && w.userBots.isAlive === false);
     try { P.stop(); } catch (e) { }
     delete w._lmBotsStop; delete w.userBots;
-    /* a live settings import (app-menu.js _lmImportLive) wrote lmPracticeCfg: read again, and the
+    /* a live settings import (syncV2ImportBundle) wrote lmPracticeCfg: read again, and the
      * next Start keeps it instead of writing the old settings back */
     const ls: Record<string, string> = {};
     w.localStorage = { getItem: (k: string) => (k in ls ? ls[k] : null), setItem: (k: string, v: string) => { ls[k] = String(v); } };

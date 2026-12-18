@@ -1452,7 +1452,7 @@
             saveNow();
             ui.syncMutes();
         },
-        /* the import (app-menu.js _lmImportLive) after it wrote lmNotificationPrefs */
+        /* the settings import (syncV2ImportBundle) after it wrote lmNotificationPrefs */
         reloadPrefs: function () {
             var ok = tryReloadPrefs();
             try {

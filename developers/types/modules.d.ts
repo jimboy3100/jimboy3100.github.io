@@ -896,13 +896,12 @@ interface LmI18nModule {
     parseOutgoing?: (text: unknown) => { lang: string, body: string } | null; /* a typed "/fr text" line, else null */
 }
 /* LM.settings.importTx (settings/settings-io.js) takes the main import's transaction: the backup of
- * the part it wrote, the keys it touched, the language it switches to (null: unchanged) and the user
+ * the part it wrote, the keys it touched and the user
  * script slots it stops; null when there is none or after a rollback */
 interface LmSettingsImportTx {
     backup: Record<string, string | null>;
     touched: string[];
     writtenValues?: Record<string, string | null>; /* exact values owned by this import, for conditional rollback */
-    lang: string | null;
     off: number[];
 }
 /* a request of cloud-settings.js (#232 ARCH-04): cancel() ends it without its callback (a newer download) */
@@ -1003,7 +1002,6 @@ interface LmSettingsModule {
     parseLegendJSON?: (obj: Record<string, unknown>) => Record<string, unknown>;
     saveLegendJSON?: () => boolean | undefined;
     importSet?: (key: string, value: unknown) => void;
-    importLanguage?: (n: string) => void;
     importTx?: (rollback?: boolean) => LmSettingsImportTx | null;
     importSwitchOff?: (slots: number[]) => void;
     importUserscripts?: (ls: Record<string, unknown>) => void;
@@ -1037,11 +1035,6 @@ interface LmSettingsModule {
         { applied: boolean; changed: string[]; legacyConflicts: string[]; noop: boolean } | null;
     syncV2CommitLegacyPull?: (remoteSections: Readonly<Record<string, string>>) =>
         { applied: boolean; changed: string[]; noop: boolean } | null;
-    /* Restore default settings: stamps the reset as this site's newest change while sync is on, keeps the opt-out
-     * while it is off (#210 SET-R06); false: the storage refused it (SET-R15) */
-    syncNoteReset?: () => boolean;
-    /* Restore theme (#276 A5-PERSIST-13): with sync on, an empty theme stored and the reset stamped; false: refused */
-    syncNoteThemeReset?: () => boolean;
     _syncHelpers?: {
         isAllowedSyncOrigin: (origin: unknown) => boolean;
         stripSecretsFromSyncBag: (raw: Record<string, string>) => Record<string, string>;

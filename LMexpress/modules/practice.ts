@@ -1013,7 +1013,7 @@
         return null;
     };
     P.config = function () { return S.sanitizeConfig(cfg); };
-    /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
+    /* a settings import wrote lmPracticeCfg (syncV2ImportBundle): read it again, or the next
      * Start writes the old settings back over it; a running session keeps its own until restart() */
     /* after an import: the configuration, and the bests read again at their next use (#212: they are exported) */
     P.reloadCfg = function () { cfg = loadCfg(); storeMem = null; storeHeld = false; if (ses) ses.reloaded = true; ui(); };

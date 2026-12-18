@@ -11,7 +11,7 @@
  * just with copy-pasted code).
  *
  * Exposes on LM.settings:
- *   KEYS, getSafe, parseLegendJSON, saveLegendJSON, importSet, importLanguage
+ *   KEYS, getSafe, parseLegendJSON, saveLegendJSON, importSet
  *
  * Depends on: jQuery ($), LM namespace (_namespace.js),
  *             changeModLanguage (i18n-bridge.js or LMexpress.js)
@@ -149,8 +149,8 @@
      * rolls back both. The language is switched by the main import once it succeeded (importTx hands
  * it over): a rolled-back import leaves the language as it was. The same for the plugins of the
  * user script slots the import switches off (off: stopped by importSwitchOff). */
-    /** @type {{ backup: Record<string, string | null>, touched: string[], written: string[], writtenValues: Record<string, string | null>, lang: string | null, off: number[] } | null} */
-    var tx: { backup: Record<string, string | null>, touched: string[], written: string[], writtenValues: Record<string, string | null>, lang: string | null, off: number[] } | null = null;
+    /** @type {{ backup: Record<string, string | null>, touched: string[], written: string[], writtenValues: Record<string, string | null>, off: number[] } | null} */
+    var tx: { backup: Record<string, string | null>, touched: string[], written: string[], writtenValues: Record<string, string | null>, off: number[] } | null = null;
     /** @param {string} key @param {unknown} value */
     function txSet(key: string, value: unknown) {
         if (tx && !Object.prototype.hasOwnProperty.call(tx.backup, key)) {
@@ -214,23 +214,10 @@
         txSet(key, value);
         if (String(value) === String(before == null ? '' : before)) return;
         if (key === 'languagemod') {
-            if (LM.settings?.syncV2ImportBundle) return;
-            if (tx) tx.lang = String(value); else importLanguage(String(value));
+            /* the versioned import bundle switches the language */
             return;
         }
         if (!IMPORT_LIVE_KEYS[key] && Array.isArray(window._lmImportReload)) window._lmImportReload.push(key);
-    }
-
-    /** @param {string} n */
-    function importLanguage(n: string) {
-        try {
-            if ($('#legendlanguages').length) {
-                $('#legendlanguages').val(n);
-                if (typeof window.changeModLanguage === 'function') window.changeModLanguage(false);
-            } else if (window.LMi18n && typeof window.LMi18n.setLang === 'function') {
-                window.LMi18n.setLang(n);
-            }
-        } catch (e) { }
     }
 
     /* Discord webhooks (lmStoreRules.webhooks): the server link, clan tag and profile are posted there, so a
@@ -359,7 +346,7 @@
          * backup held the values just imported and the language it brings was lost. The import
          * button's timer drops a transaction no main import took (settings-ui.js). */
         if (tx) return true;
-        var t = tx = { backup: {}, touched: [], written: [], writtenValues: Object.create(null), lang: null, off: [] };
+        var t = tx = { backup: {}, touched: [], written: [], writtenValues: Object.create(null), off: [] };
         try {
             if (!json.legendSettings || typeof json.legendSettings !== 'object' || Array.isArray(json.legendSettings)) throw new TypeError('Invalid legendSettings section');
             writeLegend(json.legendSettings);
@@ -388,7 +375,7 @@
         return true;
     }
     /* the main import takes the backup of the part just written (once; null when none), the
-     * language it switches to once it succeeded (null: unchanged) and the user script slots whose
+     * user script slots whose
      * plugins it stops then (importSwitchOff) */
     function importTx(rollback = false) {
         var t = tx;
@@ -403,7 +390,7 @@
             }
             return null;
         }
-        return t ? { backup: t.backup, touched: t.touched, writtenValues: t.writtenValues, lang: t.lang, off: t.off } : null;
+        return t ? { backup: t.backup, touched: t.touched, writtenValues: t.writtenValues, off: t.off } : null;
     }
 
     /** @param {Record<string, unknown>} ls the legendSettings of an imported settings file (JSON; each value checked by importSet) */
@@ -2072,45 +2059,6 @@
             if (_syncPushDeferred) { _syncPushDeferred = false; syncPushNow(false); }
         });
     }
-    /* Restore default settings (app-menu.js restoreSettings), after the stored settings were removed and
-     * before the reload: with sync on, the reset is this site's newest change, so the pull after the
-     * reload does not bring back an older copy of another site; the first copy sent stores and sends the
-     * defaults (syncPushPayload). With sync off nothing is stamped (see initAutoSync).
-     * false (#210 SET-R15): the storage refused the stamp or the opt-out, the reset must not go on */
-    function syncNoteReset(): boolean {
-        if (syncEnabled()) return touchSyncTimestamp();
-        /* #210 SET-R06: sync off: the reset keeps the player's choice to keep this site out of the sync. Without
-         * it the default (on) came back with the reload, unstamped, and the first pull brought back another site's
-         * older settings. Only that one setting is stored; everything else is the default. */
-        if (typeof window === 'undefined' || !window.location || !isAllowedSyncOrigin(window.location.origin)) return true;
-        try {
-            (window.lmStore || window.localStorage).setItem('ogarioSettings', JSON.stringify({ settingsAutoSync: false }));
-            return true;
-        } catch (eKeep) {
-            return false;
-        }
-    }
-
-    /* #276 A5-PERSIST-13: Restore theme (settings-theme.js restoreThemeSettings), after the stored theme was removed and
-     * before the reload: with sync on, the reset is this site's newest change and is sent as an empty theme (all
-     * defaults; the HUD pictures' own keys stay, as a reset leaves them), so neither the pull after the reload nor a
-     * peer keeps the old theme. A removed theme was sent as nothing: the pull brought the peer's old copy back.
-     * false: refused (the stored theme comes back and nothing reloads) */
-    function syncNoteThemeReset(): boolean {
-        if (!syncEnabled()) return true;
-        var store = window.lmStore || window.localStorage;
-        try {
-            store.setItem('ogarioThemeSettings', '{}');
-            if (window.lmStore && !window.lmStore.flush()) throw new Error('Storage refused the theme reset');
-        } catch (eSet) {
-            try { store.removeItem('ogarioThemeSettings'); } catch (eRm) { }
-            return false;
-        }
-        if (touchSyncTimestamp()) return true;
-        try { store.removeItem('ogarioThemeSettings'); } catch (eRm2) { }
-        return false;
-    }
-
     /* ---- namespace registration ---------------------------------------- */
 
     LM.settings.KEYS              = { SIMPLE_KEYS: SIMPLE_KEYS, MAPPED_KEYS: MAPPED_KEYS, SLOT_TYPES: SLOT_TYPES, SLOT_SUFFIXES: SLOT_SUFFIXES };
@@ -2118,7 +2066,6 @@
     LM.settings.parseLegendJSON   = parseLegendJSON;
     LM.settings.saveLegendJSON    = saveLegendJSON;
     LM.settings.importSet         = importSet;
-    LM.settings.importLanguage    = importLanguage;
     LM.settings.importTx          = importTx;
     LM.settings.importSwitchOff   = importSwitchOff;
     LM.settings.importUserscripts = importUserscripts;
@@ -2130,8 +2077,6 @@
     LM.settings.clearHistory      = clearHistory;
     LM.settings.initAutoSync      = initAutoSync;
     LM.settings.syncPushNow       = syncPushNow;
-    LM.settings.syncNoteReset     = syncNoteReset;
-    LM.settings.syncNoteThemeReset = syncNoteThemeReset;
     LM.settings._syncHelpers      = {
         isAllowedSyncOrigin: isAllowedSyncOrigin,
         stripSecretsFromSyncBag: stripSecretsFromSyncBag,
@@ -2152,7 +2097,6 @@
         parseLegendJSONAPI:   parseLegendJSON,
         saveLegendJSONAPI:    saveLegendJSON,
         _lmImportSet:         importSet,
-        _lmImportLanguage:    importLanguage,
         _lmImportUserscripts: importUserscripts,
         _LM_IMPORT_LIVE_KEYS: IMPORT_LIVE_KEYS
     };
