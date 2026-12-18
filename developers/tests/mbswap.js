@@ -1924,7 +1924,7 @@ if (groups.on()) {
                 const nickAt = mSrc.indexOf('        setNick() {'), nickEnd = nickAt < 0 ? -1 : mSrc.indexOf('\n        },\n', nickAt);
                 const setNickSrc = nickEnd < 0 ? null : mSrc.slice(nickAt, nickEnd + 10), loginSrc = block(mSrc, '        login() {'), fancySrc = block(cfgSrc, 'function fancyCount2(');
                 const masterBind = block(mSrc, '$(".btn-play, .btn-play-guest").on("click", function (result) {');
-                const appAt = v4.indexOf('$(document).on("click", ".btn-play-guest", ');
+                const appAt = v4.indexOf('var onPlayClick = function ');
                 const appFn = appAt < 0 ? null : block(v4.slice(v4.indexOf('function () {', appAt)), 'function () {');
                 const appBind = appFn && '$(document).on("click", ".btn-play-guest", ' + appFn;
                 if (!setNickSrc || !loginSrc || !fancySrc || !masterBind || !appBind)

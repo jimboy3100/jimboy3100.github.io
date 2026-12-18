@@ -2969,7 +2969,7 @@ groups.on() && (() => {
 
         /* ws-client sendNick / sendNick2 accepted-connection identity (#72: never read #server-token box) */
         /* sendNick and sendNick2, the end of ws-spawn.js (#80 C1 slice of ws-client.js) */
-        const nickFull = sourceAst.symbols(wsSrc, 'ws-client.js').through('sendNick', 'sendNick2');
+        const nickFull = sourceAst.symbols(wsSrc, 'ws-client.js').through('_lmSkinForJoin', 'sendNick2');
         const testSendNick = (tokenVal: string, viaNick2: boolean, opts?: Record<string, unknown>) => {
             let flushed = 0; const sent: string[] = [];
             const base: Record<string, unknown> = {
@@ -3296,7 +3296,7 @@ groups.on() && (() => {
  * sendNick2, sendFBIDS and closeConnection with stubs (no TypeError reaches the Play button) */
 groups.on() && (() => {
     const { block } = differential;
-    const parts = ['        closeConnection() {\n            /* P1 fix', '        _clearKeepalives() {', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {', '        _lmResetSigHandshake() {', '        _lmClearWorldSpectatePending() {']
+    const parts = ['        closeConnection() {\n            /* P1 fix', '        _clearKeepalives() {', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {', '        _lmResetSigHandshake() {', '        _lmClearWorldSpectatePending() {', '        _lmSkinForJoin() {']
         .map((m) => { const b = block(src, m); if (!b) throw new Error('code not found: ' + m.trim()); return b; });
     interface SpawnLmObj {
         sigOpcodeMap?: Uint8Array | null;

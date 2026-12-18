@@ -2890,7 +2890,7 @@ groups.on() && (() => {
         check('R20-3/4: onClose() reconnects senpa.io / mi.com / garix.io by host or bounded proxy token, never ami.com; a bare ffa.legendmod host is none', txt.senpa && txt.mi && txt.garix && !txt.ami && !txt.ffaBare && txt.ffa && !txt.elQuery, JSON.stringify(txt));
         /* ws-client sendNick / sendNick2 accepted-connection identity (#72: never read #server-token box) */
         /* sendNick and sendNick2, the end of ws-spawn.js (#80 C1 slice of ws-client.js) */
-        const nickFull = sourceAst.symbols(wsSrc, 'ws-client.js').through('sendNick', 'sendNick2');
+        const nickFull = sourceAst.symbols(wsSrc, 'ws-client.js').through('_lmSkinForJoin', 'sendNick2');
         const testSendNick = (tokenVal, viaNick2, opts) => {
             let flushed = 0;
             const sent = [];
@@ -3198,7 +3198,7 @@ groups.on() && (() => {
  * sendNick2, sendFBIDS and closeConnection with stubs (no TypeError reaches the Play button) */
 groups.on() && (() => {
     const { block } = differential;
-    const parts = ['        closeConnection() {\n            /* P1 fix', '        _clearKeepalives() {', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {', '        _lmResetSigHandshake() {', '        _lmClearWorldSpectatePending() {']
+    const parts = ['        closeConnection() {\n            /* P1 fix', '        _clearKeepalives() {', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {', '        _lmResetSigHandshake() {', '        _lmClearWorldSpectatePending() {', '        _lmSkinForJoin() {']
         .map((m) => { const b = block(src, m); if (!b)
         throw new Error('code not found: ' + m.trim()); return b; });
     const mk = (o) => {
