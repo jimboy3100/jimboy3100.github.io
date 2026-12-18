@@ -296,6 +296,7 @@ interface LmApplication {
     /* a line under a nick muteChatUser muted (_lmMutedNicks), never one of your own id */
     isChatNickMuted(id: LmChatUserId | null, nick: string): boolean;
     _lmDisposeChatMedia?(root: unknown): void;
+    _lmTrimChatBox(): void;
     _lmHideChatMedia?(kind: 'video' | 'image'): void;
     _lmRenderingAgileMedia?: boolean;
     /* the chat text as HTML (escaped; an image / video tag or emoticons) */

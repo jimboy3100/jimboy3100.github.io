@@ -122,6 +122,7 @@ function boot(lang) {
     vm.runInContext(sendTr, ctx);
     vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
     vm.runInContext('application._lmChatScope = function ' + mainAst.members('_lmChatScope') + ';', ctx);
+    vm.runInContext('application._lmTrimChatBox = function ' + mainAst.members('_lmTrimChatBox').replace(/^_lmTrimChatBox/, '') + ';', ctx);
     vm.runInContext('application._lmChatRepeatKey = function ' + mainAst.members('_lmChatRepeatKey') + ';', ctx);
     vm.runInContext('application._lmChatRepeat = function ' + repeat + ';', ctx);
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
