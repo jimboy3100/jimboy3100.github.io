@@ -1443,6 +1443,10 @@
       "output": "LMexpress/engine/core/world/cell-labels.js"
     },
     {
+      "source": "LMexpress/engine/core/world/cell-accessory.ts",
+      "output": "LMexpress/engine/core/world/cell-accessory.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/cell-model.ts",
       "output": "LMexpress/engine/core/world/cell-model.js"
     },

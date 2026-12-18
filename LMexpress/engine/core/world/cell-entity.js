@@ -267,7 +267,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this.isPotion = this.isPotion;
     this.drawSpecialSkinDancerEnabled = this.drawSpecialSkinDancerEnabled;
     this._lmNoSplit = this._lmNoSplit;
-    /* the accessories' swing (cell-model.js lmAccessoryFrame, #208) */
+    /* the accessories' swing (cell-accessory.js lmAccessoryFrame, #208) */
     this._lmAcc = this._lmAcc;
     /* the ball's roll of the 3D Graphics (render-pixi-cells.js _lm3dRoll, #222) */
     this._lm3d = this._lm3d;
@@ -287,7 +287,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
             if (this.isPlayerCell && window._lmHooks && window._lmHooks.has('ownCellForgotten'))
                 window._lmHooks.emit('ownCellForgotten', { cell: this });
             /* #208: a new life of the object, also under the same id: its accessories start at rest
-             * (the state object is kept; cell-model.js lmAccessoryFrame starts it again) */
+             * (the state object is kept; cell-accessory.js lmAccessoryFrame starts it again) */
             if (this._lmAcc) {
                 this._lmAcc.id = -1;
                 this._lmAcc.f = -1;

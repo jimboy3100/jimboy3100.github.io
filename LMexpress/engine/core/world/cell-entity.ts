@@ -236,7 +236,7 @@
         this._lmProfileSkin = this._lmProfileSkin; this._lmSrvSkin = this._lmSrvSkin; this.accID = this.accID; this.fbID = this.fbID;
         this.isFriend = this.isFriend; this.imsoloOwnerID = this.imsoloOwnerID; this.isPotion = this.isPotion;
         this.drawSpecialSkinDancerEnabled = this.drawSpecialSkinDancerEnabled; this._lmNoSplit = this._lmNoSplit;
-        /* the accessories' swing (cell-model.js lmAccessoryFrame, #208) */
+        /* the accessories' swing (cell-accessory.js lmAccessoryFrame, #208) */
         this._lmAcc = this._lmAcc;
         /* the ball's roll of the 3D Graphics (render-pixi-cells.js _lm3dRoll, #222) */
         this._lm3d = this._lm3d;
@@ -256,7 +256,7 @@
              * under the same id (mergetimer.js) */
             if (this.isPlayerCell && window._lmHooks && window._lmHooks.has('ownCellForgotten')) window._lmHooks.emit('ownCellForgotten', { cell: this });
             /* #208: a new life of the object, also under the same id: its accessories start at rest
-             * (the state object is kept; cell-model.js lmAccessoryFrame starts it again) */
+             * (the state object is kept; cell-accessory.js lmAccessoryFrame starts it again) */
             if (this._lmAcc) { this._lmAcc.id = -1; this._lmAcc.f = -1; }
             /* #222, #252: a new life of the object starts its ball at its own seeded turn with no roll (render-pixi-cells.js _lm3dRoll, _lm3dSeed) */
             if (this._lm3d) { this._lm3d.id = -1; this._lm3d.f = -1; }

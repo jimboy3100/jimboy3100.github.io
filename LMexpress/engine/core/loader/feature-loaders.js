@@ -90,6 +90,7 @@
         ['_lmCore_cell_jelly', 'world/cell-jelly.js'],
         ['_lmCore_cell_motion', 'world/cell-motion.js'],
         ['_lmCore_cell_labels', 'world/cell-labels.js'],
+        ['_lmCore_cell_accessory', 'world/cell-accessory.js'],
         ['_lmCore_cell_model', 'world/cell-model.js'],
         ['_lmCore_world_reader', 'protocols/world-reader.js'],
         ['_lmCore_opcode_readers', 'protocols/opcode-readers.js'],

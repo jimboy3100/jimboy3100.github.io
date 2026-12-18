@@ -7754,7 +7754,7 @@ function removedBodyChecks(check) {
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)', huge === null && made.length === 0 && reserved.length === 0, JSON.stringify({ huge: !!huge, made, reserved: reserved.length }));
 }
-/* #208 Accessory physics (cell-model.js lmAccessory*): on the real functions and the real
+/* #208 Accessory physics (cell-accessory.js lmAccessory*): on the real functions and the real
  * drawImageSpecialSkin in Node. Off (the setting): no state, the drawing of before (the same drawImage
  * and the same PixiJS suffix attempt). On, with any cell physics (Classic too): a stationary cell's accessories stay at
  * exactly 0, a steady pace with uneven packets and frames swings none; speeding up tilts a hat back and swings a hanging medal back, braking the other way, and
@@ -7763,24 +7763,25 @@ function removedBodyChecks(check) {
  * draws it upright and keeps its slot; at most two slots, a slot not drawn for a frame let go; one state
  * per cell object, the cell's fields untouched; a preview changes nothing. */
 function accessoryChecks(check) {
-    const file = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'cell-model.js');
-    const src = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    const wdir = path.join(root, 'LMexpress', 'engine', 'core', 'world');
+    const src = fs.readFileSync(path.join(wdir, 'cell-accessory.js'), 'utf8').replace(/\r\n/g, '\n');
+    const modelSrc = fs.readFileSync(path.join(wdir, 'cell-model.js'), 'utf8').replace(/\r\n/g, '\n');
     const parts = ['lmAccessorySpecTable', 'lmAccessoryStep', 'lmAccessorySlotFree', 'lmAccessoryFrame', 'lmAccessoryAngle', 'lmAccessoryTilted', 'lmAccessoryPaint'].map((n) => {
         const f = grabFn(src, n);
         if (!f)
-            throw new Error('cell-model.js: function ' + n + ' not found');
+            throw new Error('cell-accessory.js: function ' + n + ' not found');
         return f;
     });
     const vars = ['LM_ACCESSORY_V_FULL', 'LM_ACCESSORY_REST', 'LM_ACCESSORY_BAND', 'LM_ACCESSORY_SPECS'].map((n) => {
         const v = grabVar(src, n);
         if (!v)
-            throw new Error('cell-model.js: var ' + n + ' not found');
+            throw new Error('cell-accessory.js: var ' + n + ' not found');
         return v;
     });
-    const di = src.indexOf('this.drawImageSpecialSkin = function');
+    const di = modelSrc.indexOf('this.drawImageSpecialSkin = function');
     if (di < 0)
         throw new Error('cell-model.js: drawImageSpecialSkin not found');
-    const drawFn = block(src, src.indexOf('function', di));
+    const drawFn = block(modelSrc, modelSrc.indexOf('function', di));
     /* a 2D context that records what is drawn (instanceof CanvasRenderingContext2D) */
     class Ctx2D {
         constructor() {

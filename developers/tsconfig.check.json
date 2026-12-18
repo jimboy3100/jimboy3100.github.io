@@ -160,6 +160,7 @@
     "../LMexpress/engine/core/world/cell-index.ts",
     "../LMexpress/engine/core/world/cell-jelly.ts",
     "../LMexpress/engine/core/world/cell-labels.ts",
+    "../LMexpress/engine/core/world/cell-accessory.ts",
     "../LMexpress/engine/core/world/cell-model.ts",
     "../LMexpress/engine/core/world/cell-motion.ts",
     "../LMexpress/engine/core/world/cell-pool.ts",

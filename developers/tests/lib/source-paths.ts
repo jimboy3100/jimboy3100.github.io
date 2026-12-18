@@ -156,7 +156,7 @@ function joinMbFoodFamily(root: string, owner: string): string {
  * (cell-labels.js), the indexed lists, the pool and the constructor before the window aliases, and
  * each file's prototype block, in load order, at the head of the one prototype block of cell-model.js
  * (the slicers cut quickSwapDelete .. }).call(ogarbasicassembly.prototype) and the like). */
-const CELL_FAMILY = ['cell-index', 'cell-pool', 'cell-entity', 'cell-jelly', 'cell-motion', 'cell-labels'];
+const CELL_FAMILY = ['cell-index', 'cell-pool', 'cell-entity', 'cell-jelly', 'cell-motion', 'cell-labels', 'cell-accessory'];
 const CELL_PROTO_HEAD = /\n {4}\(\s*(?:\/\*\*[^\n]*?\*\/\s*)?function \(\) \{\n/;
 const CELL_PROTO_END = '\n    }).call(ogarbasicassembly.prototype);';
 /* cell-model.js (its text given, \n line ends) with the cell files put back */
@@ -181,7 +181,7 @@ function joinCellFamily(root: string, owner: string): string {
         protos += iife.slice(m.index + m[0].length, endAt) + '\n';
     }
     const at = afterHeader(owner, 'world/cell-model.js');
-    const txt = owner.slice(0, at) + tops['cell-labels'] + tops['cell-index'] + tops['cell-pool'] + tops['cell-entity'] + owner.slice(at);
+    const txt = owner.slice(0, at) + tops['cell-labels'] + tops['cell-accessory'] + tops['cell-index'] + tops['cell-pool'] + tops['cell-entity'] + owner.slice(at);
     const m = CELL_PROTO_HEAD.exec(txt);
     if (!m) throw new Error('source-paths.js readEngineCore: world/cell-model.js no longer has its prototype block');
     const headEnd = m.index + m[0].length;

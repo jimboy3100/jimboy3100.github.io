@@ -21,7 +21,7 @@ var defaultmapsettings = {
      * physics, cell-jelly.js) or liquid (Liquid physics, world-state.js); one at a time */
     cellPhysicsMode: 'jelly',
     /* Accessory physics (#208): Shop accessories swing with their cell's motion, with any cell physics
-     * (cell-model.js lmAccessoryFrame; visual only); on by default (owner 2026-12-13; an older save gets it
+     * (cell-accessory.js lmAccessoryFrame; visual only); on by default (owner 2026-12-13; an older save gets it
      * on once: lmFoldAccessoryOn); off: drawn as before */
     accessoryPhysics: true,
     _accPhysOn: true, /* no switch: the save had the one-time Accessory physics step (lmFoldAccessoryOn); a save or export without it is from before */
@@ -408,7 +408,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'map-settings', 'cell-model'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
     cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], menu: { classic: 'settings.cellPhysicsClassic', jelly: 'settings.jellyPhisycs', liquid: 'settings.cellPhysicsLiquid' }, from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
-    accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build', 'map-settings'] },
+    accessoryPhysics: { owner: 'effects', consumers: ['cell-accessory', 'app-menu-build', 'map-settings'] },
     _accPhysOn: { owner: 'effects', consumers: ['map-settings'] },
     graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer', 'render-2d-borders-food', 'render-2d-pixi-draw', 'render-2d-pixi-removed'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },

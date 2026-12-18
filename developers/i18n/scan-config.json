@@ -192,6 +192,7 @@
     "LMexpress/engine/core/world/cell-jelly.js",
     "LMexpress/engine/core/world/cell-motion.js",
     "LMexpress/engine/core/world/cell-labels.js",
+    "LMexpress/engine/core/world/cell-accessory.js",
     "LMexpress/engine/core/world/cell-model.js",
     "LMexpress/engine/core/protocols/registry.js",
     "LMexpress/engine/core/protocols/agario.js",

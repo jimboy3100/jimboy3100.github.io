@@ -215,6 +215,7 @@ interface Window {
     _lmCore_cell_index?: boolean;             /* engine/core/world/cell-index.js */
     _lmCore_cell_jelly?: boolean;             /* engine/core/world/cell-jelly.js */
     _lmCore_cell_labels?: boolean;            /* engine/core/world/cell-labels.js */
+    _lmCore_cell_accessory?: boolean;            /* engine/core/world/cell-accessory.js */
     _lmCore_cell_motion?: boolean;            /* engine/core/world/cell-motion.js */
     _lmCore_cell_pool?: boolean;              /* engine/core/world/cell-pool.js */
     _lmCore_leaderboard?: boolean;            /* engine/core/world/leaderboard.js */

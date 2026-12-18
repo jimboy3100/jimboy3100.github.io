@@ -110,7 +110,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `indexedPush`, `lmIdx*`), `cell-pool.js` (the pellet pools: `lmMainFoodPool`, `lmPelletPut`, `lmPelletTake`), `cell-entity.js` (the
   constructor `ogarbasicassembly`, `reset`, `_lmRenew`), `cell-jelly.js` (jelly physics), `cell-motion.js`
   (`update`, `removeCell`, `moveCell`), `cell-labels.js` (`irenderfromagario`, the nick / mass / chat
-  labels) and `cell-model.js` (the cell's Canvas2D drawing, the window aliases of all of them,
+  labels), `cell-accessory.js` (the #208 accessory spring tilt) and `cell-model.js` (the cell's Canvas2D drawing, the window aliases of all of them,
   `window.legendmod1`, `window.lmCellIdx`),
   `economy-handlers.js` (wallet `updateWalletInfo`, timed events and free coin
   `updateEvents`, `freeCoinTimeLeft`), `leaderboard.js` (`handleLeaderboard`, leaderboard ghosts and
