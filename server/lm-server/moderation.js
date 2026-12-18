@@ -24,6 +24,9 @@ exports.subjectUid = subjectUid;
 exports.adminInputUid = adminInputUid;
 exports.decodeLegacyList = decodeLegacyList;
 exports.ensureSchema = ensureSchema;
+exports.header = header;
+exports.sameKey = sameKey;
+exports.isRecord = isRecord;
 exports.importLegacy = importLegacy;
 exports.createModeration = createModeration;
 const crypto = require("crypto");
@@ -176,9 +179,17 @@ function text(raw, max) {
     const s = raw.trim();
     return s.length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s) ? null : s;
 }
+/* shared request/key helpers: career, diagnostics and web-events import these instead of keeping copies */
 function header(req, name) {
     const v = req.headers[name];
     return Array.isArray(v) ? String(v[0] || '') : String(v || '');
+}
+function sameKey(given, key) {
+    const a = crypto.createHash('sha256').update(given).digest(), b = crypto.createHash('sha256').update(key).digest();
+    return !!key && crypto.timingSafeEqual(a, b);
+}
+function isRecord(v) {
+    return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 function digestOf(...parts) {
     return crypto.createHash('sha256').update(parts.join('\u0000')).digest('hex');

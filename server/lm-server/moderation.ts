@@ -237,9 +237,17 @@ function text(raw: unknown, max: number): string | null {
   const s = raw.trim();
   return s.length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s) ? null : s;
 }
-function header(req: ModRequest, name: string): string {
+/* shared request/key helpers: career, diagnostics and web-events import these instead of keeping copies */
+export function header(req: { headers: Record<string, string | string[] | undefined> }, name: string): string {
   const v = req.headers[name];
   return Array.isArray(v) ? String(v[0] || '') : String(v || '');
+}
+export function sameKey(given: string, key: string): boolean {
+  const a = crypto.createHash('sha256').update(given).digest(), b = crypto.createHash('sha256').update(key).digest();
+  return !!key && crypto.timingSafeEqual(a, b);
+}
+export function isRecord(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 function digestOf(...parts: string[]): string {
   return crypto.createHash('sha256').update(parts.join('\u0000')).digest('hex');
