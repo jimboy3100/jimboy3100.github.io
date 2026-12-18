@@ -883,7 +883,11 @@
             if (this._lmFollow === undefined && (this.tile != null ? window.lmSpecMode !== 'full' : window.lmSpecMode !== 'ingame'))
                 return false;
             var lm = window.legendmod;
-            return !!lm;
+            if (!lm)
+                return false;
+            if (this._lmFollow === undefined && this.tile != null && typeof lm._lmFullMapWaitRound === 'function' && lm._lmFullMapWaitRound())
+                return false;
+            return true;
         },
         /** @param {string} label @param {boolean} [scheduleSlowOnThrow] @returns {boolean} */
         _lmRetryPassiveConnect(label, scheduleSlowOnThrow) {
@@ -924,6 +928,8 @@
          * lifecycle step 'remove'. The first error of the drop is thrown again after. */
         closeConnection() {
             this.closedByUser = true;
+            this._lmCovLostAt = 0;
+            this._lmCovWas = false;
             /* A closed unit must not keep the multibox login slot. */
             this._lmLoginRelease();
             var err = this._lmDropSocket();

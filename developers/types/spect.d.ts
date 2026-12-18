@@ -51,6 +51,7 @@ type LmTileRow = [LmTileState | '*' | '~', string, LmTileState | '~'];
 interface LmFullMapTileHealth {
     tile: number; number: ConnectionId; state: LmTileState; reason: string; connected: boolean; calibrated: boolean;
     covers: boolean; contributes: boolean | null; camAge: number; worldAge: number; worldWait: number;
+    lossReason?: string; lossDurationMs?: number; losses?: number;
     ghostSkewMs?: number | null; ghostJitterMs?: number | null; ghostReady?: boolean;
 }
 interface LmFullMapGroupHealth {
@@ -60,7 +61,7 @@ interface LmFullMapGroupHealth {
 type LmFullMapStateCounts = { [K in Exclude<LmTileState, 'none'>]: number };
 interface LmFullMapHealth extends LmFullMapStateCounts {
     planned: number; connected: number; calibrated: number; covering: number; contributing: number | null;
-    missing: number; crowd: boolean; reason: string; perTile: LmFullMapTileHealth[]; group?: LmFullMapGroupHealth;
+    missing: number; crowd: boolean; brPending?: boolean; reason: string; perTile: LmFullMapTileHealth[]; group?: LmFullMapGroupHealth;
 }
 /* Spect._lmTileGroup: the Full Map group health of the last tick round and its scope (_lmTileGroupScope) */
 interface LmTileGroup {
@@ -432,6 +433,11 @@ interface Spect {
     _lmTileChangedAt?: number;
     _lmTileSentOn?: boolean;
     _lmStallAt?: number;
+    _lmCovWas?: boolean;
+    _lmCovLostAt?: number;
+    _lmCovLossReason?: string;
+    _lmLastLossDurationMs?: number;
+    _lmCovLosses?: number;
     _lmRawOut?: number[];
     /* the own ids (the playerCellIDs setter: the list and its lookup) */
     _lmOwnIdList: number[];
@@ -574,6 +580,7 @@ interface Spect {
     _lmFocusDrop(): void;
     _lmUnitSync(why: LmMbUnitWhy): void;
     _lmTileSync(now?: number): void;
+    _lmCovSync(now: number, state: Exclude<LmTileState, 'none'>): void;
     _lmFocusTo(target: number | Spect, why: LmMbSelectWhy): void;
     _lmWorldReset(): void;
     _lmOwnLost(force: boolean): boolean;

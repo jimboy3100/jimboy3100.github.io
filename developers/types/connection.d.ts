@@ -1107,6 +1107,7 @@ interface LmConnection {
     _lmBorderWarnAt?: number | undefined;
     _lmFullBorder?: LmMapBorder | null | undefined;
     _lmFullBorderNow(): LmMapBorder | null;
+    _lmBrBorderChanged(left: number, top: number, right: number, bottom: number): boolean;
     _lmOnServerBorder(minX: number, minY: number, maxX: number, maxY: number, src?: string | undefined): boolean;
     _lmReadySeq?: ConnectionGeneration | undefined;
     _lmReapplyServerBorder(why?: string | undefined, always?: boolean | undefined): boolean;

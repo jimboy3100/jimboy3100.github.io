@@ -4062,6 +4062,82 @@ if (groups.on()) {
         waitPopClosed && lobbyStillPending && countdownStillPending && disabledStartIgnored && midRoundEnabled &&
         activeDropKept && endClosesPreservesPref && crowdedStartLocked && hysteresisHeld && reopenedAndKept, JSON.stringify({ brEnabled, brModeFull, uncachedPreBorder, teamsStillOff, smallAccepted, lobbyHeld, smallTileCountOk, smallOpenOk, tileSmallOk, tileJitterScaledOk, safeZonePreservesPlan, clippedOk,
         waitPopClosed, lobbyStillPending, countdownStillPending, disabledStartIgnored, midRoundEnabled, activeDropKept, endClosesPreservesPref, crowdedStartLocked, hysteresisHeld, reopenedAndKept, spectsLen: spects.length }));
+    /* #317 complementary stability & health diagnostics: changed BR arena border re-plans, wait-round blocks passive retry,
+     * world-alive clamped tile resists false stall close, CONFLICTED timeout resets on _lmCalibrate, and health records loss/recovery. */
+    const spSym2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'spect.js'), 'utf8').replace(/\r\n/g, '\n'), 'spect.js');
+    const usSym2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'spect', 'unit-socket.js'), 'utf8').replace(/\r\n/g, '\n'), 'unit-socket.js');
+    let mono2 = 2000;
+    class BrFakeDate2 extends Date {
+        static now() { return mono2; }
+    }
+    Object.assign(brCtx, {
+        Date: BrFakeDate2, performance: { now: () => mono2 },
+        LM_CAM_FRESH_MS: 1000, LM_TILE_STALE_MS: 3000, LM_TILE_SETTLED: 4, LM_TILE_MOVING_MS: 500, LM_TILE_REFRESH_MS: 1000,
+        LM_TILE_UNVERIFIED_MS: 5000, LM_TILE_CLAMP_MS: 1500, LM_TILE_CLAMP_SPAN: 1500, LM_ORI: [[1, 1], [-1, 1], [1, -1], [-1, -1]],
+        lmMainScale: () => 1, lmDisplayFlip: (v) => v, lmFoodReference: () => ({ grid: { n: 0 } }),
+        lmRawToWorld: (r, c, s, d, k) => s * k * (r - c) + d,
+        lmWorldToRaw: (w, c, s, d, k) => c + s * (w - d) / k
+    });
+    BrSpect.prototype = {
+        _lmTileTo(next, _w, reason) { this['_lmTileState'] = next; if (reason !== undefined)
+            this['_lmTileReason'] = reason; return true; },
+        isSocketOpen() { const s = this['socket']; return !!s && s.readyState === 1; },
+        _lmTileQuarantined() { return false; }, _lmPassiveView() { return !this['player'] && this['tile'] != null; }, _lmRenewOk() { return true; },
+        _lmTileSync(now) {
+            if (this['player'])
+                return;
+            const t = now || mono2;
+            const st = this['_lmTileStateNow'](t);
+            if (this['tile'] != null)
+                this['_lmCovSync'](t, st);
+        }
+    };
+    Object.assign(BrSpect, {
+        LM_TILE_RENEW_MS: 10000, LM_TILE_RENEW_GAP_MS: 1000, LM_TILE_GROUP_HOLD_MS: 10000,
+        _lmTileGroup: { ws: '', seq: 0, grid: 0, at: 0, eligible: 0, silent: 0, stalled: 0, mainSilent: false, gap: false, correlated: false, since: 0, holdAt: 0, renewAt: 0 },
+        _lmTileGroupScope: () => false, _lmTileGroupNow: () => BrSpect['_lmTileGroup']
+    });
+    const spMethods2 = ['_lmTileRaw', '_lmCamAtTarget', '_lmTileArrived', '_lmCamFresh', '_lmFresh', '_lmCoverageOk', '_lmTileStateNow', '_lmCovSync', '_lmTileTick'].map((n) => spSym2.members(n));
+    vm.runInContext('_lmMergeDescriptors(Spect.prototype, {\n' + spMethods2.join(',\n') + ',\n' + usSym2.members('_lmPassiveRetryAllowed') + '});', brCtx);
+    vm.runInContext(utSrc + '\n' + fs.readFileSync(path.join(root, 'spect', 'fullmap-health.js'), 'utf8'), brCtx);
+    const health2 = brCtx['lmFullMapHealth'];
+    brLm._lmOp180(mkBr180());
+    brLm.setMapOffset(-5000, -5000, 5000, 5000);
+    const brBoundsResizedOk = brLm.mapSize === 10000 && (planFn()?.tiles.length || 0) === 8;
+    const hPending = health2();
+    const healthPendingOk = hPending.brPending === true && hPending.reason.indexOf('Battle Royale') >= 0;
+    const diagTile = Object.assign(Object.create(BrSpect.prototype), {
+        player: false, tile: 0, number: 55, integrity: true, mapOffsetFixed: true, _lmSameFrame: false,
+        mapOffsetX: 0, mapOffsetY: 0, _lmKX: 1, _lmKY: 1, fixX: 1, fixY: 1, fix3x: 0, fix3y: 0,
+        staticX: -1472, staticY: -2522, viewX: 800, viewY: 800, scale: 0.4,
+        _openedAt: 1000, _lmOffsetFixedAt: 1000, _lmCamAt: 2000, _lmCamMoveAt: 2000, _lmWorldAt: 2000,
+        _lmTileSentAt: 2000, _lmTileChangedAt: 2000, _lmTileSentX: -1472, _lmTileSentY: -2522, _lmTileSentOn: false, _lmStallAt: 0,
+        _lmOri: 'VERIFIED', _lmOriConflictAt: 0, _lmOriStreakC: -1, _lmOriStreakN: 0, _lmAnchors: [],
+        closedByUser: false, ws: brLm.ws, socket: null,
+        sendPosition() { return false; }
+    });
+    spects.length = 0;
+    spects.push(diagTile);
+    const waitRoundBlocksRetryOk = diagTile._lmPassiveRetryAllowed(0) === false;
+    const sock2 = { readyState: 1, closed: 0, close() { sock2.closed++; sock2.readyState = 3; } };
+    diagTile['socket'] = sock2;
+    diagTile._lmTileSync(mono2);
+    for (let s = 0; s < 14; s++) {
+        mono2 += 1000;
+        diagTile['_lmWorldAt'] = mono2;
+        diagTile._lmTileTick(mono2);
+    }
+    const worldAliveNotClosedOk = diagTile['socket'].closed === 0 && diagTile['_lmCovLossReason'] === 'camera-stale';
+    diagTile['_lmCamAt'] = mono2;
+    diagTile['viewX'] = -1472;
+    diagTile['viewY'] = -2522;
+    diagTile._lmTileSync(mono2);
+    const lossRecoveredTelemetryOk = diagTile['_lmCovLossReason'] === '' && diagTile['_lmCovLosses'] === 1 && diagTile['_lmLastLossDurationMs'] >= 12000;
+    diagTile._lmOriSet('CONFLICTED');
+    diagTile['_lmOriConflictAt'] = mono2 - 10500;
+    diagTile._lmCalibrate(mono2);
+    const conflictTimeoutResetOk = diagTile['_lmOri'] === 'PROVISIONAL';
+    check('#317 Battle Royale telemetry, resized arena border, retry guard, world-alive clamped camera & conflict recovery', brBoundsResizedOk && healthPendingOk && waitRoundBlocksRetryOk && worldAliveNotClosedOk && lossRecoveredTelemetryOk && conflictTimeoutResetOk, JSON.stringify({ brBoundsResizedOk, healthPendingOk, waitRoundBlocksRetryOk, worldAliveNotClosedOk, lossRecoveredTelemetryOk, conflictTimeoutResetOk }));
 }
 /* CARRY (#137 gap 1, multibox README "Main connection lost, server change"): the real world-session.js
  * members in a vm with stubs: the decision LM._lmMbCarryFor, the connection-level flush with the units

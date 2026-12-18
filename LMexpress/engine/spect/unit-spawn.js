@@ -520,8 +520,12 @@
          * a view or camera getting old, the stall, its renewal). Before, only lmFullMapHealth wrote it
          * (when read). Nothing for a player (P2-P6: _lmUnitSync). */
         _lmTileSync(now) {
-            if (!this.player)
-                this._lmTileStateNow(now);
+            if (this.player)
+                return;
+            now = now || performance.now();
+            var st = this._lmTileStateNow(now);
+            if (this.tile != null && typeof this._lmCovSync === 'function')
+                this._lmCovSync(now, st);
         },
         /** @param {number | Spect} target @param {LmMbSelectWhy} why */
         /* An automatic focus change of this unit's (its death, a lost socket, a focus due later): the

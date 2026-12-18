@@ -767,6 +767,33 @@ class Spect {
         return st;
     }
 
+    /** @param {number} now @param {Exclude<LmTileState, 'none'>} st */
+    /* #317: lightweight per-tile coverage loss reason & recovery duration for lmFullMapHealth. */
+    _lmCovSync(now: number, st: Exclude<LmTileState, 'none'>) {
+        if (this.player || this.tile == null) return;
+        var covers = st !== 'failed' && st !== 'refused' && st !== 'captcha' && this._lmCoverageOk(now);
+        if (covers) {
+            if (this._lmCovLostAt && this._lmCovLostAt > 0) {
+                this._lmLastLossDurationMs = Math.max(0, Math.round(now - this._lmCovLostAt));
+                this._lmCovLosses = (this._lmCovLosses || 0) + 1;
+                this._lmCovLostAt = 0;
+            }
+            this._lmCovWas = true;
+            this._lmCovLossReason = '';
+            return;
+        }
+        var reason = '';
+        if (st === 'failed' || st === 'refused' || st === 'captcha') reason = st;
+        else if (!this.isSocketOpen()) reason = 'socket-closed';
+        else if (this._lmTileQuarantined()) reason = 'delta-quarantine';
+        else if (!(this._lmWorldAt > 0)) reason = 'awaiting-world';
+        else if (now - this._lmWorldAt > LM_TILE_STALE_MS) reason = 'world-stale';
+        else if (!this._lmCamFresh(now)) reason = 'camera-stale';
+        else if (!this._lmFeedOk()) reason = this._lmOri === 'CONFLICTED' ? 'orientation-conflict' : 'calibrating';
+        if (reason) this._lmCovLossReason = reason;
+        if (this._lmCovWas && !this._lmCovLostAt && !this.closedByUser) this._lmCovLostAt = now;
+    }
+
     /** @param {'refused' | 'captcha'} state @param {string} reason @param {string} text the lmT key of the toast */
     /* A spectator the server will not serve (114 spectate mode full, 85 captcha): closed without
      * a reconnect but kept in spects with its state, so its Full Map slot is not opened again
@@ -945,7 +972,8 @@ class Spect {
          * LM_TILE_RENEW_MS (10 s) stalled the socket is closed, so its close event takes onclose's
          * backoff (counted in the reconnect budget, as _lmBadWorldUpdate's renewal); in a delay of
          * the whole grid a bounded while later and one tile at a time (_lmRenewOk). */
-        if (this.isSocketOpen() && this._openedAt && now - this._openedAt > LM_TILE_STALE_MS && !this._lmFresh(now)) {
+        var worldAlive = this._lmWorldAt > 0 && now - this._lmWorldAt <= LM_TILE_STALE_MS && this._lmCamAt > 0;
+        if (this.isSocketOpen() && this._openedAt && now - this._openedAt > LM_TILE_STALE_MS && !this._lmFresh(now) && !worldAlive) {
             if (!this._lmStallAt) this._lmStallAt = now;
             else if (now - this._lmStallAt > Spect.LM_TILE_RENEW_MS && this._lmRenewOk(now)) {
                 this._lmStallAt = 0;

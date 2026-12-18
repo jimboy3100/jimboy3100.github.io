@@ -120,6 +120,18 @@
             var b = this._lmFullBorder;
             return b && b.epoch === (this._connectSeq || 0) ? b : null;
         },
+        /* #317: true when a Battle Royale physical border differs materially from the currently fixed one
+         * (e.g. lobby border vs round arena border, or consecutive rounds of different sizes on one socket). */
+        _lmBrBorderChanged(left: number, top: number, right: number, bottom: number) {
+            if (this.gameMode !== ':battleroyale' || !this.mapOffsetFixed || LM.isLegendWorld) return false;
+            var prev = this._lmFullBorderNow();
+            if (!prev) return true;
+            var pw = Math.abs(right - left), ph = Math.abs(bottom - top);
+            var ow = prev.maxX - prev.minX, oh = prev.maxY - prev.minY;
+            return Math.abs(pw - ow) > 200 || Math.abs(ph - oh) > 200 ||
+                Math.abs((left + right) / 2 - (prev.minX + prev.maxX) / 2) > 200 ||
+                Math.abs((top + bottom) / 2 - (prev.minY + prev.maxY) / 2) > 200;
+        },
         /**
          * @param {number} left
          * @param {number} top
@@ -218,12 +230,16 @@
              * packets on this connection are ignored (agar.io also sends smaller
              * ones during play, which shifted the offset).
              */
+            var brChanged = this._lmBrBorderChanged(left, top, right, bottom);
             var isFullPacket = LM.isLegendWorld ||
                 ((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga')
-                    ? (!this.mapOffsetFixed && ((pWidth > 14000 && pHeight > 14000) || brSmallOfficial))
+                    ? ((!this.mapOffsetFixed || brChanged) && ((pWidth > 14000 && pHeight > 14000) || brSmallOfficial))
                     : (isGenericPrivate ||
                         (pWidth > 6000 && pHeight > 6000) ||
                         (pWidth >= (this.mapSize - 500))));
+            if (brChanged && isFullPacket && this === window.legendmod && typeof window !== 'undefined') {
+                window.lmFullMapLastPlan = null;
+            }
 
             if (!this.mapOffsetFixed || isFullPacket) {
                 if (LM.isLegendWorld) {

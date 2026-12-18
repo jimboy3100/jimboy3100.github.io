@@ -2236,6 +2236,7 @@
             window.testobjectsOpcode177 = data;
             this.battleRoyale.joined = true;
             this.battleRoyale.started = true;
+            this.battleRoyale.countdown = false;
             if (this === window.legendmod) window._lmLive?.competitionBR?.(this, data.byteLength === 5 ? 'start' : 'invalid', data.byteLength === 5 ? data.getUint32(1, true) : 0);
             if (this === window.legendmod && window._brUpdateSection) window._brUpdateSection();
             if (this === window.legendmod && typeof this._lmSpecReconcile === 'function') this._lmSpecReconcile();
@@ -2259,6 +2260,10 @@
                 brSt.x = 0; brSt.y = 0; brSt.radius = 0;
                 brSt.targetX = 0; brSt.targetY = 0; brSt.targetRadius = 0;
                 brSt.shrinkTime = 0; brSt.timeLeft = 0;
+                if (brWasActive) {
+                    this._lmSpecRetryAt = 0;
+                    this._lmSpecRetryFailures = 0;
+                }
             }
             if ((br178.flags & 3) && br178.state !== undefined && br178.x !== undefined && br178.y !== undefined && br178.radius !== undefined && br178.shrinkTime !== undefined) {
                 brSt.state = br178.state;
@@ -2333,7 +2338,17 @@
             this.battleRoyale.started = false;
             this.battleRoyale.countdown = false;
             this.battleRoyale.state = 0;
+            this.battleRoyale.x = 0;
+            this.battleRoyale.y = 0;
+            this.battleRoyale.radius = 0;
+            this.battleRoyale.targetX = 0;
+            this.battleRoyale.targetY = 0;
+            this.battleRoyale.targetRadius = 0;
+            this.battleRoyale.shrinkTime = 0;
+            this.battleRoyale.timeLeft = 0;
             this.battleRoyale.playerRank = brOwnRank;
+            this._lmSpecRetryAt = 0;
+            this._lmSpecRetryFailures = 0;
             if (this === window.legendmod) window._lmLive?.competitionBR?.(this, 'result', brOwnRank);
             this.battleRoyale.rank = brRanks;
             /* #311: a complete official match result ends the displayed arena phase. */

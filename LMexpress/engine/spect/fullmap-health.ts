@@ -38,14 +38,17 @@ window.lmFullMapHealth = function (): LmFullMapHealth {
     var contrib = typeof lmSrcContributes === 'function' ? lmSrcContributes : null;
     /** @type {LmFullMapHealth} */
     var h: LmFullMapHealth = { planned: plan ? plan.tiles.length : 0, live: 0, moving: 0, calibrating: 0, stalled: 0, connecting: 0, failed: 0, refused: 0, captcha: 0,
-        connected: 0, calibrated: 0, covering: 0, contributing: contrib ? 0 : null, missing: 0, crowd: false, reason: '', perTile: [] };
+        connected: 0, calibrated: 0, covering: 0, contributing: contrib ? 0 : null, missing: 0, crowd: false, brPending: false, reason: '', perTile: [] };
     var LM = window.legendmod;
     if (plan && LM && typeof LM._lmSpecLocal === 'function' && LM._lmSpecLocal()) h.reason = 'replay or Practice (no game server)';
     else if (plan && LM && typeof LM._lmFullMapModeOff === 'function' && LM._lmFullMapModeOff()) h.reason = 'Teams';
     /* A1: the grid held closed on a private server, the mode kept (LM._lmSpecReconcile) */
     else if (plan && LM && (!LM.integrity || LM.serverType === 'sigmally' || LM.serverType === 'senpa' ||
         LM.serverType === 'raga' || LM.serverType === 'deltio' || (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws)))) h.reason = 'private server (opens again on agar.io)';
-    else if (plan && LM && typeof LM._lmFullMapWaitRound === 'function' && LM._lmFullMapWaitRound()) h.reason = 'waiting for the Battle Royale round to start';
+    else if (plan && LM && typeof LM._lmFullMapWaitRound === 'function' && LM._lmFullMapWaitRound()) {
+        h.brPending = true;
+        h.reason = 'waiting for the Battle Royale round to start';
+    }
     else if (plan && LM && LM.integrity && LM._lmFullMapCrowd !== false) {
         h.crowd = LM._lmFullMapCrowd === true;
         h.reason = h.crowd ? 'more than ' + LM_FULLMAP_MAX_PLAYERS + ' players (opens again at ' + LM_FULLMAP_REOPEN_PLAYERS + ' or fewer)' : 'waiting for the player count';
@@ -56,6 +59,7 @@ window.lmFullMapHealth = function (): LmFullMapHealth {
         var s = list[i];
         if (!s || s.player || s.tile == null || typeof s._lmTileStateNow !== 'function') continue;
         var st = s._lmTileStateNow(mono), w = s._lmWorldAt || 0;
+        if (typeof s._lmCovSync === 'function') s._lmCovSync(mono, st);
         var connected = s.isSocketOpen(), calibrated = !!s._lmFeedOk();
         var covers = typeof s._lmCoverageOk === 'function' && s._lmCoverageOk(mono);
         var contributes = contrib ? !!contrib(s, now) : null;
@@ -69,6 +73,9 @@ window.lmFullMapHealth = function (): LmFullMapHealth {
             covers: covers, contributes: contributes, camAge: s._lmCamAt > 0 ? mono - s._lmCamAt : -1, worldAge: w > 0 ? mono - w : -1,
             /* GQ-R02: its last world update's wait in the tile queue (receive to applied, ms) */
             worldWait: w > 0 && s._lmWorldApplyAt >= w ? Math.round(s._lmWorldApplyAt - w) : -1,
+            lossReason: s._lmCovLossReason || '',
+            lossDurationMs: s._lmCovLostAt && s._lmCovLostAt > 0 ? Math.round(mono - s._lmCovLostAt) : (s._lmLastLossDurationMs || 0),
+            losses: s._lmCovLosses || 0,
             ghostSkewMs: s._lmGhostSkew && s._lmGhostSkew.samples > 0 ? Math.round(s._lmGhostSkew.skewEma) : null,
             ghostJitterMs: s._lmGhostSkew && s._lmGhostSkew.samples > 0 ? Math.round(s._lmGhostSkew.jitterEma) : null,
             ghostReady: !!(s._lmGhostSkew && s._lmGhostSkew.ready) });

@@ -440,7 +440,15 @@
          * and a unit's (a player's own placement) keep their time.
          */
         _lmCalibrate(now: number) {
-            if (!this.mapOffsetFixed || this._lmSameFrame || !this._lmAnchors || this._lmAnchors.length < 8) return;
+            if (!this.mapOffsetFixed || this._lmSameFrame) return;
+            /* #317: if CONFLICTED timed out with no new ghost votes arriving, reset to PROVISIONAL
+             * before food-anchor checks so food recovery needs 2 votes rather than 3 forever. */
+            if (this._lmOri === 'CONFLICTED' && this._lmOriConflictAt && performance.now() - this._lmOriConflictAt > 10000) {
+                this._lmOriSet('PROVISIONAL');
+                this._lmOriStreakC = -1;
+                this._lmOriStreakN = 0;
+            }
+            if (!this._lmAnchors || this._lmAnchors.length < 8) return;
             var every = this._lmOri !== 'VERIFIED' ? 1000 : this.foodCalibrated ? 15000 : 3000;
             if (every === 15000 && !this.player) {
                 var off = (this.number % 16) * Spect._lmCalibSlot;
