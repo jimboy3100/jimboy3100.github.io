@@ -420,17 +420,7 @@
             this.time = Date.now();
             this.removePlayerCell = this._lmConsumeFaultDeath ? this._lmConsumeFaultDeath() : false;
             // Build player cell ID set for O(1) lookup
-            if (!this._playerCellIDSet) {
-                this._playerCellIDSet = new Set();
-            }
-            else {
-                this._playerCellIDSet.clear();
-            }
-            if (this.playerCellIDs && this.playerCellIDs.length) {
-                for (var _pidx = 0; _pidx < this.playerCellIDs.length; _pidx++) {
-                    this._playerCellIDSet.add(this.playerCellIDs[_pidx]);
-                }
-            }
+            this._lmWuOwnIds();
             // 1. Eat events: u16 count, then [u32 eater, u32 victim]; eater 0 ends the list
             // (the count may then be bigger than the packet, the walk found that 0 inside it).
             var eatCount = data.getUint16(offset, true);

@@ -7,6 +7,13 @@
 (function () {
     var LM = window.legendmod; /* made by lib-guard.js; world-state.js fills it */
     var application = /** @type {LmApplication} */ (window.application);
+    /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
+    function _lmTrimChatBox() {
+        var drop = $('#chat-box .message').slice(0, -200);
+        if (typeof application._lmDisposeChatMedia === 'function')
+            application._lmDisposeChatMedia(drop);
+        drop.remove();
+    }
     window._lmMergeDescriptors(application, {
         _lmChatScope() {
             var app = this;
@@ -1055,13 +1062,7 @@
                                 /* the row a repeat of this line counts on */
                                 (_lmRep && (_lmRep.row = _lmBoxEl ? _lmBoxEl.lastElementChild : null)),
                                 _lmShown(_lmBoxEl ? _lmBoxEl.lastElementChild : null),
-                                /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
-                                (function () {
-                                    var drop = $('#chat-box .message').slice(0, -200);
-                                    if (typeof application._lmDisposeChatMedia === 'function')
-                                        application._lmDisposeChatMedia(drop);
-                                    drop.remove();
-                                })(),
+                                _lmTrimChatBox(),
                                 $('#chat-box').perfectScrollbar('update'),
                                 /* stop(): one 500 ms animation was queued per message, so a burst scrolled for seconds */
                                 (_lmAtBottom ? $('#chat-box').stop(true).animate({
@@ -1127,13 +1128,7 @@
                             return $('#chat-box').append(_lmCmdRowHtml),
                                 /* the row a repeat of this command counts on */
                                 (_lmRep && (_lmRep.row = _lmBoxEl ? _lmBoxEl.lastElementChild : null)),
-                                /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
-                                (function () {
-                                    var drop = $('#chat-box .message').slice(0, -200);
-                                    if (typeof application._lmDisposeChatMedia === 'function')
-                                        application._lmDisposeChatMedia(drop);
-                                    drop.remove();
-                                })(),
+                                _lmTrimChatBox(),
                                 $('#chat-box').perfectScrollbar('update'),
                                 /* stop(): one 500 ms animation was queued per message, so a burst scrolled for seconds */
                                 (_lmAtBottom ? $('#chat-box').stop(true).animate({

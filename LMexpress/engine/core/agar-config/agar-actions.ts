@@ -1448,6 +1448,7 @@ type LmConnectionBots = {
   setStatus(key: string, color: string): void,
   sessionStatus(waiting: number, refused: number): void,
   buttons(busy: boolean): void,
+  uiOff(): void,
   onopen(ev?: Record<string, unknown>): void,
   onmessage(message: { data: ArrayBuffer }): void,
   onclose(event: { code?: number }): void
@@ -1604,17 +1605,7 @@ window.connectionBots = {
                 var next = window.userBots.stopSentAt ? this.pending : null
                 window.userBots.stopSentAt = 0
                 if (next) this.pending = null;
-                var aiEl = document.getElementById('botsAI');
-                if (aiEl) {
-                    aiEl.style.color = '#DA0A00';
-                    aiEl.innerText = lmT('game1.bots.disabled');
-                }
-                this.buttons(false)
-                window.userBots.startedBots = false
-                window.userBots.startSent = false
-                window.userBots.spawned = 0
-                window.bots.ai = false
-                if (typeof window._lmBotsAiShow === 'function') window._lmBotsAiShow()
+                this.uiOff()
                 if (typeof window._brResetFill === 'function') window._brResetFill()
                 if (typeof window._brUpdateSection === 'function') window._brUpdateSection()
                 if (next) this.runAction(next)
@@ -1657,15 +1648,12 @@ window.connectionBots = {
             }
         }
     },
-    onclose(_event: { code?: number }): void {
-        var failed = !this.opened
-        this.pending = null
-        window.userBots.stopSentAt = 0
-        this.setStatus('game1.bots.disconnected', '#DA0A00');
-        var aiCloseEl = document.getElementById('botsAI');
-        if (aiCloseEl) {
-            aiCloseEl.style.color = '#DA0A00';
-            aiCloseEl.innerText = lmT('game1.bots.disabled');
+    /* The bot server is gone or the bots stopped: the bots UI shows disabled */
+    uiOff(): void {
+        var aiEl = document.getElementById('botsAI');
+        if (aiEl) {
+            aiEl.style.color = '#DA0A00';
+            aiEl.innerText = lmT('game1.bots.disabled');
         }
         this.buttons(false)
         window.userBots.startedBots = false
@@ -1673,6 +1661,13 @@ window.connectionBots = {
         window.userBots.spawned = 0
         window.bots.ai = false
         if (typeof window._lmBotsAiShow === 'function') window._lmBotsAiShow()
+    },
+    onclose(_event: { code?: number }): void {
+        var failed = !this.opened
+        this.pending = null
+        window.userBots.stopSentAt = 0
+        this.setStatus('game1.bots.disconnected', '#DA0A00');
+        this.uiOff()
         // Clean up Battle Royale fill state on bot server disconnect
         if (typeof window._brStopFilling === 'function') window._brStopFilling()
         if (typeof window._brUpdateSection === 'function') window._brUpdateSection()
