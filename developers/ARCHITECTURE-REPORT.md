@@ -56,14 +56,22 @@ Files above 2,000 lines today:
 
 | File (under `LMexpress/engine/`) | now | 99bc69d72 |
 | --- | ---: | ---: |
-| `spect.ts` | 3,784 | 5,211 |
-| `core/render/render-pixi-cells.ts` | 3,550 | 816 |
-| `core/render/render-el-map.ts` | 2,992 | 2,983 |
-| `core/render/render-pixi-land-pack.ts` (renamed) | 2,685 | 3,796 |
-| `core/render/render-pixi-cell-pack.ts` (renamed) | 2,552 | 4,328 |
-| `core/app/app-ppv7.ts` | 2,514 | 2,881 |
-| `core/world/packet-dispatcher.ts` | 2,461 | 4,644 |
-| `core/world/cell-model.ts` | 2,183 | 3,906 |
+| `core/render/render-pixi-cells.ts` | 4,743 | 816 |
+| `core/settings/map-settings.ts` | 4,110 | - |
+| `core/rooms/private-rooms.ts` | 4,087 | - |
+| `core/app/app-ppv7.ts` | 3,966 | 2,881 |
+| `core/render/render-el-map.ts` | 3,228 | 2,983 |
+| `spect.ts` | 3,062 | 5,211 |
+| `core/render/render-pixi-cell-pack.ts` | 2,969 | 4,328 |
+| `core/world/packet-dispatcher.ts` | 2,727 | 4,644 |
+| `core/world/world-state.ts` | 2,627 | - |
+| `core/render/render-pixi-land-pack.ts` | 2,543 | 3,796 |
+| `core/render/render-pixi-init.ts` | 2,404 | - |
+| `core/render/render-pixi-glsl.ts` | 2,266 | - |
+| `core/world/cell-model.ts` | 2,230 | 3,906 |
+| `core/ui/server-browser.ts` | 2,163 | - |
+| `core/render/render-frame.ts` | 2,141 | - |
+| `core/agar-config/agar-actions.ts` | 2,007 | - |
 
 Reading: the acceptance asked for a meaningful reduction of the 24 engine files above 2,000 lines,
 not a line quota. The splits of #80 were mechanical, by owner, with every method moved whole in its

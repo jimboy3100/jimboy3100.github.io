@@ -8,8 +8,8 @@ Paths are relative to the repository root.
 
 Each folder belongs to one layer. The third column names the dependency directions each layer keeps
 (conventions for review: no new use in a forbidden direction, and the existing ones only go down).
-The rule names (`world-dom`, `core-ui`, `raw-gl` and the others) are the ids of the boundary checker removed with
-the ratchet checks in 85d11316c: no test enforces them now (the ledger's `moduleBoundaries` gate is outstanding).
+The names in that column (`world-dom`, `core-ui`, `raw-gl` and the others) are review conventions only: the boundary
+checker that used them was removed with the ratchet checks in 85d11316c, and no test enforces them.
 Engine paths are under `LMexpress/engine/`.
 
 | Layer | Folders and files | Dependency rules |
@@ -295,14 +295,14 @@ adds none: it uses the owners above.
   convention; only setting owners (`settings.js` S9) and the script order of the pages
   (`loader-contract.js`) are checked.
 - **Native TypeScript build & strict checking (#82).** GitHub Pages still serves committed classic `.js` files with no on-site build or bundler. Maintained first-party browser scripts (engine, modules, loaders, userscripts, addons, extension runtime, mobile, website helpers) are written in native TypeScript, registered in `developers/typescript.sources.json` (plus `developers/loader/` for loader/extension entrypoints), and compiled locally to classic `.js` by `developers/tools/build-typescript.js` and `developers/loader/build.js`; Node tools, bots, test suites and the deployed relay and monitor backend (`server/lm-server/server.ts`, its own `tsconfig.lm-server.json`) compile cleanly via `developers/tools/build-node-typescript.js`. All eight TypeScript configs enforce `strict: true`, `noUnusedLocals`, `noUnusedParameters`, `allowUnreachableCode: false`, `allowUnusedLabels: false`, `allowJs: false`, `checkJs: false`, and transitive JS exclusion (`developers/tools/typecheck.js` pinned to TypeScript `5.7.3`; `--contracts-only` prints SKIP). Checker directives (`@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`) stay at `0`, and `any` only with a commented compatibility boundary. Only third-party vendor bundles (the socket.io-client builds `socket-io.min.js` and `socket.io_agar.js` among them), upstream `agario/` client captures, and generated `skinregistry.js`/`extension/texts.js`/i18n outputs remain non-TS `.js`.
-- **Large files.** 9 engine files are above 2,000 lines (24 at #80's baseline): four renderer files
-  (`render-pixi-cells`, `render-el-map`, `render-pixi-land-pack`, `render-pixi-cell-pack`),
-  `engine/spect.js`, `packet-dispatcher.js`, `cell-model.js`, `app-ppv7.js` and `agar-actions.js`; the
-  list is in the [report](developers/ARCHITECTURE-REPORT.md#1-file-sizes); do not let a file or function grow.
-- **Repeated creation of `drawRender` and `legendmod`.** The render files (and `settings-theme.js` for
-  `legendmod`) still create `window.drawRender` / `window.legendmod` again
-  (`window.drawRender = window.legendmod2 = window.drawRender || {}`), so each of them defines it at load
-  time; no load-time cycle remains ([report](developers/ARCHITECTURE-REPORT.md#2-load-time-dependency-graph-and-cycles)).
+- **Large files.** 16 engine `.ts` files are above 2,000 lines (24 at #80's baseline): `render-pixi-cells.ts`,
+  `map-settings.ts`, `private-rooms.ts`, `app-ppv7.ts`, `render-el-map.ts`, `spect.ts`, `render-pixi-cell-pack.ts`,
+  `packet-dispatcher.ts`, `world-state.ts`, `render-pixi-land-pack.ts`, `render-pixi-init.ts`, `render-pixi-glsl.ts`,
+  `cell-model.ts`, `server-browser.ts`, `render-frame.ts` and `agar-actions.ts`; the sizes are in the
+  [report](developers/ARCHITECTURE-REPORT.md#1-file-sizes); do not let a file or function grow.
+- **Creation of `drawRender` and `legendmod`.** Only `core/boot/lib-guard.ts` creates `window.legendmod` and
+  `window.drawRender` (= `window.legendmod2`); the render files read them, so no load-time cycle remains
+  ([report](developers/ARCHITECTURE-REPORT.md#2-load-time-dependency-graph-and-cycles)).
 
 Migration plan (phases in order) and status:
 
