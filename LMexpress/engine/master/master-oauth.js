@@ -1516,18 +1516,7 @@
             lm.loginConfirmed = false;
             window._clearAccountDomainRuntime('official');
             master.authGeneration = (master.authGeneration || 0) + 1;
-            master.fbUsers = [];
-            delete master._lmFbFriendsGen;
-            master._lmMonitorProfile = null;
-            master._lmTokenDropped = null;
-            master._lmFbScheduleRefresh(0);
-            master._lmFbUserId = '';
-            gapiPrevLogin = null;
-            if (typeof self._lmGisReset === 'function')
-                self._lmGisReset();
-            continuelogout();
-            $("#helloContainer").attr("data-logged-in", "0");
-            $("#login-facebook, #login-google").attr("class", "menu-bar-button");
+            lmMbLocalLogout();
             master.context = '';
             master.accessToken = null;
             master._tokenTime = 0;
@@ -1565,18 +1554,7 @@
                 (master.authGeneration || 0) !== auth)
                 return true;
             master.authGeneration = auth + 1;
-            master.fbUsers = [];
-            delete master._lmFbFriendsGen;
-            master._lmMonitorProfile = null;
-            master._lmTokenDropped = null;
-            master._lmFbScheduleRefresh(0);
-            master._lmFbUserId = '';
-            gapiPrevLogin = null;
-            if (typeof self._lmGisReset === 'function')
-                self._lmGisReset();
-            continuelogout();
-            $("#helloContainer").attr("data-logged-in", "0");
-            $("#login-facebook, #login-google").attr("class", "menu-bar-button");
+            lmMbLocalLogout();
             if (next) {
                 if (next.provider === 'google')
                     master.doLoginWithGPlus(next.token, true);
@@ -1923,6 +1901,21 @@
         else
             sdkCheck();
     })();
+    // Reset the main-account session state locally (profile switch to Guest or to another account).
+    function lmMbLocalLogout() {
+        master.fbUsers = [];
+        delete master._lmFbFriendsGen;
+        master._lmMonitorProfile = null;
+        master._lmTokenDropped = null;
+        master._lmFbScheduleRefresh(0);
+        master._lmFbUserId = '';
+        gapiPrevLogin = null;
+        if (typeof self._lmGisReset === 'function')
+            self._lmGisReset();
+        continuelogout();
+        $("#helloContainer").attr("data-logged-in", "0");
+        $("#login-facebook, #login-google").attr("class", "menu-bar-button");
+    }
     function continuelogout() {
         _lmSetProfileName("");
         $("#UserProfileUID1").val("");
