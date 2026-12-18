@@ -127,11 +127,7 @@ window.brewPotion = function (slot) {
     if (window.application && typeof window.application.brewPotion === 'function') {
         return window.application.brewPotion(slot);
     }
-    // Fallback: raw bytes if application not ready
-    if (!window.core || !window.core.proxyMobileData)
-        return;
-    var bytes = [8, 1, 18, 7, 8, 122, 210, 7, 2, 8, Number(slot)];
-    window.core.proxyMobileData(bytes);
+    return false; /* the send lives in application.brewPotion only */
 };
 /** @returns {boolean | void} */
 window.questActivationReq = function () {
