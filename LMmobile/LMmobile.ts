@@ -2944,9 +2944,8 @@
             /* M4: Fixed joystick uses a constant origin at bottom-left quarter;
              * floating joystick appears where the thumb lands */
             if (prefs.fixedJoystick) {
-                var jz = joyZone;
-                org.x = jz ? (jz.l + jz.r) / 2 : window.innerWidth * 0.2;
-                org.y = jz ? (jz.t + jz.b) / 2 : window.innerHeight * 0.7;
+                var fo = fixedJoyOrigin();
+                org.x = fo.x; org.y = fo.y;
             } else {
                 org.x = t.clientX; org.y = t.clientY;
             }
@@ -3046,9 +3045,8 @@
         /** @param {number} x @param {number} y */
         function tapOnFixedJoy(x: number, y: number) {
             if (!prefs.fixedJoystick) return false;
-            var jz = joyZone;
-            var cx = jz ? (jz.l + jz.r) / 2 : window.innerWidth * 0.2, cy = jz ? (jz.t + jz.b) / 2 : window.innerHeight * 0.7;
-            var dx = x - cx, dy = y - cy;
+            var fo = fixedJoyOrigin();
+            var dx = x - fo.x, dy = y - fo.y;
             return dx * dx + dy * dy <= (JR + 10) * (JR + 10);
         }
         canvas.addEventListener('touchstart', function (e) {
@@ -3223,9 +3221,8 @@
                     /* B2: use the same origin logic as the initial touchstart so a
                      * fixed joystick stays fixed after a pinch gesture ends */
                     if (prefs.fixedJoystick) {
-                        var jz = joyZone;
-                        org.x = jz ? (jz.l + jz.r) / 2 : window.innerWidth * 0.2;
-                        org.y = jz ? (jz.t + jz.b) / 2 : window.innerHeight * 0.7;
+                        var fo = fixedJoyOrigin();
+                        org.x = fo.x; org.y = fo.y;
                     } else {
                         org.x = t.clientX; org.y = t.clientY;
                     }
@@ -4069,6 +4066,11 @@
         /** @param {number} x @param {number} y */
         function inJoyZone(x: number, y: number) {
             return !joyZone || (x >= joyZone.l && x <= joyZone.r && y >= joyZone.t && y <= joyZone.b);
+        }
+        /** Fixed-joystick origin: the centre of the joystick zone, else the bottom-left quarter. */
+        function fixedJoyOrigin() {
+            var jz = joyZone;
+            return { x: jz ? (jz.l + jz.r) / 2 : window.innerWidth * 0.2, y: jz ? (jz.t + jz.b) / 2 : window.innerHeight * 0.7 };
         }
         function layoutRefresh() {
             if (layoutHook) { try { layoutHook(); } catch (e) { } }
