@@ -511,6 +511,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const sideSrc = {
         chat: cut4('        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn, route, peer) {\n', '        displayUserList(') || cut4('        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn) {\n', '        displayUserList('),
         /* playSound with its volume lookup (_lmSoundChannel), up to the next method; not the commented-out copy before it */
+        /* the chat box trim displayChatMessage calls (_lmTrimChatBox, a method since f9fd89c585; missing in older cores) */
+        trim: cut4('        _lmTrimChatBox() {\n', '        _lmChatScope() {') || '',
         sound: cut4('\n        playSound(audio) {\n', '        setFBIDs() {'),
         spawn: cut4('        onPlayerSpawn() {\n', '        onPlayerDeath(late) {\n'),
         playTrig: cut4('        _lmPlayButton(sel) {\n', '        _lmQuickAudit('),
@@ -1055,7 +1057,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             g.ogario = l; /* the game's ogario is its protocol object (window.legendmod) */
             const noop = (): void => { };
             g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: (tgt, k) => (typeof k === 'string' && k in tgt ? Reflect.get(tgt, k) : noop) });
-            const app = vm.runInContext('with (__env) { ' + sideSrc.menuOwn + '\n({' + [coreSrc.life, sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g) as Record<string, unknown>;
+            const app = vm.runInContext('with (__env) { ' + sideSrc.menuOwn + '\n({' + [coreSrc.life, sideSrc.trim, sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g) as Record<string, unknown>;
             Object.assign(g.application, app, {
                 chatHistory: [], commandHistory: [], teamPlayers: [], messageSound: { currentTime: 0, pause() { }, play() { hooks.push('sound'); } },
                 parseMessage: (x: unknown) => x, escapeHTML: (x: unknown) => String(x), addChatUser: noop, isChatUserMuted: () => false,
