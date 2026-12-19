@@ -4043,7 +4043,7 @@ if (groups.on()) {
     const midRoundEnabled = spects.length === 6 && brCtx['lmSpecMode'] === 'full';
     /* Falling population during active round never flaps or deactivates */
     brLm._lmOp178(mkBr178(45, 2));
-    brLm._lmOp178(mkBr178(2, 2));
+    brLm._lmOp178(mkBr178(1, 2));
     const activeDropKept = brLm._lmFullMapCrowd === false && spects.length === 6;
     /* Round completion closes round spectators and preserves 'full' preference pending next round */
     brLm._lmOp180(mkBr180());
