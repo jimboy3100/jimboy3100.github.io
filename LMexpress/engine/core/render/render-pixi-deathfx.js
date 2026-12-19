@@ -621,6 +621,20 @@ function _spawnDeathBurst(wx, wy, victimSize, victimColor, keepColour) {
         _deathParticles.splice(0, _deathParticles.length - 300);
     }
 }
+/* #252 motion rule: the 3D effects (stretch, wobble, tear seam, swallow fold, eat pulse, merge, spawn, split, virus pop,
+ * droplet splashes, floor dust, mother beat) follow only the OS "reduce motion" preference, read once and kept current on its
+ * change event (never queried per frame). The LM reducedMotion setting keeps its own scope: death screen shake, death
+ * particles proper and the Expanding Land entrance spin. */
+var _lmOsReduceMotion = false;
+try {
+    var _lmOsRmQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    if (_lmOsRmQuery) {
+        _lmOsReduceMotion = !!_lmOsRmQuery.matches;
+        if (typeof _lmOsRmQuery.addEventListener === 'function')
+            _lmOsRmQuery.addEventListener('change', function (e) { _lmOsReduceMotion = !!e.matches; });
+    }
+}
+catch (_e) { /* no media query support: motion stays on */ }
 /* #252 section 8: a cell that pops a virus (the real eat of a virus) blows up as a sphere in Legend 3D. The eat pulse is
  * its short overpressure bulge (8% at most, existing). The pop pieces are the real split cells at their real positions:
  * the burst draws only a ring of small droplets of the cell's colour that leave along the pieces' directions and fade
@@ -628,7 +642,7 @@ function _spawnDeathBurst(wx, wy, victimSize, victimColor, keepColour) {
 var _VIRUS_POP_COUNT = 8;
 var _VIRUS_POP_DURATION = 420;
 function _spawnVirusPopBurst(wx, wy, eaterSize, eaterColor, seed) {
-    if (defaultmapsettings.reducedMotion || !defaultmapsettings.deathParticles)
+    if (_lmOsReduceMotion || !defaultmapsettings.deathParticles)
         return;
     if (typeof drawRender === 'undefined' || !drawRender || typeof drawRender._lmArena3dReady !== 'function' || !drawRender._lmArena3dReady())
         return;
@@ -665,7 +679,7 @@ function _spawnVirusPopBurst(wx, wy, eaterSize, eaterColor, seed) {
  * body too small to show it and when the pool is nearly full. */
 var _DUST_MS = 700;
 function _spawnFloorDust(wx, wy, size, seed) {
-    if (defaultmapsettings.reducedMotion || !defaultmapsettings.deathParticles || _deathParticles.length > 240)
+    if (_lmOsReduceMotion || !defaultmapsettings.deathParticles || _deathParticles.length > 240)
         return;
     if (typeof drawRender === 'undefined' || !drawRender || typeof drawRender._lmArena3dReady !== 'function' || !drawRender._lmArena3dReady())
         return;
@@ -683,7 +697,7 @@ function _spawnFloorDust(wx, wy, size, seed) {
  * own short life. False (the droplet just ends) when 3D is not ready, with reduced motion or with death particles off. */
 var _VIRUS_SPLASH_MS = 240;
 function _virusPopSplash(p, now) {
-    if (!p.drop || defaultmapsettings.reducedMotion || !defaultmapsettings.deathParticles ||
+    if (!p.drop || _lmOsReduceMotion || !defaultmapsettings.deathParticles ||
         typeof drawRender === 'undefined' || !drawRender || typeof drawRender._lmArena3dReady !== 'function' || !drawRender._lmArena3dReady())
         return false;
     var s = p.duration / 1000;
@@ -707,7 +721,7 @@ var _LM3D_AN_MS = [0, 260, 760, 560];
 /* the split launch itself (its squeeze and stretch) is the first 320 ms of the split animation; the rest is the piece's own wobble */
 var _LM3D_SPLIT_LAUNCH_MS = 320;
 function _lm3dAnimStart(cell, kind, amp, dx, dy) {
-    if (defaultmapsettings.reducedMotion || cell.isVirus || cell.isFood || cell.isEjected)
+    if (_lmOsReduceMotion || cell.isVirus || cell.isFood || cell.isEjected)
         return;
     if (kind === 3 && !defaultmapsettings.eatPulse)
         return;
@@ -726,7 +740,7 @@ function _lm3dAnimStart(cell, kind, amp, dx, dy) {
 /* the factor of a cell's running 3D animation at now; 0 when it is over (or not wanted now): the caller takes the eat pulse */
 function _lm3dAnimK(cell, now) {
     var kind = cell._lm3dAnK, el = now - cell._lm3dAnT;
-    if (!(el >= 0 && el < _LM3D_AN_MS[kind]) || defaultmapsettings.reducedMotion) {
+    if (!(el >= 0 && el < _LM3D_AN_MS[kind]) || _lmOsReduceMotion) {
         cell._lm3dAnK = 0;
         return 0;
     }
@@ -751,7 +765,7 @@ function _lm3dAnimK(cell, now) {
 var _LM3D_STRETCH_MAX = 0.3;
 function _lm3dStretchQ(cell, now) {
     var kind = cell._lm3dAnK;
-    if ((kind !== 2 && kind !== 3) || defaultmapsettings.reducedMotion)
+    if ((kind !== 2 && kind !== 3) || _lmOsReduceMotion)
         return 0;
     var el = now - cell._lm3dAnT;
     if (!(el >= 0 && el < _LM3D_AN_MS[kind]))
@@ -766,7 +780,7 @@ function _lm3dStretchQ(cell, now) {
  * The body radius follows it by at most 3.5 percent (_lmEatPulseK), the spikes and the surface by the beat (a_orient.w). */
 var _LM3D_MOTHER_K = 0.035;
 function _lm3dMotherBeat(st, id, size, now, dt) {
-    if (defaultmapsettings.reducedMotion) {
+    if (_lmOsReduceMotion) {
         st.mz = size;
         st.mf = 0;
         return 0;
@@ -787,7 +801,7 @@ function _lm3dMotherBeat(st, id, size, now, dt) {
  * from the real eat time (_lmEatenT) in 120 ms (the default glide). 1 for a virus not eaten, and with reduced motion. */
 var _VIRUS_FOLD_MS = 120;
 function _virusSwallowFold(cell) {
-    if (!cell._lmEaten || cell._lmEatenT === undefined || defaultmapsettings.reducedMotion)
+    if (!cell._lmEaten || cell._lmEatenT === undefined || _lmOsReduceMotion)
         return 1;
     var t = (window.legendmod.time - cell._lmEatenT) / _VIRUS_FOLD_MS;
     return !(t > 0) ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);

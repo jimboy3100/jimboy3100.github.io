@@ -7101,8 +7101,8 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
         const all = run(() => pop(100, 200, 150, '#ff3030', 7)) as Array<{ x: number; y: number; vx: number; vy: number; r: number; color: string; duration: number; ring?: number }>;
         const on = all.filter((p) => !p.ring), rings = all.filter((p) => p.ring);
         ready3d = false; const flat = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
-        ready3d = true; fxMs['reducedMotion'] = true; const still = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
-        fxMs['reducedMotion'] = false; fxMs['deathParticles'] = false; const noFx = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
+        ready3d = true; fxCtx['_lmOsReduceMotion'] = true; const still = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
+        fxCtx['_lmOsReduceMotion'] = false; fxMs['deathParticles'] = false; const noFx = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
         fxMs['deathParticles'] = true; const tinyPop = run(() => pop(100, 200, 20, '#ff3030', 7)).length;
         const capped = run(() => { for (let i = 0; i < 60; i++) pop(0, 0, 150, '#ff3030', i); }).length;
         const outward = on.every((p) => (p.x - 100) * p.vx + (p.y - 200) * p.vy > 0 && p.color === '#ff3030' && p.duration <= 500);
@@ -7121,7 +7121,7 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
             ready3d = true;
             const s1 = splash(lands, 5000);
             const flatD = copy(); ready3d = false; const s2 = splash(flatD, 5000); ready3d = true;
-            fxMs['reducedMotion'] = true; const s3 = splash(copy(), 5000); fxMs['reducedMotion'] = false;
+            fxCtx['_lmOsReduceMotion'] = true; const s3 = splash(copy(), 5000); fxCtx['_lmOsReduceMotion'] = false;
             const s4 = splash(rings[0]! as unknown as object, 5000);
             const before = (fxCtx['_deathParticles'] as unknown[]).length;
             check('#252 virus pop droplet landing: the droplet becomes a short floor splash ring where it came down, in its own pool entry (no growth, the 300 cap holds); none in Classic, with reduced motion, or for a ring; one splash only',
@@ -7403,14 +7403,14 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
             const spike = (eaten: boolean, ago: number, reduced = false): number => {
                 resetFrame();
                 const lmT = lm as unknown as Record<string, unknown>;
-                lmT['time'] = 100000; mp['reducedMotion'] = reduced;
+                lmT['time'] = 100000; foldCtx['_lmOsReduceMotion'] = reduced;
                 const v = shrinkV as unknown as Record<string, unknown>;
                 v['_lmEaten'] = eaten; v['_lmEatenT'] = eaten ? 100000 - ago : undefined;
                 const pf = vr._lmPixiRemovedCtx([shrinkV]) as (RmCtx & Record<string, unknown>) | null;
                 const lf = pf?._removedLooks?.get(shrinkV) as typeof l1;
                 paintVirus(pf!, shrinkV, 0.8, 0.8);
                 const o = lf?.virusVolumetric?.u.uniforms['u_virusSpikesSize'] as number;
-                v['_lmEaten'] = false; v['_lmEatenT'] = undefined; mp['reducedMotion'] = false;
+                v['_lmEaten'] = false; v['_lmEatenT'] = undefined; foldCtx['_lmOsReduceMotion'] = false;
                 return o;
             };
             const s0 = spike(true, 0), s60 = spike(true, 60), s120 = spike(true, 120), sNo = spike(false, 60), sRm = spike(true, 60, true);
@@ -9470,8 +9470,8 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
             const mergeOk = mx > 1.04 && mx <= anMax + 1e-9 && mn < 0.995 && mn > 0.9 && anK(mg, mg._lm3dAnT + 561) === 0;
             const gate: boolean[] = [];
             anReady = false; { const c = anMk(); anStart(c, 1, 0); gate.push(c._lm3dAnK === 0 && c._eatPulseTime === 0); }
-            anReady = true; anSettings['reducedMotion'] = true; { const c = anMk(); anStart(c, 3, 0.05); gate.push(c._lm3dAnK === 0); }
-            anSettings['reducedMotion'] = false; anSettings['eatPulse'] = false; { const c = anMk(); anStart(c, 3, 0.05); gate.push(c._lm3dAnK === 0); const d2 = anMk(); anStart(d2, 1, 0); gate.push(d2._lm3dAnK === 1); }
+            anReady = true; anCtx['_lmOsReduceMotion'] = true; { const c = anMk(); anStart(c, 3, 0.05); gate.push(c._lm3dAnK === 0); }
+            anCtx['_lmOsReduceMotion'] = false; anSettings['eatPulse'] = false; { const c = anMk(); anStart(c, 3, 0.05); gate.push(c._lm3dAnK === 0); const d2 = anMk(); anStart(d2, 1, 0); gate.push(d2._lm3dAnK === 1); }
             anSettings['eatPulse'] = true; { const c = anMk(); c.isVirus = true; anStart(c, 1, 0); gate.push(c._lm3dAnK === 0); }
             const hookSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cell-pack.ts'), 'utf8');
             const updSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'agar-world-updates.ts'), 'utf8');
@@ -9494,7 +9494,10 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
                 const mq = stQ(mg2, mg2._lm3dAnT), mqe = stQ(mg2, mg2._lm3dAnT + 561);
                 const stretchQ = q0 === 1 && qm > 0.2 && qm < 0.3 && qe === 0 && mq > 0.8 && mq < 1 && mqe === 0 && stQ(mg0, mg0._lm3dAnT) === 0 && stQ(sn, sn._lm3dAnT) === 0 &&
                     Math.abs(mg2._lm3dAnDx - 0.6) < 1e-9 && Math.abs(mg2._lm3dAnDy - 0.8) < 1e-9;
-                anSettings['reducedMotion'] = true; const stRm = stQ(sp2, sp2._lm3dAnT) === 0; anSettings['reducedMotion'] = false;
+                anCtx['_lmOsReduceMotion'] = true; const stRm = stQ(sp2, sp2._lm3dAnT) === 0; anCtx['_lmOsReduceMotion'] = false;
+                // the LM reducedMotion setting (default true) does not switch the #252 effects off: only the OS preference does
+                anSettings['reducedMotion'] = true; const stSetting = stQ(sp2, sp2._lm3dAnT + 160) > 0.2; const swSetting = anK(sn, sn._lm3dAnT + 130) > 0; anSettings['reducedMotion'] = false;
+                check('#252 motion rule: with the LM reducedMotion setting on and the OS reduce-motion preference off, the stretch and the swallow/eat animation are still non-identity; the OS preference alone turns them off', stSetting && swSetting && stRm, JSON.stringify({ stSetting, swSetting, stRm }));
                 // the packed instance: the real packer, decoded as the vertex stage does
                 sb['_lm3dStretchQ'] = anCtx['_lm3dStretchQ']; sb['_LM3D_STRETCH_MAX'] = stMax; sb['_lm3dMotherBeat'] = anCtx['_lm3dMotherBeat']; sb['_LM3D_MOTHER_K'] = momK;
                 const dec = (w: number): { base: number; lv: number; idx: number } => { const sc = Math.floor(w * 0.25); return { base: w - 4 * sc, lv: sc % 16, idx: Math.floor(sc / 16) }; };
@@ -9556,7 +9559,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
                     sp._lm3dAnK = 3; sp._lm3dAnDx = 0; sp._lm3dAnDy = 1; sp._lm3dAnT = Date.now();
                     const mo = new Float32Array(4); R._lm3dPut4(mo, 0, sp, true, false);
                     const mIdx = Math.floor(Math.floor(mo[3]! * 0.25) / 16);
-                    anSettings['reducedMotion'] = true; const rmQ = tq(tc, tc._lm3dAnT + 10); anSettings['reducedMotion'] = false;
+                    anCtx['_lmOsReduceMotion'] = true; const rmQ = tq(tc, tc._lm3dAnT + 10); anCtx['_lmOsReduceMotion'] = false;
                     const tearShader = vs3.includes('v_tear = vec3(lm3dAx, lm3dTf * lm3dLv);') && fs3.includes('if (v_tear.z > 3.5 && v_orient.w > 0.5') && vs0.indexOf('v_tear') < 0 && fs3.indexOf('v_tear') > 0;
                     check('#252 section 8: split tear seam: the split piece (kind 2) packs a flag (2048) with its launch axis and level, a merge does not; the seam is a thin dark line along that axis, shown while the stretch level is 4 or more (about 150 ms, fading), none with reduced motion, in the 3D program only; reuses the split animation state',
                         sIdx === 128 && mIdx < 128 && lvAt(0) === 15 && lvAt(150) >= 4 && lvAt(175) < 4 && rmQ === 0 && tearShader, JSON.stringify({ sIdx, mIdx, l0: lvAt(0), l150: lvAt(150), l175: lvAt(175), rmQ, tearShader }));
@@ -9566,15 +9569,17 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
                     for (let ms = 330; ms < 750; ms += 10) { const a = wb(11, ms), b = wb(12, ms); wbDiff = Math.max(wbDiff, Math.abs(a - b)); wbMax = Math.max(wbMax, a, b); }
                     for (let id = 1; id < 40; id++) if (Math.abs(wb(id, 0) - wb(0, 0)) > 1e-9) wbZero = false;
                     const wbSame = wb(11, 500) === wb(11, 500);
-                    anSettings['reducedMotion'] = true; const wbRm = wb(11, 500); anSettings['reducedMotion'] = false;
+                    anCtx['_lmOsReduceMotion'] = true; const wbRm = wb(11, 500); anCtx['_lmOsReduceMotion'] = false;
+                    anSettings['reducedMotion'] = true; const wbSetting = wb(11, 500) !== wb(0, 0) || wb(12, 500) !== wb(0, 0); anSettings['reducedMotion'] = false;
+                    check('#252 motion rule: the per-piece wobble stays non-identity with the LM reducedMotion setting on and the OS preference off', wbSetting, JSON.stringify({ wbSetting }));
                     check('#252 section 8: per-piece split wobble: after the launch (320 ms) each piece wobbles once, damped, to about 760 ms with a phase from its id, so two pieces differ and the same id repeats; starts at the launch value, stays within the eat pulse reach (never above 1.07), none with reduced motion; the stretch and tear seam still end with the launch',
                         wbDiff > 0.004 && wbMax <= 1.07 && wbZero && wbSame && wbRm === 0 && tq(tc, tc._lm3dAnT + 400) === 0 && anK(tc as unknown as AnCell, tc._lm3dAnT + 761) === 0, JSON.stringify({ wbDiff, wbMax, wbZero, wbSame, wbRm }));
                     const dustFn = anCtx['_spawnFloorDust'] as (x: number, y: number, s: number, seed: number) => void;
                     const dpool = anCtx['_deathParticles'] as { dust?: number; duration: number }[];
-                    anSettings['deathParticles'] = true; anSettings['reducedMotion'] = false; dpool.length = 0;
+                    anSettings['deathParticles'] = true; anCtx['_lmOsReduceMotion'] = false; dpool.length = 0;
                     dustFn(0, 0, 60, 5); const dN = dpool.length, dAll = dpool.every((q) => q.dust === 1 && q.duration < 1000);
                     dpool.length = 0; dustFn(0, 0, 20, 5); const dSmall = dpool.length;
-                    anSettings['reducedMotion'] = true; dustFn(0, 0, 60, 5); const dRm = dpool.length; anSettings['reducedMotion'] = false;
+                    anCtx['_lmOsReduceMotion'] = true; dustFn(0, 0, 60, 5); const dRm = dpool.length; anCtx['_lmOsReduceMotion'] = false;
                     anSettings['deathParticles'] = false; dustFn(0, 0, 60, 5); const dOff = dpool.length; anSettings['deathParticles'] = true;
                     anReady = false; dustFn(0, 0, 60, 5); const dNo3d = dpool.length; anReady = true;
                     dpool.length = 0; for (let q = 0; q < 241; q++) dpool.push({ duration: 1 }); dustFn(0, 0, 60, 5); const dFull = dpool.length; dpool.length = 0;
@@ -9605,8 +9610,8 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
                     const jo = new Float32Array(20); R._lm3dJellyPut(jo, 0, 0, 5, jc, true, false, jd, 11, 100);
                     jc._lm3dAnK = 0; dr._jellyFrameId++; R._lm3dRoll(jc);
                     const lv0 = R._lm3dStretchSet(jc, jc._lm3d!);
-                    anSettings['reducedMotion'] = true; jc._lm3dAnK = 3; jc._lm3dAnT = Date.now();
-                    const lvRm = R._lm3dStretchSet(jc, jc._lm3d!); anSettings['reducedMotion'] = false; jc._lm3dAnK = 0;
+                    anCtx['_lmOsReduceMotion'] = true; jc._lm3dAnK = 3; jc._lm3dAnT = Date.now();
+                    const lvRm = R._lm3dStretchSet(jc, jc._lm3d!); anCtx['_lmOsReduceMotion'] = false; jc._lm3dAnK = 0;
                     const jsrc = String((R as unknown as Record<string, unknown>)['_lmJellyPack']);
                     const jgate = /if \(_l3o && !cell\.isVirus && !cell\.isEjected\) \{\s*var _jSt = this\._lm3dRoll\(cell\);\s*if \(this\._lm3dStretchSet\(cell, _jSt\) > 0\)\s*points = this\._lm3dJellyStretch\(cell, points, _jSt\);/.test(jsrc);
                     check('#252 directional stretch on Jelly/Liquid: the launch or merge level squeezes the perimeter across its axis (kept along it) in the pulse scratch by the same cross-axis scale the ground shadow and nick follow; the packed w keeps 1 + 1 / s and the anti steps of 32 (no stretch bits), cell.points untouched, none with no event or reduced motion, only in a 3D frame',
@@ -9620,8 +9625,8 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
                     const fv = mk(8811, 200) as L3Cell & { isVirus: boolean; _lmEaten?: boolean; _lmEatenT?: number };
                     fv.isVirus = true;
                     const fk = (eaten: boolean, ago: number, reduced = false): number => {
-                        fv._lmEaten = eaten; (fv as unknown as Record<string, unknown>)['_lmEatenT'] = eaten ? 100000 - ago : undefined; anSettings['reducedMotion'] = reduced;
-                        const v = R._lm3dJellyBeatK(fv); anSettings['reducedMotion'] = false; return v;
+                        fv._lmEaten = eaten; (fv as unknown as Record<string, unknown>)['_lmEatenT'] = eaten ? 100000 - ago : undefined; anCtx['_lmOsReduceMotion'] = reduced;
+                        const v = R._lm3dJellyBeatK(fv); anCtx['_lmOsReduceMotion'] = false; return v;
                     };
                     const f0 = fk(true, 0), f60 = fk(true, 60), f120 = fk(true, 120), fNo = fk(false, 60), fRm = fk(true, 60, true);
                     check('#252 virus swallow on Jelly/Liquid: an eaten jelly virus folds its spike height (the factor of the packed z and of the projected contour) in 120 ms from the eat, as the instance path; a virus not eaten and reduced motion keep it',
@@ -9644,7 +9649,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
                 mom.size = 330; const fedW = vw(mom), fedMf = mom._lm3d!.mf!;
                 const normW = vw(nrm), normK = kOf(nrm);
                 const jW = vw(mom, true);
-                anSettings['reducedMotion'] = true; vw(mom); const rmW = vw(mom); anSettings['reducedMotion'] = false;
+                anCtx['_lmOsReduceMotion'] = true; vw(mom); const rmW = vw(mom); anCtx['_lmOsReduceMotion'] = false;
                 R._lm3dOnF = 0; const offK = kOf(mom); R._lm3dOnF = dr._glSkinFrame;
                 lmx['gameMode'] = ':ffa'; const backW = vw(mom), backT = mom._eatPulseTime;
                 lmx['gameMode'] = oldMode;
