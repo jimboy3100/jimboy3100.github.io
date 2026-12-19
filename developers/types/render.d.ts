@@ -3003,6 +3003,7 @@ interface DrawRender {
     _lmArena3dBevel(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, lip: number, depth: number, rgba: readonly number[], round: boolean, alpha: number): void;
     _lmArenaGlowC?: number[];
     _lmArena3dGlow(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, lip: number, depth: number, rgba: readonly number[], round: boolean, alpha: number): void;
+    _lmArena3dWallInView(l: number, t: number, r: number, b: number, reach: number): boolean;
     _lmArena3dBand(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, inner: number, outer: number, round: boolean): void;
     _lmArena3dWear(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, lip: number, depth: number, round: boolean, alpha: number): void;
     _lmArena3dDanger(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, l: number, t: number, r: number, b: number, color: string): void;

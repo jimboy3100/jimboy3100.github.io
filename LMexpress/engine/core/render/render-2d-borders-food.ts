@@ -227,7 +227,7 @@
          * lit by the shared one). A round wall is two annuli of the existing batch, a rectangular one two sets of four mitered
          * quads; one fill colour, the strength in globalAlpha, shared scratch colours, no allocation per frame. */
         _lmArena3dGlow(this: DrawRender2D, ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, lip: number, depth: number, rgba: readonly number[], round: boolean, alpha: number): void {
-            if (!(alpha > 0)) return;
+            if (!(alpha > 0) || !this._lmArena3dWallInView(l, t, r, b, lip + depth)) return;
             const mid = lip + depth * 0.43, w = Math.max(depth * 0.16, 1.5 / this.scale);
             const ch = (v: number): number => Math.round(255 * (v * 0.4 + 0.6));
             const px = ctx as LmPixiCtx2D;
@@ -245,6 +245,16 @@
                 ctx.globalAlpha = a;
                 this._lmArena3dBand(ctx, l, t, r, b, mid - ww / 2, mid + ww / 2, round);
             }
+        },
+        /* false when the whole view lies inside the playable area by more than `reach` (the wall's outer extent): the glow and
+         * wear are exterior-only, so nothing of them can show and their per-frame path work is skipped. True when unsure. */
+        _lmArena3dWallInView(this: DrawRender2D, l: number, t: number, r: number, b: number, reach: number): boolean {
+            const sc = this.scale, cw = this.canvasWidth, ch = this.canvasHeight;
+            if (!(sc > 0 && cw > 0 && ch > 0)) return true;
+            const vx = this.camX != null ? this.camX : LM.viewX, vy = this.camY != null ? this.camY : LM.viewY;
+            if (!Number.isFinite(vx) || !Number.isFinite(vy)) return true;
+            const hw = cw / sc / 2 + reach, hh = ch / sc / 2 + reach;
+            return vx - hw < l || vx + hw > r || vy - hh < t || vy + hh > b;
         },
         /* the exterior ring between two offsets from the playable edge as one filled path: four mitered quads, or (a round wall without
          * the batch's annulus) a 48-gon ring. No allocation. */
@@ -271,7 +281,7 @@
          * (a golden-ratio sequence along the perimeter, so they never move or flicker with the camera, and the same for the
          * same map), each a slanted quad. All in one path with one fill colour and a faint alpha. No allocation. */
         _lmArena3dWear(this: DrawRender2D, ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, lip: number, depth: number, round: boolean, alpha: number): void {
-            if (!(alpha > 0) || depth * this.scale < 4) return;
+            if (!(alpha > 0) || depth * this.scale < 4 || !this._lmArena3dWallInView(l, t, r, b, lip + depth)) return;
             const w = r - l, h = b - t, perim = round ? Math.PI * w : 2 * (w + h);
             const n = Math.min(96, Math.floor(perim / (depth * 6)));
             if (n < 1) return;

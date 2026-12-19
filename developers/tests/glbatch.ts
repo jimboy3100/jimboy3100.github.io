@@ -7049,9 +7049,12 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
             const outside = (pts: number[][], l: number, t: number, r: number, b: number): boolean =>
                 pts.every((p) => p[0]! < l || p[0]! > r || p[1]! < t || p[1]! > b);
             const saveScale = R2.scale; R2.scale = 1;
+            const R3 = R as unknown as Record<string, number | null>, saveView = [R3['canvasWidth'], R3['canvasHeight'], R3['camX'], R3['camY']];
+            R3['canvasWidth'] = 1600; R3['canvasHeight'] = 900; R3['camY'] = 0;
             const res: Record<string, unknown> = {};
             let allOk = true;
             for (const [l, t, r, b] of bounds as number[][]) {
+                R3['camX'] = r; /* the view crosses the right wall */
                 const rg = rec2(false); R2['_lmArena3dGlow']!.call(R, rg.c, l, t, r, b, 10, 30, [0.2, 0.4, 0.8, 1], false, 1);
                 const rw = rec2(false); R2['_lmArena3dWear']!.call(R, rw.c, l, t, r, b, 10, 30, false, 1);
                 const cw = rec2(false); R2['_lmArena3dWear']!.call(R, cw.c, l, t, r, b, 10, 30, true, 1);
@@ -7070,9 +7073,15 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
             const zero = rec2(false); R2['_lmArena3dGlow']!.call(R, zero.c, -1000, -1000, 1000, 1000, 10, 30, [1, 1, 1, 1], false, 0);
             R2['_lmArena3dWear']!.call(R, zero.c, -1000, -1000, 1000, 1000, 10, 30, false, 0);
             const small = rec2(false); R2['_lmArena3dWear']!.call(R, small.c, -20, -20, 20, 20, 10, 30, false, 1);
+            /* a view wholly inside the playable area by more than the wall's reach draws neither */
+            R3['camX'] = 0;
+            const inside = rec2(false); R2['_lmArena3dGlow']!.call(R, inside.c, -2500, -2500, 2500, 2500, 10, 30, [0.2, 0.4, 0.8, 1], false, 1);
+            R2['_lmArena3dWear']!.call(R, inside.c, -2500, -2500, 2500, 2500, 10, 30, false, 1);
+            const culled = inside.pts.length === 0 && inside.fills.length === 0;
+            [R3['canvasWidth'], R3['canvasHeight'], R3['camX'], R3['camY']] = saveView as [number | null, number | null, number | null, number | null];
             R2.scale = saveScale;
-            check('#252 wall glow strip and wear: the glow is two strips (wide faint, narrow brighter) or two annuli of the batch, the wear is fixed scuffs in one path with one faint fill, all strictly outside the playable edge, the same at the same bounds and following the bounds as the map grows (Expanding Land); nothing at zero alpha or on a tiny wall',
-                allOk && zero.pts.length === 0 && zero.fills.length === 0 && small.pts.length === 0, JSON.stringify({ res, zero: zero.pts.length, small: small.pts.length }));
+            check('#252 wall glow strip and wear: the glow is two strips (wide faint, narrow brighter) or two annuli of the batch, the wear is fixed scuffs in one path with one faint fill, all strictly outside the playable edge, the same at the same bounds and following the bounds as the map grows (Expanding Land); nothing at zero alpha, on a tiny wall or with the whole view inside the playable area',
+                allOk && culled && zero.pts.length === 0 && zero.fills.length === 0 && small.pts.length === 0, JSON.stringify({ res, culled, zero: zero.pts.length, small: small.pts.length }));
         }
     }
     {
