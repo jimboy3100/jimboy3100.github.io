@@ -1581,6 +1581,12 @@ function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<
     var before = policy.project(snap.sections);
     if (!before) return null;
     var clean: LmStoredSettings = Object.create(null), refused: string[] = [];
+    /* an older export's volVideo, multiKeepMoving and mbFreeze are the retired switches of
+     * videoSkinSoundLevel and mbInactive: fold them like a load does, so the import keeps their meaning */
+    var folded: Record<string, unknown> = Object.assign(Object.create(null), values);
+    lmFoldVideoVolume(folded as LmStoredSettings);
+    lmFoldMbInactive(folded as LmStoredSettings);
+    values = folded;
     for (var k of Object.keys(values)) {
         var row = policy.rowFor(k), value = row ? lmSettingValue(k, values[k]) : undefined;
         if (!row || value === undefined) { refused.push(k); continue; }

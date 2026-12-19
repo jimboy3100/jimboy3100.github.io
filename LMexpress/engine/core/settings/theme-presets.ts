@@ -1095,9 +1095,9 @@ var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>> = (function () {
         menuOpacity: [0.1, 1, 0.01],
         menuBlur: [0, 8, 0.5],
         hudTransparency: [0.3, 1, 0.01],
-        /* the Theme tab slider shows 0.5 up to a top that is lower on small screens (setThemeMenu),
-         * in 0.01 steps; the phone's two-finger HUD zoom (LMmobile.js) sets any value from 0.3, and
-         * a larger value saved on another device stays */
+        /* a saved or imported hudScale is kept within 0.3 to 1.5; the Theme tab slider runs from 0.3
+         * to a top that is lower on small screens, in 0.01 steps, and the phone's two-finger HUD
+         * zoom (LMmobile.js) sets any value from 0.3 */
         hudScale: [0.3, 1.5, 0],
         chatScale: [1, 2, 0.01],
         chatTextScale: [0.6, 2, 0.01],
