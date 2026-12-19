@@ -112,6 +112,8 @@ interface LmDiagFreezeSummary {
     topScopes?: LmDiagFreezeScope[];
     loafScripts?: LmDiagLoafScript[];
     cpuProfiler?: 'sampled' | 'unavailable';
+    /** #326: the slowest net-tick entry inside the stall */
+    slowStep?: { name: string; ms: number };
 }
 interface LmDiagConfigCoverage { schemaKeys: number; included: number; excluded: number }
 interface LmDiagConfigOverride { owner: string; forced: LmDiagSettingPrimitive; user?: LmDiagSettingPrimitive; lock?: boolean }

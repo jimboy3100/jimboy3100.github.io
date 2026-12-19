@@ -1403,7 +1403,7 @@ export interface CleanStackSample {
 }
 export interface CleanFreezeScope { stage: string; stageId: number; role: string; inclusiveMs: number; exclusiveMs: number; overlapMs: number; parentStage?: string; failed?: boolean; measurementFrame?: string }
 export interface CleanFreezeLoafScript { src: string; hostClass: string; fn?: string; pos?: number; invokerType: string; invoker?: string; ms: number; styleMs?: number }
-export interface CleanFreezeSummary { stallMs: number; measuredMs: number; unattributedMs: number; confidence: string; contributors: Record<string, number>; topScopes?: CleanFreezeScope[]; loafScripts?: CleanFreezeLoafScript[]; cpuProfiler?: string }
+export interface CleanFreezeSummary { stallMs: number; measuredMs: number; unattributedMs: number; confidence: string; contributors: Record<string, number>; topScopes?: CleanFreezeScope[]; loafScripts?: CleanFreezeLoafScript[]; cpuProfiler?: string; slowStep?: { name: string; ms: number } }
 export interface CleanIncident {
   kind: string; cls: string; src: string; fn: string; text: string; privateFlag?: boolean; at: string[]; ctx: string; n: number;
   ev?: Evidence; evOther?: boolean; errType?: string; stackTotal?: number; cause?: string[];
@@ -1799,7 +1799,7 @@ function cleanStackSample(raw: unknown, maxFrames: number): CleanStackSample | n
   return out;
 }
 function cleanFreezeSummary(raw: unknown): CleanFreezeSummary | null {
-  if (!isRecord(raw) || !onlyFields(raw, ['stallMs', 'measuredMs', 'unattributedMs', 'confidence', 'contributors', 'topScopes', 'loafScripts', 'cpuProfiler'])) return null;
+  if (!isRecord(raw) || !onlyFields(raw, ['stallMs', 'measuredMs', 'unattributedMs', 'confidence', 'contributors', 'topScopes', 'loafScripts', 'cpuProfiler', 'slowStep'])) return null;
   const numOk = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 300000;
   if (!numOk(raw['stallMs']) || !numOk(raw['measuredMs']) || !numOk(raw['unattributedMs'])) return null;
   if (typeof raw['confidence'] !== 'string' || FREEZE_CONFS.indexOf(raw['confidence']) < 0) return null;
@@ -1878,6 +1878,11 @@ function cleanFreezeSummary(raw: unknown): CleanFreezeSummary | null {
   if (raw['cpuProfiler'] !== undefined) {
     if (raw['cpuProfiler'] !== 'sampled' && raw['cpuProfiler'] !== 'unavailable') return null;
     out.cpuProfiler = raw['cpuProfiler'];
+  }
+  if (raw['slowStep'] !== undefined) {
+    const ss = raw['slowStep'];
+    if (!isRecord(ss) || !onlyFields(ss, ['name', 'ms']) || typeof ss['name'] !== 'string' || !/^net-tick:[a-z0-9]{1,16}$/.test(ss['name']) || !numOk(ss['ms'])) return null;
+    out.slowStep = { name: ss['name'], ms: ss['ms'] };
   }
   return out;
 }
@@ -3030,7 +3035,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       ...(snapshotDiffers ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + ' revision ' + codeSafe(v.metaRevision || 'unavailable') + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?') + ' [first sample map: ' + codeSafe(v.sourceMapping || 'unverified') + ', snapshot map: ' + codeSafe(v.metaSourceMapping || 'unverified') + ']')] : []),
       ...(v.errType || (stackS && stackS.exceptionType) ? [field('Exception class / cause chain', codeSafe((stackS && stackS.exceptionType) || v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : '') + metaTag)] : []),
       ...(stackS ? [field('Stack origin classification', codeSafe(stackS.kind) + (stackS.unavailableReason ? ' (' + codeSafe(stackS.unavailableReason) + ')' : '') + metaTag)] : []),
-      ...(freezeS ? [field('Freeze attribution (' + freezeS.confidence + ')', codeSafe('stall=' + Math.round(freezeS.stallMs) + ' ms, measured=' + Math.round(freezeS.measuredMs) + ' ms, unattributed=' + Math.round(freezeS.unattributedMs) + ' ms' + (freezeS.cpuProfiler ? ', profiler=' + freezeS.cpuProfiler : '') + (freezeS.topScopes && freezeS.topScopes.length ? '; topScopes: ' + freezeS.topScopes.map(sc => sc.stage + '(' + Math.round(sc.exclusiveMs) + 'ms/' + sc.role + ')').join(', ') : '')) + metaTag)] : []),
+      ...(freezeS ? [field('Freeze attribution (' + freezeS.confidence + ')', codeSafe('stall=' + Math.round(freezeS.stallMs) + ' ms, measured=' + Math.round(freezeS.measuredMs) + ' ms, unattributed=' + Math.round(freezeS.unattributedMs) + ' ms' + (freezeS.cpuProfiler ? ', profiler=' + freezeS.cpuProfiler : '') + (freezeS.slowStep ? ', slowStep=' + freezeS.slowStep.name + ' ' + Math.round(freezeS.slowStep.ms) + ' ms' : '') + (freezeS.topScopes && freezeS.topScopes.length ? '; topScopes: ' + freezeS.topScopes.map(sc => sc.stage + '(' + Math.round(sc.exclusiveMs) + 'ms/' + sc.role + ')').join(', ') : '')) + metaTag)] : []),
       ...(v.ops && v.ops.length ? [field('Causal operation chain (ephemeral local ops)', codeSafe(v.ops.join(' -> ')) + metaTag)] : []),
       ...(v.decision ? [field('Blocking decision / setting gate', codeSafe(String(v.decision['owner'] || '') + '.' + String(v.decision['gate'] || '') + ' => ' + String(v.decision['result'] || '') + ' (' + String(v.decision['reason'] || '') + ')' + (v.decision['ageB'] ? ' [' + String(v.decision['ageB']) + ' ms ago]' : '') + (v.decision['settingKey'] ? '; setting ' + String(v.decision['settingKey']) + ' saved=' + String(v.decision['saved']) + ' effective=' + String(v.decision['effective']) + (v.decision['override'] ? ' override=' + String(v.decision['override']) : '') : '')) + metaTag)] : []),
       ...(v.stateDto ? [field('Failure-time state DTO (allowlisted enums/buckets)', codeSafe(Object.keys(v.stateDto).map(k => k + '=' + v.stateDto![k]).join(', ')) + metaTag)] : []),

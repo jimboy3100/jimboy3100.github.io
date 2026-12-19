@@ -1597,6 +1597,8 @@
                     fzBox.appendChild(make('div', sc.stage + ' [' + sc.role + ']: exclusive=' + fmt(sc.exclusiveMs) + ' ms, inclusive=' + fmt(sc.inclusiveMs) + ' ms' + (sc.parentStage ? ' (parent: ' + sc.parentStage + ')' : '') + (sc.failed ? ' [failed]' : '')));
                 }
             }
+            if (fz.slowStep)
+                fzBox.appendChild(make('div', 'Slowest net-tick step: ' + fz.slowStep.name + ', ' + fmt(fz.slowStep.ms) + ' ms'));
             line(dl, t('d.freezeSummary', 'Freeze attribution'), fzBox);
         }
         const cfgSnap = i.configuration || null;

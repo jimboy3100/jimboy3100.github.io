@@ -73,6 +73,8 @@ var lmNetTick: LmNetTick = (function (): LmNetTick {
          * tickEntry, #136 LAT-00; with its rank and its wait from the run's start, #225 3D); none: no clock is read here */
         var CP = window.clientProfiler, P = CP && CP.netOn ? CP.net : null, t0 = P ? performance.now() : 0, te = 0;
         var _ntFz = CP && CP.freeze, _ntTok = 0;
+        /* #326: while the freeze scopes are on, each entry's ms is noted (a slow one, 8 ms or more, is kept by the recorder to name the slowest step of a freeze) */
+        var Z = !!(_ntFz && (_ntFz.diagnosticOnly || _ntFz.on) && _ntFz.noteSlowStep), tz = 0;
         try { if (_ntFz && (_ntFz.diagnosticOnly || _ntFz.on) && _ntFz.enterScope) _ntTok = _ntFz.enterScope(11, 0); } catch (e) { }
         running = true;
         try {
@@ -86,9 +88,13 @@ var lmNetTick: LmNetTick = (function (): LmNetTick {
                     if (e.acc < e.every) continue;
                     e.acc -= e.every;
                 }
-                if (P) te = performance.now();
+                if (P || Z) te = performance.now();
                 try { e.fn(); } catch (x) { if (!failed) { failed = true; err = x; } }
-                if (P) { try { P.tickEntry(performance.now() - te, e.rank, te - t0); } catch (xP) { } }
+                if (P || Z) {
+                    tz = performance.now();
+                    if (P) { try { P.tickEntry(tz - te, e.rank, te - t0); } catch (xP) { } }
+                    if (Z) { try { _ntFz!.noteSlowStep!(e.rank, tz - te, tz); } catch (xZ) { } }
+                }
             }
         } finally {
             running = false;

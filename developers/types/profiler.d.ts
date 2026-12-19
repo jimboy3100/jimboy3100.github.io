@@ -488,6 +488,8 @@ interface LmFreezeRecorder {
     summarizeInterval?(s0: number, s1: number): LmDiagFreezeSummary | null;
     /* #264 DCE-22: bounded opt-in synchronous slow-scope markers (no-op unless freeze recorder is on) */
     enterScope?(stageId: number, roleId?: number): number;
+    /* #326: a net-tick entry that ran ms (rank: 0 main, 2..54 a unit, 100 spectators, 200 tiles) and ended at t (performance.now()); 8 ms and more are kept */
+    noteSlowStep?(rank: number, ms: number, t: number): void;
     leaveScope?(token: number, failed?: boolean): void;
     setLoafListener?(fn: ((info: { t0: number; t1: number; scripts: LmDiagLoafScript[] }) => void) | null): void;
     /* the local versioned JSON (schema lm-freeze), only when asked */

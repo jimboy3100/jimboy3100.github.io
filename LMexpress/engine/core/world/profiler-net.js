@@ -1611,7 +1611,17 @@ window._lmProfilerNet = (function () {
         if (diagScopeOn)
             scReset();
     }
+    /* #326: the slowest net-tick entries (8 ms or more) as a ring: the entry's end (performance.now()), its ms and rank; no allocation per tick */
+    var ssT = new Float64Array(8), ssMs = new Float32Array(8), ssRank = new Uint8Array(8), ssH = 0;
     var freeze = {
+        noteSlowStep: function (rank, ms, t) {
+            if (ms < 8)
+                return;
+            ssT[ssH] = t;
+            ssMs[ssH] = ms;
+            ssRank[ssH] = rank;
+            ssH = (ssH + 1) & 7;
+        },
         get on() { return fzOn; },
         get diagnosticOnly() { return diagScopeOn && !fzOn; },
         setDiagnosticEnabled: function (on) {
@@ -1758,6 +1768,15 @@ window._lmProfilerNet = (function () {
             };
             if (loafScripts.length)
                 res.loafScripts = loafScripts;
+            /* #326: the slowest net-tick entry that ended inside the interval (rank: 0 main, 2..54 a unit's slot, 100 spectators, 200 tiles) */
+            var ssBest = -1;
+            for (var si = 0; si < 8; si++)
+                if (ssT[si] >= a && ssT[si] <= b && ssMs[si] > 0 && (ssBest < 0 || ssMs[si] > ssMs[ssBest]))
+                    ssBest = si;
+            if (ssBest >= 0) {
+                var sr = ssRank[ssBest];
+                res.slowStep = { name: sr === 0 ? "net-tick:main" : sr === 100 ? "net-tick:spect" : sr === 200 ? "net-tick:tile" : "net-tick:unit" + sr, ms: r3(Math.min(300000, ssMs[ssBest])) };
+            }
             return res;
         },
         stop: function () {

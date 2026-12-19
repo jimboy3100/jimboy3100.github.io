@@ -22,7 +22,7 @@
         causeFrames?: string[][]; detectorFrames?: string[]; asyncOriginFrames?: string[]; unavailableReason?: string;
     }
     interface FreezeScope { stage: string; stageId: number; role: string; inclusiveMs: number; exclusiveMs: number; overlapMs: number; parentStage?: string; failed?: boolean; measurementFrame?: string }
-    interface FreezeSummary { stallMs: number; measuredMs: number; unattributedMs: number; confidence: string; contributors: Record<string, number>; topScopes?: FreezeScope[]; cpuProfiler?: string }
+    interface FreezeSummary { stallMs: number; measuredMs: number; unattributedMs: number; confidence: string; contributors: Record<string, number>; topScopes?: FreezeScope[]; cpuProfiler?: string; slowStep?: { name: string; ms: number } }
     interface DiagnosticConfig {
         version: number; captureSource?: Record<string, string>;
         settings?: {
@@ -763,6 +763,7 @@
                     fzBox.appendChild(make('div', sc.stage + ' [' + sc.role + ']: exclusive=' + fmt(sc.exclusiveMs) + ' ms, inclusive=' + fmt(sc.inclusiveMs) + ' ms' + (sc.parentStage ? ' (parent: ' + sc.parentStage + ')' : '') + (sc.failed ? ' [failed]' : '')));
                 }
             }
+            if (fz.slowStep) fzBox.appendChild(make('div', 'Slowest net-tick step: ' + fz.slowStep.name + ', ' + fmt(fz.slowStep.ms) + ' ms'));
             line(dl, t('d.freezeSummary', 'Freeze attribution'), fzBox);
         }
         const cfgSnap = i.configuration || null;
