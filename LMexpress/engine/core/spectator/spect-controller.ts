@@ -138,6 +138,8 @@
         _lmFullMapWaitRound() {
             if (this.gameMode !== ':battleroyale') return false;
             var br = this.battleRoyale;
+            /* eliminated while the round goes on (op 180, _lmBrSpecSeq): the grid is for watching the rest of it */
+            if (this._lmBrSpecSeq === (this._connectSeq || 0) && br && br.players > 1) return false;
             var ph = this._lmBrPhaseSeq === (this._connectSeq || 0) ? this.battleRoyalePhase : null;
             var pid = ph ? (ph.phaseId || 0) : 0;
             if ((pid === 1 || pid === 2) && !(br && br.started)) return true;

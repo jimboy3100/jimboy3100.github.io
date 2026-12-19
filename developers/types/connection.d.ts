@@ -1489,6 +1489,7 @@ interface LmConnection {
     _lmConnWatchTimer?: number | null | undefined;
     battleRoyalePhase?: LmBattleRoyalePhaseDetail | null | undefined;
     _lmBrPhaseSeq?: number | undefined;
+    _lmBrSpecSeq?: number | undefined;
     garixPingCounter: number;
     /* LMexpress/engine/core/world/ws-close.ts */
     _clearKeepalives(): void;

@@ -2228,6 +2228,8 @@
                 } catch (e) { }
             }
             this.battleRoyale.countdown = true;
+            /* a new round is coming: the previous round's after-death Full Map hold ends */
+            this._lmBrSpecSeq = 0;
             /* the Battle Royale HUD follows the lobby (no timer) */
             if (this === window.legendmod && window._brUpdateSection) window._brUpdateSection();
         },
@@ -2254,7 +2256,8 @@
             var br178 = this._lmParseBr178(data);
             if (!br178) { if (this === window.legendmod) window._lmLive?.competitionBR?.(this, 'invalid', 0); return; }
             var brSt = this.battleRoyale;
-            var brWasActive = !!(brSt.started || (brSt.state > 0 && brSt.radius > 0));
+            var _lmBrHeld = () => this._lmBrSpecSeq === (this._connectSeq || 0);
+            var brWasActive = !!(brSt.started || (brSt.state > 0 && brSt.radius > 0) || _lmBrHeld());
             brSt.players = br178.players;
             if (!br178.flags) {
                 /* #305: a lobby has no active arena overlay. Discard its previous circle and
@@ -2264,6 +2267,7 @@
                 brSt.x = 0; brSt.y = 0; brSt.radius = 0;
                 brSt.targetX = 0; brSt.targetY = 0; brSt.targetRadius = 0;
                 brSt.shrinkTime = 0; brSt.timeLeft = 0;
+                this._lmBrSpecSeq = 0;
                 if (brWasActive) {
                     this._lmSpecRetryAt = 0;
                     this._lmSpecRetryFailures = 0;
@@ -2300,7 +2304,7 @@
              * so this connection's player count is current here before handleLeaderboard runs _lmFullMapCrowdCheck. */
             this._lmLbSeq = this._connectSeq || 0;
             this.handleLeaderboard();
-            if (brWasActive !== !!(brSt.started || (brSt.state > 0 && brSt.radius > 0)) && this === window.legendmod && typeof this._lmSpecReconcile === 'function') {
+            if (brWasActive !== !!(brSt.started || (brSt.state > 0 && brSt.radius > 0) || _lmBrHeld()) && this === window.legendmod && typeof this._lmSpecReconcile === 'function') {
                 this._lmSpecReconcile();
             }
         },
@@ -2362,6 +2366,10 @@
             this.battleRoyale.shrinkTime = 0;
             this.battleRoyale.timeLeft = 0;
             this.battleRoyale.playerRank = brOwnRank;
+            /* #317: eliminated while the battle goes on (the results card's own rule: others alive, not the
+             * winner's card): Full Map stays eligible for the rest of this round, until the next lobby or
+             * countdown (op 178 without a ring, op 176) or a new connection */
+            this._lmBrSpecSeq = (this.battleRoyale.players > 1 && brOwnRank !== 1) ? (this._connectSeq || 0) : 0;
             this._lmSpecRetryAt = 0;
             this._lmSpecRetryFailures = 0;
             if (this === window.legendmod) window._lmLive?.competitionBR?.(this, 'result', brOwnRank);

@@ -4048,6 +4048,42 @@ if (groups.on()) {
     /* Round completion closes round spectators and preserves 'full' preference pending next round */
     brLm._lmOp180(mkBr180());
     const endClosesPreservesPref = !brLm.battleRoyale.started && brLm.battleRoyale.state === 0 && brCtx['lmSpecMode'] === 'full' && spects.length === 0;
+    /* #317: eliminated mid-round (others alive): Full Map stays through the rest of the round without the ring packets,
+     * and ends at the next lobby 178; the winner's result (own 1) or the last player alive ends it at once */
+    brLm._lmSpecSetMode('full');
+    brLm._lmOp178(mkBr178(40));
+    brLm._lmOp176(mkBr176());
+    brLm._lmOp177(mkBr177());
+    brLm._lmOp178(mkBr178(30, 2));
+    const brAlive = spects.length === 6;
+    const mkBr180Own = (own) => { const dv = new DataView(new ArrayBuffer(11)); dv.setUint8(0, 180); dv.setUint32(1, own, true); dv.setUint16(9, 0, true); return dv; };
+    brLm._lmOp180(mkBr180Own(12));
+    const diedKeepsGrid = !brLm.battleRoyale.started && brLm._lmFullMapWaitRound() === false && spects.length === 6 && brCtx['lmSpecMode'] === 'full';
+    brLm._lmOp178(mkBr178(29));
+    const lobbyEndsDeadHold = brLm._lmFullMapWaitRound() === true && spects.length === 0;
+    brLm._lmOp176(mkBr176());
+    brLm._lmOp177(mkBr177());
+    brLm._lmOp178(mkBr178(2, 2));
+    brLm._lmOp180(mkBr180Own(1));
+    const winnerEnds = brLm._lmFullMapWaitRound() === true && spects.length === 0;
+    brLm._lmOp176(mkBr176());
+    brLm._lmOp177(mkBr177());
+    brLm._lmOp178(mkBr178(1, 2));
+    brLm._lmOp180(mkBr180Own(2));
+    const lastAliveEnds = brLm._lmFullMapWaitRound() === true && spects.length === 0;
+    brLm._lmOp176(mkBr176());
+    brLm._lmOp177(mkBr177());
+    brLm._lmOp178(mkBr178(20, 2));
+    brLm._lmOp180(mkBr180Own(9));
+    brLm._connectSeq = 3;
+    const newConnEnds = brLm._lmFullMapWaitRound() === true;
+    brLm._connectSeq = 2;
+    brLm._lmOp178(mkBr178(80));
+    check('#317 Battle Royale Full Map: eliminated mid-round keeps the grid until the next lobby; winner, last alive and a new connection end it', brAlive && diedKeepsGrid && lobbyEndsDeadHold && winnerEnds && lastAliveEnds && newConnEnds, JSON.stringify({ brAlive, diedKeepsGrid, lobbyEndsDeadHold, winnerEnds, lastAliveEnds, newConnEnds, spectsLen: spects.length }));
+    brLm.battleRoyale.started = false;
+    brLm.battleRoyale.state = 0;
+    brLm.battleRoyale.countdown = false;
+    brLm.battleRoyale.players = 0;
     /* Truncated/malformed opcode 177 and stale/wrong-conn phaseId cannot prematurely start round */
     brLm.battleRoyale.started = false;
     brLm.battleRoyale.state = 0;
