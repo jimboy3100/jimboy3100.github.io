@@ -304,7 +304,15 @@
             var _lmInv = window.LM && window.LM.chat && typeof window.LM.chat.parseInvite === 'function'
                 ? window.LM.chat.parseInvite(value) : null;
             if (_lmInv && window.LM.chat && typeof window.LM.chat.sendInvite === 'function') {
-                return !!window.LM.chat.sendInvite(_lmInv.tag, _lmInv.payload);
+                /* an invite counts for the 500 ms window too (it sent every Enter, so a held key flooded the room) */
+                var _lmInvSince = Date.now() - this.lastMessageSentTime;
+                if (_lmInvSince >= 0 && _lmInvSince < 500) {
+                    warn('game1.chat.slowDown');
+                    return false;
+                }
+                var _lmInvSent = !!window.LM.chat.sendInvite(_lmInv.tag, _lmInv.payload);
+                if (_lmInvSent) this.lastMessageSentTime = Date.now();
+                return _lmInvSent;
             }
 
             /* Expanding Land drops chat (99/202) sent within 2 s of the previous

@@ -2768,6 +2768,19 @@ const msgText = (html) => {
     warned.length = 0;
     const apiSoon = api.sendChat('again'), apiWarned = warned.length;
     check('#253 ROOT-A01-01: LMEvents sendChat sends what the chat box sends (invite, chat 99 window stamp, AgarTool: 0/3 differ); refused in the 500 ms window without a warning', differ.length === 0 && boxSoon === false && boxWarned === 1 && apiSoon === false && apiWarned === 0, JSON.stringify({ differ, cases, boxSoon, boxWarned, apiSoon, apiWarned }));
+    /* B13: an invite ([tag] ...) is in the 500 ms window like a plain line: it went out on every Enter */
+    clan = '';
+    relayOk = true;
+    sent.length = 0;
+    warned.length = 0;
+    now += 5000;
+    appObj.lastMessageSentTime = 0;
+    const inv1 = box.call(appObj, '[tag]ABC');
+    now += 100;
+    const inv2 = box.call(appObj, '[tag]ABC');
+    now += 600;
+    const inv3 = box.call(appObj, '[tag]ABC');
+    check('B13: an invite sent again within 500 ms is refused with the slow-down warning and not sent; after the window it goes', inv1 === true && inv2 === false && inv3 === true && warned.length === 1 && sent.filter((x) => x.indexOf('invite47:') === 0).length === 2, JSON.stringify({ inv1, inv2, inv3, warned, sent }));
 }
 /* a video slot (chat-media.js setytNurl) keeps the video id of a YouTube link: only watch?v= was read, so a share
  * link (youtu.be/<id>) or a shorts link was sent as [yt]<link>[/yt], which parseMessage shows as text, not a video */
@@ -3719,6 +3732,7 @@ const msgText = (html) => {
     vm.runInContext(sendLineSrc + '(application.enterChatMessage = function ' + ecmSrc.replace(/^enterChatMessage/, '') + '); application.enterChatMessage();', invStateCtx);
     const invClearedOk = invBoxVal === '' && invRouted.length === 1 && invRouted[0][0] === 'tag' && invRouted[0][1] === 'ALLY' && inv99Calls === 0 && invAtCalls === 0;
     invBoxVal = '[url]https://example.com/z[/url]';
+    invStateCtx['application'].lastMessageSentTime = 0; /* the first invite started the 500 ms window */
     sendInvRet = false;
     vm.runInContext('application.enterChatMessage();', invStateCtx);
     const invKeptOnFail = invBoxVal === '[url]https://example.com/z[/url]' && invRouted.length === 2;
@@ -8148,6 +8162,39 @@ function teamFramesCtx(lm) {
             listeners === 1 && btn.clicks === 2 && btn.attrs['role'] === 'tab' && btn.tabIndex === 0 && closes.join() === 'front';
     }
     check('#253 RC-11 window controller: the close key closes only the window in front and is taken (Ctrl+Escape not with plainEsc, a text field keeps it), a modal window takes the focus, keeps Tab and gives the focus back, closed() stops listening; pressable: Enter and Space click a div once bound', ok, JSON.stringify(info));
+}
+/* B13: AgarTool's chat table (LMAgartool.js tgarChatAdd, chatParse) with real code cut from the file: the full history
+ * table (#messageTableComplete) was never trimmed, and a typed quote followed by ")" (&quot;) showed a wink emoticon */
+{
+    const at = fs.readFileSync(path.join(_root, 'LMexpress', 'addons', 'compatibility', 'LMAgartool.js'), 'utf8').replace(/\r\n/g, '\n');
+    const from = at.indexOf('my.chatParse_imgRe = ');
+    const to = at.indexOf('my.tgarMinimapUpdate = ');
+    const eh = at.indexOf('function escapeHtml(');
+    if (from < 0 || to < from || eh < 0)
+        throw new Error('LMAgartool.js: chat code not found');
+    const escSrc = fnFrom(at.slice(eh), 'function escapeHtml(');
+    const rows = [];
+    const jq = (sel) => ({
+        append: (h) => { if (sel === '#messageTableComplete')
+            rows.push(h); },
+        hasClass: () => false, addClass: () => ({}), fadeOut: () => ({}), remove: () => ({}),
+        height: () => 0, perfectScrollbar: () => ({}), length: 0,
+        ...(sel === '#messageTableComplete tr' ? { slice: (a, b) => ({ remove: () => { rows.splice(a, rows.length - a + b); } }) } : {})
+    });
+    const aObj = {
+        console, String, RegExp, Object, Array, Math, setTimeout: () => 0,
+        $: jq, stat: { chatColorCommand: '#f40', chatColorNorm: '#0f0' }, cfg: { chat_slim: true, chat_emoticon: true, chat_image: true, chat_video: true },
+        document: { getElementById: () => null },
+        my: {}
+    };
+    aObj['window'] = aObj;
+    const actx = vm.createContext(aObj);
+    vm.runInContext(escSrc + '\n' + at.slice(from, to), actx);
+    const my = aObj['my'];
+    for (let i = 0; i < 260; i++)
+        my.tgarChatAdd({ nick: 'n' + i, message: 'm' + i, isCommand: false });
+    const quote = my.chatParse('say "hi") and ;) ok');
+    check('B13 AgarTool chat: the full history table keeps the last 200 lines (260 sent); an escaped quote before ")" is no wink, a real ;) still is', rows.length === 200 && /n259/.test(rows[199]) && /n60</.test(rows[0]) && /&quot;hi&quot;\)/.test(quote) && (quote.match(/wink\.svg/g) || []).length === 1, JSON.stringify({ rows: rows.length, first: (rows[0] || '').slice(0, 80), quote }));
 }
 testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(bubbleTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');

@@ -670,8 +670,10 @@
 		msg = escapeHtml(msg);
 		if(cfg.chat_emoticon){
 			msg = msg.replace(/\&lt\;3/g, '<3')
-				.replace(/(O\:\)|3\:\)|8\=\)|\:\)|\;\)|\=\)|\:D|X\-D|\=D|\:\(|\;\(|\:P|\;P|\:\*|\$\)|\<3|\:o|\(\:\||\:\||\:\\|\:\@|\|\-\)|\^\_\^|\-\_\-|\$\_\$|\(poop\)|\(fuck\)|\(clap\)|\(ok\)|\(victory\)|\(y\)|\(n\))/g,
+				.replace(/(&(?:#x?[0-9a-fA-F]+|[a-zA-Z]+);|O\:\)|3\:\)|8\=\)|\:\)|\;\)|\=\)|\:D|X\-D|\=D|\:\(|\;\(|\:P|\;P|\:\*|\$\)|\<3|\:o|\(\:\||\:\||\:\\|\:\@|\|\-\)|\^\_\^|\-\_\-|\$\_\$|\(poop\)|\(fuck\)|\(clap\)|\(ok\)|\(victory\)|\(y\)|\(n\))/g,
 					function(match: string) {
+						/* an entity of escapeHtml (&quot; &#039;) is kept whole: its ";" is not a wink */
+						if (match.charAt(0) === '&') return match;
 						return '<img src="https://www.legendmod.ml/LMexpress/assets/icons/emoticons/' + my.chatParse_emoticon[match] + '" alt="' + match + '" class="at2o-emoticon">';
 			});
 		}
@@ -743,6 +745,8 @@
 			+ htmlTd +'</tr>';
 		$("#messageTableTemp").append(htmlTmp);
 		$("#messageTableComplete").append(htmlCmp);
+		/* the full history keeps the last 200 lines (it grew for the whole session) */
+		$("#messageTableComplete tr").slice(0, -200).remove();
 		var msgCont = document.getElementById("messageCompleteContainer");
 		if (msgCont) {
 			var scrollTop = msgCont.scrollHeight - ($("#messageCompleteContainer").height() || 0);
