@@ -189,6 +189,7 @@
                 in vec4 a_orient;
                 flat out vec4 v_orient;
                 flat out float v_anti;
+                flat out float v_crackSeed;
                 out float v_shape;
                 out float v_membraneRho;`)}${depth(`
                 in vec2 a_physicalBody;
@@ -221,9 +222,13 @@
                     v_orient = a_orient;
                     // (#252: a virus's fill carries -w: _lm3dJellyPut)
                     // #252 section 7: a lit ball's anti level, in steps of 32 above w (_lm3dJellyPut)
-                    float lm3dAl = a_orient.w > 0.5 ? floor((a_orient.w - 1.0) / 32.0) : 0.0;
+                    // and its per-cell crack seed 0 .. 7 in steps of 1024 above that (w - 1 is below 1024 without it)
+                    float lm3dSd = a_orient.w > 0.5 ? floor((a_orient.w - 1.0) / 1024.0) : 0.0;
+                    float lm3dW = a_orient.w - 1024.0 * lm3dSd;
+                    float lm3dAl = a_orient.w > 0.5 ? floor((lm3dW - 1.0) / 32.0) : 0.0;
                     v_anti = lm3dAl / 31.0;
-                    v_shape = abs(a_orient.w) - 32.0 * lm3dAl;
+                    v_crackSeed = lm3dSd;
+                    v_shape = abs(lm3dW) - 32.0 * lm3dAl;
                     // #252: the existing fan has one centre UV and a perimeter. Its interpolated radial
                     // fraction reaches 1 on every outline edge, not merely on the outline vertices.
                     vec2 local = a_uv * 2.0 - 1.0;
@@ -243,6 +248,7 @@
                 out vec4 fragColor;${add(`
                 flat in vec4 v_orient;
                 flat in float v_anti;
+                flat in float v_crackSeed;
                 in float v_shape;
                 in float v_membraneRho;` + this._lmGlsl3d() + this._lmGlsl3dVirus(physicalDepth === true))}${depth(`
                 flat in vec2 v_physicalBody;
@@ -382,7 +388,7 @@ ${add(`                    if (lm3dVir) {
                         } else rgb = lm3dShade(rgb, lm3dLightN);
                         // #252 section 7: anti cracks on the membrane, in body space, as the ball's (rolls and deforms with it)
                         if (v_anti > 0.0)
-                            rgb = lm3dCracks(rgb, lm3dMat, v_anti, v_color.rgb, 0.5 / max(max(length(uvGx), length(uvGy)), 0.000001));
+                            rgb = lm3dCracks(rgb, lm3dMat, v_anti, lm3dCrackSeed(v_color.rgb, v_crackSeed), 0.5 / max(max(length(uvGx), length(uvGy)), 0.000001));
                     }
 `)}                    /*
                      * Do not allow completely transparent geometry to poison

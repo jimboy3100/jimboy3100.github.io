@@ -769,6 +769,10 @@
                     c += dot(c, c.yxz + 33.33);
                     return fract((c.xxy + c.yxx) * c.zyx);
                 }
+                // the per-cell offset of a ball (0 .. 7, packed in its w: _lm3dCrackSeed), added to the colour seed; 0 adds nothing
+                vec3 lm3dCrackSeed(vec3 base, float s) {
+                    return base + vec3(fract(s * 0.6180339), fract(s * 0.7548777), fract(s * 0.5698403));
+                }
                 vec3 lm3dCracks(vec3 rgb, vec3 p, float amount, vec3 seed, float px) {
                     if (amount <= 0.0 || px < 6.0) return rgb;
                     vec3 q = p * 2.4 + seed * 17.0;
@@ -1416,7 +1420,9 @@
                 flat out float v_skinAlpha;
                 flat out float v_radius;
                 flat out float v_isVirus;${add(`
-                flat out vec4 v_orient;`)}${depth(`
+                flat out vec4 v_orient;
+                flat out float v_crackSeed;
+                flat out vec3 v_tear;`)}${depth(`
                 flat out float v_depthCenterY;`)}
 
                 void main() {
@@ -1453,8 +1459,17 @@
 
                     /* #252 section 6: a stretch is packed above the ball's w (+ 4 * (axis step * 16 + level)),
                      * the fragment stage reads the w alone (a body without one: the same bits as a_orient) */
-                    float lm3dSc = floor(a_orient.w * 0.25);
-                    v_orient = vec4(a_orient.xyz, a_orient.w - 4.0 * lm3dSc);`)}${depth(`
+                    float lm3dSc0 = floor(a_orient.w * 0.25);
+                    /* #252 section 7: the ball's crack seed (0 .. 7) is packed above the stretch, in steps of 4096 of that
+                     * same count (4 * 4096 in w); a body without one reads the stretch alone. Bit 2048 of the count marks
+                     * a split piece's launch (its tear seam, #252 section 8) */
+                    float lm3dSd = max(floor(lm3dSc0 / 4096.0), 0.0);
+                    float lm3dSr = lm3dSc0 - 4096.0 * lm3dSd;
+                    float lm3dTf = floor(lm3dSr / 2048.0);
+                    float lm3dSc = lm3dSr - 2048.0 * lm3dTf;
+                    v_crackSeed = lm3dSd;
+                    v_tear = vec3(0.0);
+                    v_orient = vec4(a_orient.xyz, a_orient.w - 4.0 * lm3dSc0);`)}${depth(`
                     v_depthCenterY = a_cellPos.y - u_viewCenter.y;`)}
 
                     vec2 worldPos =
@@ -1467,6 +1482,7 @@
                         float lm3dLv = lm3dSc - 16.0 * floor(lm3dSc / 16.0);
                         float lm3dAn = floor(lm3dSc / 16.0) * 0.02454369;
                         vec2 lm3dAx = vec2(cos(lm3dAn), sin(lm3dAn));
+                        v_tear = vec3(lm3dAx, lm3dTf * lm3dLv);
                         float lm3dAl = dot(v_localWorld, lm3dAx);
                         worldPos = a_cellPos + lm3dAx * lm3dAl + (v_localWorld - lm3dAx * lm3dAl) * (1.0 - 0.3 * lm3dLv / 15.0);
                     }`)}
@@ -1512,7 +1528,9 @@
                 flat in float v_skinAlpha;
                 flat in float v_radius;
                 flat in float v_isVirus;${add(`
-                flat in vec4 v_orient;`)}${depth(`
+                flat in vec4 v_orient;
+                flat in float v_crackSeed;
+                flat in vec3 v_tear;`)}${depth(`
                 flat in float v_depthCenterY;
                 // tan(pitch), sec(pitch), inverse shared depth span in world units
                 uniform vec3 u_physicalDepth;`)}
@@ -2343,7 +2361,14 @@ ${add(`                    if (v_orient.w > 0.5) {
                     }
                     /* #252 section 7: w 1 + 0.4 * the anti level of the ball (0 .. 1); 0 draws exactly as before */
                     if (v_orient.w > 1.0005 && v_orient.w < 1.5)
-                        outRgb = lm3dCracks(outRgb, lm3dMat, clamp((v_orient.w - 1.0) * 2.5, 0.0, 1.0), v_color.rgb, v_radius * lm3dPxW);
+                        outRgb = lm3dCracks(outRgb, lm3dMat, clamp((v_orient.w - 1.0) * 2.5, 0.0, 1.0), lm3dCrackSeed(v_color.rgb, v_crackSeed), v_radius * lm3dPxW);
+                    /* #252 section 8: the tear seam of a split piece's launch, a thin dark line along the split axis through
+                     * the body for about 150 ms (v_tear: the axis and the stretch level while it runs, 0 for any other body) */
+                    if (v_tear.z > 3.5 && v_orient.w > 0.5 && v_radius * lm3dPxW > 8.0) {
+                        float lm3dTd = abs(dot(lm3dN.xy, vec2(-v_tear.y, v_tear.x)));
+                        float lm3dTw = 1.4 / (v_radius * lm3dPxW);
+                        outRgb *= 1.0 - 0.7 * smoothstep(3.5, 10.0, v_tear.z) * (1.0 - smoothstep(lm3dTw * 0.4, lm3dTw, lm3dTd));
+                    }
 `)}                    fragColor =
                         vec4(
                             outRgb,

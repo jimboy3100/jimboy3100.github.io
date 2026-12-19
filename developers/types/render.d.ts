@@ -2171,6 +2171,7 @@ interface DrawRender {
     _lm3dJelly(cap: number): Float32Array;
     _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean, jelly?: boolean): void;
     _lm3dSqK(cell: LmCell): number;
+    _lm3dCrackSeed(cell: LmCell): number;
     _lm3dStretchSet(cell: LmCell, st: LmRoll3d): number;
     _lm3dMother(cell: LmCell, st: LmRoll3d, now: number, dt: number): void;
     _lm3dAnti(cell: LmCell, st: LmRoll3d, now: number, dt: number, rk: number, fresh: boolean): void;

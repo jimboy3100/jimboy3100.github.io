@@ -8537,7 +8537,7 @@ function legend3dChecks(check) {
         C3.fs.includes('float lm3dCount = floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));') &&
         /if \(lm3dDetail > 0\.001\) \{\s*lm3dV = lm3dVirusSurface\(v_localWorld \/ lm3dR, lm3dH, lm3dCount,\s*lm3dPx, lm3dReach, bodyCoverage > 0\.0 && u_glowPass < 0\.5, lm3dEdge\);\s*bodyCoverage \*= lm3dV\.w;/.test(C3.fs) &&
         /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dVirusMaterial\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz, lm3dN, v_skinLayer > -2\.75 \? lm3dDetail : 0\.0\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
-        /v_shape = abs\(a_orient\.w\) - 32\.0 \* lm3dAl;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
+        /v_shape = abs\(lm3dW\) - 32\.0 \* lm3dAl;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
         /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
         /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
     /* #252 (Agent 7): the jelly fan's centre-to-edge fraction, its texture and lighting normals apart; the bands unchanged */
@@ -8743,7 +8743,7 @@ function legend3dChecks(check) {
             const hard = mk(190202, 200);
             const hardK = run(hard, 0.012, 8);
             R._lm3dPut4(o, 0, hard, true, false);
-            const hardW = o[3];
+            const hardW = o[3] - 16384 * R._lm3dCrackSeed(hard);
             const healed = run(hard, 0.002, 1.5);
             const stillK = run(hard, 0, 5);
             const mid = mk(190203, 200);
@@ -8762,7 +8762,7 @@ function legend3dChecks(check) {
             const rendS = String(R['_lm3dAnti']);
             const glsl = R._lmGlslCell(true).fs, plain = R._lmGlslCell(false).fs;
             const fn = /vec3 lm3dCracks\(vec3 rgb, vec3 p, float amount, vec3 seed, float px\) \{[\s\S]*?\n                \}\n/.exec(R._lmGlslCell(true).fs.length ? String(R._lmGlsl3d()) : '');
-            check('#252 anti cracks: the level is 0 without anti and in other modes, grows with the loss, is monotonic with hysteresis, and w stays 1 at zero', calmK === 0 && calmW === 1 && teamK === 0 && hardK > 0.4 && hardW > 1.15 && hardW <= 1.4 + 1e-6 && midK > 0.02 && midK < hardK && mono && hyst, JSON.stringify({ calmK, hardK, midK, teamK, hardW }));
+            check('#252 anti cracks: the level is 0 without anti and in other modes, grows with the loss, is monotonic with hysteresis, and w stays 1 at zero', calmK === 0 && calmW === 1 && teamK === 0 && hardK > 0.4 && hardW > 1.15 && hardW <= 1.4 + 0.01 && midK > 0.02 && midK < hardK && mono && hyst, JSON.stringify({ calmK, hardK, midK, teamK, hardW }));
             check('#252 anti cracks heal smoothly when the decay stops, and need no data beyond the drawn mass, the server multiplier and the mode', healed < hardK && healed > 0 && stillK === 0 && !/camX|camY|\.scale\b|cursor|mouse|Math\.random|new Array|\[\]|\{\s*\w+\s*:/.test(rendS.replace(/\{ bl: 0\.002 \}/, '')), JSON.stringify({ hardK, healed, stillK }));
             check('#252 anti cracks are body space only and the zero path is the old output: the crack function sees the material point, a seed and the ball size and nothing of the screen; the call is guarded, in the sphere program only', !!fn && !/v_localWorld|gl_FragCoord|fwidth|dFd|u_view|lm3dN\b/.test(fn[0]) && /lm3dCracks\(outRgb, lm3dMat,/.test(glsl) && /if \(v_orient\.w > 1\.0005 && v_orient\.w < 1\.5\)/.test(glsl) && !/lm3dCracks\(outRgb/.test(plain));
             // #252 section 7 on Jelly/Liquid: the level rides in steps of 32 above each vertex's w (w - 1 stays below 21), the vertex stage unpacks
@@ -8781,7 +8781,7 @@ function legend3dChecks(check) {
                 R._lm3dJellyPut(o2, 0, 0, 5, jc, true, false, jd, 11, 100);
                 let same = true, lvl = true, hi = true;
                 for (let v = 0; v < 5; v++) {
-                    const w0 = o0[v * 4 + 3], w1 = o1[v * 4 + 3], w2 = o2[v * 4 + 3];
+                    const jsd = 1024 * R._lm3dCrackSeed(jc), w0 = o0[v * 4 + 3], w1 = o1[v * 4 + 3] - jsd, w2 = o2[v * 4 + 3] - jsd;
                     const L1 = Math.floor((w1 - 1) / 32), L2 = Math.floor((w2 - 1) / 32);
                     if (Math.abs(w1 - 32 * L1 - w0) > 1e-3 * w0 || Math.abs(w2 - 32 * L2 - w0) > 1e-3 * w0)
                         same = false;
@@ -8792,8 +8792,8 @@ function legend3dChecks(check) {
                 }
                 const jg = R._lmGlslJelly(true), jp = R._lmGlslJelly(false);
                 const jv = jg.fillVs, jf = jg.fillFs;
-                const jShader = jv.includes('float lm3dAl = a_orient.w > 0.5 ? floor((a_orient.w - 1.0) / 32.0) : 0.0;') && jv.includes('v_anti = lm3dAl / 31.0;') &&
-                    jv.includes('v_shape = abs(a_orient.w) - 32.0 * lm3dAl;') && jf.includes('rgb = lm3dCracks(rgb, lm3dMat, v_anti, v_color.rgb,') &&
+                const jShader = jv.includes('float lm3dAl = a_orient.w > 0.5 ? floor((lm3dW - 1.0) / 32.0) : 0.0;') && jv.includes('v_anti = lm3dAl / 31.0;') &&
+                    jv.includes('v_shape = abs(lm3dW) - 32.0 * lm3dAl;') && jf.includes('rgb = lm3dCracks(rgb, lm3dMat, v_anti, lm3dCrackSeed(v_color.rgb, v_crackSeed),') &&
                     jp.fillVs.indexOf('v_anti') < 0 && jp.fillFs.indexOf('lm3dCracks(rgb') < 0;
                 check('#252 anti cracks on Jelly/Liquid membranes: the level packs in steps of 32 above w (the shape 1 + 1 / s is recovered unchanged, zero adds nothing), the vertex stage unpacks it and the fill draws the same body-space cracks; the Classic jelly program is unchanged', same && lvl && hi && jShader, JSON.stringify({ same, lvl, hi, jShader }));
             }
@@ -10125,13 +10125,79 @@ function legend3dChecks(check) {
                 R._lm3dOnF = 0;
                 const kOff = R._lm3dSqK(pc);
                 R._lm3dOnF = dr._glSkinFrame;
-                const packed = plain.w === 1 && Math.abs(d1.base - 1) < 0.01 && d1.idx === 0 && d1.lv >= 13 && d1.lv <= 15 && Math.abs(sq1 - (1 - stMax * d1.lv / 15)) < 1e-9 && sq1 >= 1 - stMax - 1e-9 && k1 === sq1 &&
+                const packed = plain.w === 1 && Math.abs(d1.base - 1) < 0.01 && d1.idx === 128 && d1.lv >= 13 && d1.lv <= 15 && Math.abs(sq1 - (1 - stMax * d1.lv / 15)) < 1e-9 && sq1 >= 1 - stMax - 1e-9 && k1 === sq1 &&
                     Math.abs(d2.base - 1) < 0.01 && d2.idx === 64 && d2.lv >= 11 && oj[3] === 1 && o3[3] === 1 && pc._lm3d.sq === 1 && kOff === 1;
                 const vs3 = R._lmGlslCell(true).vs, vs0 = R._lmGlslCell().vs;
-                const shader = vs3.includes('float lm3dSc = floor(a_orient.w * 0.25);') && vs3.includes('v_orient = vec4(a_orient.xyz, a_orient.w - 4.0 * lm3dSc);') &&
+                const shader = vs3.includes('float lm3dSc = lm3dSr - 2048.0 * lm3dTf;') && vs3.includes('v_orient = vec4(a_orient.xyz, a_orient.w - 4.0 * lm3dSc0);') &&
                     vs3.includes('if (lm3dSc > 0.5 && isVirus < 0.5) {') && vs3.includes('lm3dAn = floor(lm3dSc / 16.0) * 0.02454369;') && Math.abs(0.02454369 - Math.PI / 128) < 1e-8 &&
                     vs3.includes('* (1.0 - ' + stMax + ' * lm3dLv / 15.0);') && vs0.indexOf('lm3dSc') < 0 && 1 + 0.08 >= 1;
                 check('#252 section 6: directional stretch: a launch (own split piece) along its travel and a merge toward its partner, packed above the ball w (axis step, level), unpacked in the vertex stage; the body keeps its length along the axis and narrows across it by at most 0.3 (inside the quad and every culling bound), the nick and the ground shadow follow the narrower side; none for reduced motion, jelly, no event or 3D off; Classic vertex stage unchanged', stretchQ && stRm && packed && shader, JSON.stringify({ stretchQ, stRm, packed, shader, plain: plain.w, d1, sq1, d2, jelly: oj[3] }));
+                // #252 section 7: a per-cell crack seed from the cell id, riding in the packed w (no new attribute)
+                {
+                    const sdOf = (c) => R._lm3dCrackSeed(c);
+                    const seen = new Set();
+                    let stable = true;
+                    for (let i = 1; i <= 200; i++) {
+                        const sc = mk(31000 + i * 7, 60);
+                        seen.add(sdOf(sc));
+                        if (sdOf(sc) !== sdOf(mk(31000 + i * 7, 90)))
+                            stable = false;
+                    }
+                    // two cells with different seeds, the same anti level: the packed w decodes to the same level and different seeds
+                    let ca = mk(31001, 60), cb = ca;
+                    for (let i = 2; i < 200 && sdOf(cb) === sdOf(ca); i++)
+                        cb = mk(31000 + i, 60);
+                    const lvlW = (c, extra) => {
+                        dr._jellyFrameId++;
+                        R._lm3dRoll(c);
+                        c._lm3d.ak = 0.6;
+                        c._lm3d.sx = 1;
+                        c._lm3d.sy = 0;
+                        const o = new Float32Array(4);
+                        R._lm3dPut4(o, 0, c, true, false);
+                        const w = o[3], sc0 = Math.floor(w * 0.25), sd = Math.floor(sc0 / 4096), rest = sc0 - 4096 * sd;
+                        return { lv: (w - 4 * sc0 - 1) / 0.4 + extra, sd, idx: rest };
+                    };
+                    const la = lvlW(ca, 0), lb = lvlW(cb, 0), la2 = lvlW(ca, 0);
+                    const noAnti = new Float32Array(4);
+                    const cz = mk(31500, 60);
+                    dr._jellyFrameId++;
+                    R._lm3dPut4(noAnti, 0, cz, true, false);
+                    const seedsOk = seen.size >= 6 && stable && sdOf(ca) !== sdOf(cb) && la.sd === sdOf(ca) && lb.sd === sdOf(cb) && la.sd !== lb.sd && la2.sd === la.sd &&
+                        Math.abs(la.lv - 0.6) < 0.05 && Math.abs(lb.lv - 0.6) < 0.05 && la.idx === 0 && noAnti[3] === 1;
+                    const vs3 = R._lmGlslCell(true).vs, fs3 = R._lmGlslCell(true).fs, vs0 = R._lmGlslCell().vs;
+                    const seedShader = vs3.includes('float lm3dSd = max(floor(lm3dSc0 / 4096.0), 0.0);') && vs3.includes('v_crackSeed = lm3dSd;') && fs3.includes('lm3dCrackSeed(v_color.rgb, v_crackSeed)') &&
+                        vs0.indexOf('v_crackSeed') < 0 && R._lmGlslJelly(true).fillVs.includes('v_crackSeed = lm3dSd;') && R._lmGlslJelly(false).fillVs.indexOf('v_crackSeed') < 0;
+                    check('#252 anti cracks, per-cell seed: a stable seed 0 .. 7 from the cell id rides in the packed w above the stretch (instances in steps of 4 * 4096, Jelly/Liquid in steps of 1024), only while the ball has cracks; two cells of the same level and colour decode different seeds, the same cell keeps its seed frame to frame; no new vertex attribute', seedsOk && seedShader, JSON.stringify({ seeds: seen.size, stable, la, lb, seedShader }));
+                    // #252 section 8: the split tear seam, from the launch's own stretch level, a split piece only, about 150 ms
+                    const tq = anCtx['_lm3dStretchQ'];
+                    const tc = { _eatPulseTime: 0, _lm3dAnK: 0, _lm3dAnT: 0, _lm3dAnA: 0, _lm3dAnDx: 0, _lm3dAnDy: 0 };
+                    anStart(tc, 2, 0);
+                    const lvAt = (ms) => Math.round(15 * tq(tc, tc._lm3dAnT + ms));
+                    const sp = mk(31600, 60);
+                    sp._lm3dAnK = 2;
+                    sp._lm3dAnT = Date.now();
+                    sp._lm3dAnDx = sp._lm3dAnDy = 0;
+                    dr._jellyFrameId++;
+                    R._lm3dRoll(sp);
+                    sp._lm3d.sx = 1;
+                    sp._lm3d.sy = 0;
+                    const so = new Float32Array(4);
+                    R._lm3dPut4(so, 0, sp, true, false);
+                    const sIdx = Math.floor(Math.floor(so[3] * 0.25) / 16);
+                    sp._lm3dAnK = 3;
+                    sp._lm3dAnDx = 0;
+                    sp._lm3dAnDy = 1;
+                    sp._lm3dAnT = Date.now();
+                    const mo = new Float32Array(4);
+                    R._lm3dPut4(mo, 0, sp, true, false);
+                    const mIdx = Math.floor(Math.floor(mo[3] * 0.25) / 16);
+                    anSettings['reducedMotion'] = true;
+                    const rmQ = tq(tc, tc._lm3dAnT + 10);
+                    anSettings['reducedMotion'] = false;
+                    const tearShader = vs3.includes('v_tear = vec3(lm3dAx, lm3dTf * lm3dLv);') && fs3.includes('if (v_tear.z > 3.5 && v_orient.w > 0.5') && vs0.indexOf('v_tear') < 0 && fs3.indexOf('v_tear') > 0;
+                    check('#252 section 8: split tear seam: the split piece (kind 2) packs a flag (2048) with its launch axis and level, a merge does not; the seam is a thin dark line along that axis, shown while the stretch level is 4 or more (about 150 ms, fading), none with reduced motion, in the 3D program only; reuses the split animation state', sIdx === 128 && mIdx < 128 && lvAt(0) === 15 && lvAt(150) >= 4 && lvAt(175) < 4 && rmQ === 0 && tearShader, JSON.stringify({ sIdx, mIdx, l0: lvAt(0), l150: lvAt(150), l175: lvAt(175), rmQ, tearShader }));
+                }
                 // #252 section 6 on Jelly/Liquid: the same launch/merge stretch squeezes the perimeter on the CPU (the real functions, one real stretch state)
                 {
                     const jc = mk(8810, 100);

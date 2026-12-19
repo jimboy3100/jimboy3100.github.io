@@ -4447,14 +4447,20 @@
             o[k + 1] = st.py;
             o[k + 2] = st.pz;
             var w = 1 + LM3D_CRACK_W * (st.ak || 0);
-            /* #252 section 6: a launch or merge stretch, packed above the w of the ball: + 4 * (axis step * 16 + level 1 .. 15),
+            /* #252 section 7: the ball's own crack seed above the stretch, 4 * 4096 * seed (only while it has cracks) */
+            if (w > 1) w += 16384 * this._lm3dCrackSeed(cell);
+            /* #252 section 6: a launch or merge stretch, packed above the w of the ball: + 4 * (axis step * 16 + level 1 .. 15, + 2048 for a split piece: its tear seam),
              * the cell program's vertex stage unpacks it. A jelly body does not pack it (its perimeter is squeezed on the CPU,
              * _lm3dJellyStretch, which called _lm3dStretchSet before its fill) */
             if (!jelly) {
                 var lv = this._lm3dStretchSet(cell, st);
-                if (lv > 0) w += 4 * ((st.sa! & 127) * 16 + lv);
+                if (lv > 0) w += 4 * ((st.sa! & 127) * 16 + lv + (cell._lm3dAnK === 2 ? 2048 : 0));
             }
             o[k + 3] = w;
+        },
+        /* #252 section 7: a stable crack seed 0 .. 7 of a cell, from its id (no state, no attribute: it rides in the packed w) */
+        _lm3dCrackSeed(cell: LmCell): number {
+            return Math.imul(cell.id | 0, 0x9E3779B1) >>> 29;
         },
         /* #252 section 6: the directional stretch of a lit body this frame, in st.sq (the cross-axis scale, 1: none), st.sa (the
          * axis step, 0 .. 127 of a half turn) and st.sax / st.say (that axis); returns its level 0 .. 15 (0: none). The axis is
@@ -4535,7 +4541,7 @@
              * w - 1 is below 21 with the s floor, so the shape is unchanged; no step for 0) */
             var al = st && st.f === (this._jellyFrameId || 0) ? Math.round(Math.min(1, st.ak || 0) * 31) : 0;
             if (al > 0 && v1 > fill + 1) {
-                for (v = fill; v < v1; v++) o[v * 4 + 3] += 32 * al;
+                for (v = fill; v < v1; v++) o[v * 4 + 3] += 32 * al + 1024 * this._lm3dCrackSeed(cell);
             }
             if (st) {
                 var jr = Math.sqrt(m2) * tr;
