@@ -2342,6 +2342,13 @@
                 window.lmCounters && window.lmCounters.inc('invalidPackets');
                 return;
             }
+            /* Own rank 0 = this connection has no place in the table: the result is about other
+             * players (a lobby's bots). While this connection still plays, it only keeps the
+             * table; its battle (joined/started/arena) goes on and no result is shown. */
+            if (brOwnRank <= 0 && this.play) {
+                this.battleRoyale.rank = brRanks;
+                return;
+            }
             this.battleRoyale.joined = false;
             this.battleRoyale.started = false;
             this.battleRoyale.countdown = false;
@@ -2370,8 +2377,9 @@
             for (var i = 0; i < this.battleRoyale.rank.length; i++) {
                 temp += '<br>' + this.battleRoyale.rank[i].place + ". " + application.escapeHTML(String(this.battleRoyale.rank[i].name || ''));
             }
-            temp += '<br>' + lmT('game2.brYourRank') + ' <b class="main-color">' + this.battleRoyale.playerRank + '</b>';
-            this._lmUiNotice('info', temp);
+            if (this.battleRoyale.playerRank > 0) temp += '<br>' + lmT('game2.brYourRank') + ' <b class="main-color">' + this.battleRoyale.playerRank + '</b>';
+            /* the result notice is the user's: another connection's (a multibox unit, a tile) has no UI */
+            if (this === window.legendmod) this._lmUiNotice('info', temp);
             if (this === window.legendmod && window._brUpdateSection) window._brUpdateSection();
         },
         //227

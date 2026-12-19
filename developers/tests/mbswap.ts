@@ -4093,6 +4093,41 @@ if (groups.on()) {
         JSON.stringify({ brEnabled, brModeFull, uncachedPreBorder, teamsStillOff, smallAccepted, lobbyHeld, smallTileCountOk, smallOpenOk, tileSmallOk, tileJitterScaledOk, safeZonePreservesPlan, clippedOk,
             waitPopClosed, lobbyStillPending, countdownStillPending, disabledStartIgnored, midRoundEnabled, activeDropKept, endClosesPreservesPref, stalePhaseIgnored, malformed177Ignored, lobbyClearedPhase, phase2Blocked,
             crowdedStartLocked, hysteresisHeld, reopenedAndKept, spectsLen: spects.length }));
+    /* BR result (opcode 180): another connection's result never shows the user's notice or touches the main state; an unknown own rank is never printed */
+    {
+        const brWin = brCtx['window'] as { legendmod?: unknown } | undefined;
+        const mkRes = (own: number) => { const dv = new DataView(new ArrayBuffer(11)); dv.setUint8(0, 180); dv.setUint32(1, own, true); dv.setUint16(9, 0, true); return dv; };
+        const notices: string[] = [];
+        const lmAny = brLm as unknown as Record<string, unknown>;
+        const prevNotice = lmAny['_lmUiNotice'];
+        lmAny['_lmUiNotice'] = (_k: string, m: string) => { notices.push(m); };
+        const mainIsWindowLm = !!brWin && brWin.legendmod === brLm;
+        const other = Object.create(brLm) as typeof brLm;
+        (other as unknown as Record<string, unknown>)['battleRoyale'] = JSON.parse(JSON.stringify(brLm.battleRoyale));
+        const startState = (b: typeof brLm.battleRoyale) => { b.joined = true; b.started = true; b.state = 2; b.radius = 3000; b.playerRank = 0; b.rank = []; };
+        startState(brLm.battleRoyale);
+        const mainBefore = JSON.stringify(brLm.battleRoyale);
+        other._lmOp180(mkRes(4));
+        const otherNoNotice = notices.length === 0;
+        const mainUntouched = JSON.stringify(brLm.battleRoyale) === mainBefore;
+        const otherOwnReset = !other.battleRoyale.started && other.battleRoyale.playerRank === 4;
+        brLm._lmOp180(mkRes(5));
+        const mainShown = notices.length === 1 && notices[0].indexOf('brYourRank') >= 0 && brLm.battleRoyale.playerRank === 5;
+        notices.length = 0;
+        startState(brLm.battleRoyale);
+        brLm._lmOp180(mkRes(0));
+        const blankRankHidden = notices.length === 1 && notices[0].indexOf('brYourRank') < 0;
+        (brLm as unknown as Record<string, unknown>)['play'] = true;
+        startState(brLm.battleRoyale);
+        notices.length = 0;
+        brLm._lmOp180(mkRes(0));
+        const playingKeepsBattle = notices.length === 0 && brLm.battleRoyale.started && brLm.battleRoyale.state === 2;
+        (brLm as unknown as Record<string, unknown>)['play'] = false;
+        lmAny['_lmUiNotice'] = prevNotice;
+        check('BR result (180): other connection shows no notice and keeps the main state; own rank shown only when known; a playing connection keeps its battle on an unranked result',
+            mainIsWindowLm && otherNoNotice && mainUntouched && otherOwnReset && mainShown && blankRankHidden && playingKeepsBattle,
+            JSON.stringify({ mainIsWindowLm, otherNoNotice, mainUntouched, otherOwnReset, mainShown, blankRankHidden, playingKeepsBattle }));
+    }
     /* #317 complementary stability & health diagnostics: changed BR arena border re-plans, wait-round blocks passive retry,
      * world-alive clamped tile resists false stall close, CONFLICTED timeout resets on _lmCalibrate, and health records loss/recovery. */
     const spSym2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'spect.js'), 'utf8').replace(/\r\n/g, '\n'), 'spect.js');
