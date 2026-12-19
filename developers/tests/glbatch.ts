@@ -7014,7 +7014,8 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
     }
     {
         // Virus pop blow-up (#252 section 8): the real _spawnVirusPopBurst of render-pixi-deathfx.js, run in its own script scope.
-        const fxCtx: Record<string, unknown> = { window: null, document: {}, defaultmapsettings: { deathParticles: true, graphics3d: true, reducedMotion: false }, Date, Math, Array, Object, Number, String, Boolean, requestAnimationFrame: () => 0 };
+        let ready3d = true;
+        const fxCtx: Record<string, unknown> = { window: null, document: {}, defaultmapsettings: { deathParticles: true, reducedMotion: false }, drawRender: { _lmArena3dReady: () => ready3d }, Date, Math, Array, Object, Number, String, Boolean, requestAnimationFrame: () => 0 };
         fxCtx['window'] = fxCtx;
         vm.createContext(fxCtx);
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-deathfx.js'), 'utf8'), fxCtx);
@@ -7023,8 +7024,8 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
         const pop = fxCtx['_spawnVirusPopBurst'] as (x: number, y: number, size: number, color: string, seed: number) => void;
         const run = (f: () => void): typeof parts => { parts.length = 0; f(); return parts.slice(); };
         const on = run(() => pop(100, 200, 150, '#ff3030', 7));
-        fxMs['graphics3d'] = false; const flat = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
-        fxMs['graphics3d'] = true; fxMs['reducedMotion'] = true; const still = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
+        ready3d = false; const flat = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
+        ready3d = true; fxMs['reducedMotion'] = true; const still = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
         fxMs['reducedMotion'] = false; fxMs['deathParticles'] = false; const noFx = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
         fxMs['deathParticles'] = true; const tinyPop = run(() => pop(100, 200, 20, '#ff3030', 7)).length;
         const capped = run(() => { for (let i = 0; i < 60; i++) pop(0, 0, 150, '#ff3030', i); }).length;

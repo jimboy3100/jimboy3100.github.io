@@ -918,7 +918,8 @@ function _spawnDeathBurst(wx: number, wy: number, victimSize: number, victimColo
 var _VIRUS_POP_COUNT = 8;
 var _VIRUS_POP_DURATION = 420;
 function _spawnVirusPopBurst(wx: number, wy: number, eaterSize: number, eaterColor: string, seed: number): void {
-    if (defaultmapsettings.reducedMotion || !defaultmapsettings.deathParticles || !defaultmapsettings.graphics3d) return;
+    if (defaultmapsettings.reducedMotion || !defaultmapsettings.deathParticles) return;
+    if (typeof drawRender === 'undefined' || !drawRender || typeof drawRender._lmArena3dReady !== 'function' || !drawRender._lmArena3dReady()) return;
     if (!(eaterSize > 36) || !Number.isFinite(wx) || !Number.isFinite(wy)) return;
     var col = eaterColor || '#808080';
     var base = ((seed >>> 0) % 997) / 997 * Math.PI * 2;

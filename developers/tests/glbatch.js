@@ -7273,7 +7273,8 @@ function removedBodyChecks(check) {
     }
     {
         // Virus pop blow-up (#252 section 8): the real _spawnVirusPopBurst of render-pixi-deathfx.js, run in its own script scope.
-        const fxCtx = { window: null, document: {}, defaultmapsettings: { deathParticles: true, graphics3d: true, reducedMotion: false }, Date, Math, Array, Object, Number, String, Boolean, requestAnimationFrame: () => 0 };
+        let ready3d = true;
+        const fxCtx = { window: null, document: {}, defaultmapsettings: { deathParticles: true, reducedMotion: false }, drawRender: { _lmArena3dReady: () => ready3d }, Date, Math, Array, Object, Number, String, Boolean, requestAnimationFrame: () => 0 };
         fxCtx['window'] = fxCtx;
         vm.createContext(fxCtx);
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-deathfx.js'), 'utf8'), fxCtx);
@@ -7282,9 +7283,9 @@ function removedBodyChecks(check) {
         const pop = fxCtx['_spawnVirusPopBurst'];
         const run = (f) => { parts.length = 0; f(); return parts.slice(); };
         const on = run(() => pop(100, 200, 150, '#ff3030', 7));
-        fxMs['graphics3d'] = false;
+        ready3d = false;
         const flat = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
-        fxMs['graphics3d'] = true;
+        ready3d = true;
         fxMs['reducedMotion'] = true;
         const still = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
         fxMs['reducedMotion'] = false;
