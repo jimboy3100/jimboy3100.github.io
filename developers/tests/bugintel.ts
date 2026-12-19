@@ -425,7 +425,7 @@ function senderContext(): SenderCtx {
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'LM_DIAG_CAPTURE_STRIP', 'lmDiagCaptureCodeCallSite', 'lmDiagAsyncOrigin', 'lmDiagCaptureStackSample', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONFIG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '/_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', '/lmPendingLoafTargets', 'lmDiagPatchPendingLoaf', 'lmDiagRoutineCountOnly', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
+        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', '/lmPendingLoafTargets', 'lmDiagPatchPendingLoaf', 'LM_DIAG_STALL_REPEAT', 'LM_DIAG_HEALTH_MS', 'lmDiagHealth', 'lmDiagHealthTick', 'lmDiagHealthReset', 'lmDiagHealthDelta', 'lmDiagRoutineCountOnly', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src: string[] = [];
     for (const n of names) { try { src.push(pr.symbol(n)); } catch (e) { /* missing before stage 2: the checks that use it fail */ } }
     vm.runInContext(src.join('\n'), ctx);
@@ -498,67 +498,53 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
 
     try {
         const c = senderContext();
-        const n = (why: string): number => {
-            const b = JSON.parse(c.fetches[c.fetches.length - 1]!.body) as { incidents: WireIncident[] };
-            return b.incidents.filter(x => x.src === 'perf.long-task' && x.why === why).reduce((a, x) => a + x.n, 0);
-        };
-        c.run('lmDiagSetEnabled(true); lmDiagCode("perf.long-task","over-100ms")');
+        const body = (): { incidents: WireIncident[]; health?: Record<string, number> } => JSON.parse(c.fetches[c.fetches.length - 1]!.body);
+        const n = (why: string): number => body().incidents.filter(x => x.src === 'perf.long-task' && x.why === why).reduce((a, x) => a + x.n, 0);
+        c.run('lmDiagSetEnabled(true); lmDiagCode("perf.long-task","over-500ms")');
         c.advance(60000, true);
-        const first = c.fetches.length === 1 && n('over-100ms') === 1;
+        const first = c.fetches.length === 1 && n('over-500ms') === 1 && !body().health;
         c.fetches[0]?.resolve(202); await tick();
-        c.run('for(var k=0;k<100;k++) lmDiagCode("perf.long-task","over-100ms"); for(var k=0;k<20;k++) lmDiagCode("perf.long-task","repeated-50ms")');
+        /* #323 routine freezes are counts of the health field, never incidents; a batch of them alone waits 5 minutes */
+        c.run('for(var k=0;k<100;k++) lmDiagRoutineCountOnly("over-100ms"); for(var k=0;k<20;k++) lmDiagRoutineCountOnly("repeated-50ms"); for(var k=0;k<5;k++) lmDiagRoutineCountOnly("over-250ms");');
+        const noGroups = c.run('!_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"]') === true;
         c.advance(299999);
         const quiet = c.fetches.length === 1;
         c.advance(30001, true);
-        const grouped = c.fetches.length === 2 && n('over-100ms') === 100 && n('repeated-50ms') === 20;
+        const h = c.fetches.length === 2 ? body().health : undefined;
+        const grouped = c.fetches.length === 2 && body().incidents.length === 0 && !!h && h['f100'] === 100 && h['f50'] === 20 && h['f250'] === 5;
         c.fetches[1]?.resolve(202); await tick();
-        c.run('lmDiagCode("perf.long-task","over-100ms"); lmDiagCode("world.reconnect-gave-up")');
+        c.advance(10 * 60000, true);
+        const settled = c.fetches.length === 2;
+        c.run('lmDiagRoutineCountOnly("over-100ms"); lmDiagCode("world.reconnect-gave-up")');
         c.advance(60000, true);
-        const urgent = c.fetches.length === 3 && n('over-100ms') === 1 && c.fetches[2]!.body.includes('world.reconnect-gave-up');
+        const urgent = c.fetches.length === 3 && body().incidents.some(x => x.src === 'world.reconnect-gave-up') && body().health?.['f100'] === 1;
         c.fetches[2]?.resolve(202); await tick();
-        c.run('lmDiagCode("perf.long-task","over-250ms")');
-        c.advance(119999);
-        const mediumQuiet = c.fetches.length === 3;
-        c.advance(30001, true);
-        const medium = c.fetches.length === 4 && n('over-250ms') === 1;
-        c.fetches[3]?.resolve(202); await tick();
-        c.run('lmDiagCode("perf.long-task","over-500ms")');
+        c.run('lmDiagCode("perf.long-task","over-1s")');
         c.advance(60000, true);
-        const severe = c.fetches.length === 5 && n('over-500ms') === 1;
-        check('diagnostics load: routine counts, urgent piggyback, medium delay and severe priority', first && quiet && grouped && urgent && mediumQuiet && medium && severe, { first, quiet, grouped, urgent, mediumQuiet, medium, severe });
+        const severe = c.fetches.length === 4 && n('over-1s') === 1 && !body().health;
+        check('diagnostics load: routine freezes become health counts (5 minute batch, piggyback, settled once), freezes of 500 ms and more stay incidents',
+            first && noGroups && quiet && grouped && settled && urgent && severe, { first, noGroups, quiet, grouped, settled, urgent, severe });
     } catch (e) { check('diagnostics load', false, String(e)); }
 
     try {
-        const run = (sampled: boolean) => {
-            const c = senderContext();
-            c.run('PerformanceObserver = function(cb){this.cb=cb;}; PerformanceObserver.supportedEntryTypes=["longtask"]; PerformanceObserver.prototype.observe=function(){_poCb=this.cb;}; PerformanceObserver.prototype.disconnect=function(){}; document={visibilityState:"visible"}; var scans=0; lmDiagMeasuredTask=function(){scans++; return undefined;}; lmDiagSetEnabled(true);');
-            if (!sampled) c.run('lmDiagRoutineCountOnly=function(){return false;};');
-            const started = process.hrtime.bigint();
-            c.run('_poCb({getEntries:function(){return Array.from({length:160},function(_,i){return {duration:150,startTime:1000+i*200};});}}); _poCb({getEntries:function(){return Array.from({length:6},function(_,i){return {duration:600,startTime:40000+i*700};});}});');
-            const ms = Number(process.hrtime.bigint() - started) / 1e6;
-            const counts = c.run('JSON.parse(JSON.stringify({scans:scans, routine:_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].n, unsampled:_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].noEv||0, severe:_lmErrorGroups.byKey["code|code|perf.long-task|over-500ms"].n}))') as { scans: number; routine: number; unsampled: number; severe: number };
-            const batch = c.run('lmDiagBuild().body') as string;
-            const wire = JSON.parse(batch).incidents as Array<WireIncident & { ev?: unknown }>;
-            const routine = wire.filter(x => x.why === 'over-100ms');
-            return { c, ms, ...counts, sent: routine.reduce((a,x) => a+x.n,0), noEvidence: routine.filter(x => !x.ev).reduce((a,x) => a+x.n,0) };
-        };
-        const before = run(false), after = run(true);
-        check('diagnostics load: routine evidence sampling preserves exact counts, explicitly marks omitted evidence, severe scans unchanged',
-            before.scans === 166 && after.scans === 16 && after.routine === 160 && after.unsampled === 150 && after.severe === 6 && after.sent === 160 && after.noEvidence === 150,
-            { before: before.scans, after: after.scans, sent: after.sent, noEvidence: after.noEvidence, beforeMs: before.ms, afterMs: after.ms });
-        after.c.run('var g=_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"]; g.sent=10;');
-        check('diagnostics load: drain outstanding evidence-free counts before capturing another routine sample',
-            after.c.run('lmDiagRoutineCountOnly("over-100ms") && g.n===161 && g.noEv===151') === true);
-    } catch (e) { check('diagnostics load: routine evidence sampling', false, String(e)); }
+        const c = senderContext();
+        c.run('PerformanceObserver = function(cb){this.cb=cb;}; PerformanceObserver.supportedEntryTypes=["longtask"]; PerformanceObserver.prototype.observe=function(){_poCb=this.cb;}; PerformanceObserver.prototype.disconnect=function(){}; document={visibilityState:"visible"}; var scans=0; lmDiagMeasuredTask=function(){scans++; return undefined;}; lmDiagSetEnabled(true);');
+        c.run('_poCb({getEntries:function(){return Array.from({length:160},function(_,i){return {duration:150,startTime:1000+i*200};});}}); _poCb({getEntries:function(){return Array.from({length:6},function(_,i){return {duration:600,startTime:40000+i*700};});}});');
+        const counts = c.run('JSON.parse(JSON.stringify({scans:scans, routine:!!_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"], f100:lmDiagHealth.f100, severe:_lmErrorGroups.byKey["code|code|perf.long-task|over-500ms"].n}))') as { scans: number; routine: boolean; f100: number; severe: number };
+        const wire = JSON.parse(c.run('lmDiagBuild().body') as string) as { incidents: Array<WireIncident & { why?: string }>; health?: Record<string, number> };
+        check('diagnostics load: routine freezes cost no profiler scan or group, exact counts go in health, severe scans unchanged',
+            counts.scans === 6 && !counts.routine && counts.f100 === 160 && counts.severe === 6 && wire.health?.['f100'] === 160 && wire.incidents.every(x => x.why === 'over-500ms'), { counts, wire: wire.health });
+    } catch (e) { check('diagnostics load: routine freeze counting', false, String(e)); }
 
     try {
         const c = senderContext();
-        c.run('lmDiagSetEnabled(true); lmDiagCode("world.stall","playing",undefined,{kind:"stall",ms:260,state:"playing",vis:"visible",ren:"webgl2"}); var w=_lmErrorGroups.byKey["code|code|world.stall|playing"]; w.at=["LMexpress/engine/core/render/render-2d-overlays.js:831 render"];');
-        const sampled = c.run('for(var i=0;i<15;i++) lmDiagRoutineCountOnly("playing","world.stall"); w.n===16 && w.noEv===15 && !lmDiagRoutineCountOnly("playing","world.stall") && !lmDiagRoutineCountOnly("major-playing","world.stall")') === true;
-        const rows = JSON.parse(String(c.run('lmDiagBuild().body'))).incidents as Array<WireIncident & { ev?: unknown; ctx?: string; stackSample?: unknown }>;
-        const missing = rows.find(x => x.src === 'world.stall' && !x.ev);
-        check('diagnostics load: short world-stall sampling preserves counts without inherited frames or context; major stalls exempt', sampled && rows.reduce((a,x)=>a+x.n,0)===16 && missing?.n===15 && !missing.at && !missing.ctx && !missing.stackSample, rows);
-    } catch (e) { check('diagnostics load: world-stall evidence isolation', false, String(e)); }
+        c.run('lmDiagSetEnabled(true);');
+        const routine = c.run('var r=[]; for(var i=0;i<9;i++) r.push(lmDiagRoutineCountOnly(i%2?"idle":"playing","world.stall")); r.push(lmDiagRoutineCountOnly("major-playing","world.stall")); r.push(lmDiagRoutineCountOnly("playing","world.stall")); r.join()') as string;
+        const health = c.run('JSON.stringify({p:lmDiagHealth.stPlaying,i:lmDiagHealth.stIdle})') as string;
+        /* the 10th ordinary stall of a session is the one incident; the major stall never counts as routine */
+        check('diagnostics load: ordinary world stalls are health counts, the 10th of a session is reported as an incident, major stalls exempt',
+            routine === 'true,true,true,true,true,true,true,true,true,false,false' && health === '{"p":5,"i":4}', { routine, health });
+    } catch (e) { check('diagnostics load: world-stall counting', false, String(e)); }
 
     /* retries: the same batch id, at most 3 retries with backoff, then dropped and never sent again; the server counts each batch once */
     const db = new DatabaseSync(':memory:');
@@ -1987,6 +1973,40 @@ async function closingAuditChecks(mod: DiagModule, DatabaseSync: typeof import('
             !!v && v.reportingSessions24h === 5 && rows <= 200, J({ s24: v && v.reportingSessions24h, rows }));
     }
 
+    /* #323 routine events are health figures: a new client's health field, an old client's routine incidents (diverted,
+     * never an incident), real outliers stay incidents, the numbers are bounded and per day and build */
+    {
+        let clock = Date.UTC(2026, 11, 19, 12);
+        const db = new DatabaseSync(':memory:');
+        const store = mod.createDiagnostics(db, { adminKey: 'k', now: () => clock });
+        let hseq = 0;
+        const send = (v: number, session: string, incidents: unknown[], health?: unknown, build = '3.711'): number => store.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {},
+            body: JSON.stringify({ v, batchId: 'health' + String(++hseq).padStart(15, '0'), session, build, env, incidents, dropped: 0, ...(health === undefined ? {} : { health }) }), ip: '198.51.100.' + (hseq % 250) }).status;
+        const code = (src: string, why: string, n: number, ev?: unknown): unknown => ({ kind: 'code', cls: 'code', src, why, n, ...(ev ? { ev } : {}) });
+        const only = send(3, 'healthsession01', [], { f100: 7, f50: 3, stPlaying: 2, visSec: 300 });
+        const oldRoutine = send(3, 'healthsession02', [code('perf.long-task', 'over-100ms', 40), code('perf.long-task', 'repeated-50ms', 9), code('world.stall', 'idle', 5),
+            code('world.stall', 'playing', 2, { kind: 'stall', ms: 260, vis: 'visible', ren: 'webgl2' })]);
+        const real = send(3, 'healthsession02', [code('perf.long-task', 'over-500ms', 1), code('world.stall', 'playing', 1, { kind: 'major-stall', ms: 4000, vis: 'visible', ren: 'webgl2' }),
+            code('world.stall', 'playing', 1, { kind: 'stall', ms: 900, vis: 'visible', ren: 'webgl2' })]);
+        const unknownField = send(3, 'healthsession03', [], { f100: 1, secret: 1 });
+        const hugeCount = send(3, 'healthsession03', [], { f100: 1e9 });
+        const negative = send(3, 'healthsession03', [], { f100: -1 });
+        const oldSchemaField = send(2, 'healthsession03', [code('perf.long-task', 'over-500ms', 1)], { f100: 1 });
+        clock += 24 * 3600 * 1000;
+        send(3, 'healthsession01', [], { f100: 5, visSec: 60 }, '3.712');
+        const adm = store.handle({ method: 'GET', path: '/diag/v1/admin/health', query: new URLSearchParams('days=30'), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' });
+        const rows = (adm.body['rows'] || []) as Array<Record<string, number | string>>;
+        const d0 = rows.find(r => r['build'] === '3.711'), d1 = rows.find(r => r['build'] === '3.712');
+        const incs = (db.prepare('SELECT src, fn, occurrences FROM diag_incidents ORDER BY src, fn').all() as Array<{ src: string; fn: string; occurrences: number }>).map(r => r.src + '|' + r.fn + '|' + r.occurrences);
+        check('#323 health figures: a health-only batch and an old client\'s routine freezes and short stalls count per day and build (not as incidents), 500 ms freezes, major stalls and long stalls stay incidents, bad health fields are refused, the admin route lists them',
+            only === 202 && oldRoutine === 202 && real === 202 && unknownField === 400 && hugeCount === 400 && negative === 400 && oldSchemaField === 400 &&
+            adm.status === 200 && !!d0 && d0['sessions'] === 2 && d0['f100'] === 47 && d0['f50'] === 12 && d0['stPlaying'] === 4 && d0['stIdle'] === 5 && d0['visSec'] === 300 &&
+            !!d1 && d1['sessions'] === 1 && d1['f100'] === 5 && J(incs) === J(['perf.long-task|over-500ms|1', 'world.stall|playing|2']),
+            J({ only, oldRoutine, real, unknownField, hugeCount, negative, oldSchemaField, rows, incs }));
+        const noKey = store.handle({ method: 'GET', path: '/diag/v1/admin/health', query: new URLSearchParams(), headers: {}, body: '', ip: 'admin' });
+        check('#323 the health route is admin-only', noKey.status === 403 || noKey.status === 401, noKey.status);
+    }
+
     /* BGI-R15 / R16 / R10 on the real sender (private-rooms.js) */
     let s: SenderCtx;
     try { s = senderContext(); } catch (e) { check('closing audit: the sender', false, String(e)); return; }
@@ -2535,8 +2555,10 @@ async function reReviewAndDce14Checks(mod: DiagModule, DatabaseSync: typeof impo
         perfCb!({ getEntries: () => [{ duration: 150, startTime: 19000 }] });
         const preConsentRejected = !(pt.run('window._lmErrorGroups.list.some(function(g){return g.src==="perf.long-task";})'));
         perfCb!({ getEntries: () => [{ duration: 65, startTime: 21000 }, { duration: 82, startTime: 23000 }, { duration: 74, startTime: 25000 }] });
-        pt.advance(60000);
-        const pInc = JSON.parse(pt.fetches[pt.fetches.length - 1]!.body).incidents.find((x: { src: string }) => x.src === 'perf.long-task');
+        pt.advance(330000, true);
+        const pBody = JSON.parse(pt.fetches[pt.fetches.length - 1]!.body) as { incidents: Array<{ src: string }>; health?: Record<string, number> };
+        /* #323 the 50-99 ms burst is a health count (f50), not an incident */
+        const pInc = pBody.health && pBody.health['f50'] === 1 && !pBody.incidents.some((x) => x.src === 'perf.long-task') ? { ok: true } : null;
 
         /* Cached release provenance on GET /diag/v1/admin/incidents/:id (Monitor detail without creating an issue) */
         const bdir = path.join(root, 'LMexpress/engine/bundle');
@@ -2561,8 +2583,8 @@ async function reReviewAndDce14Checks(mod: DiagModule, DatabaseSync: typeof impo
         const det2 = await ds.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + pid, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, ghCache);
         const detInc = (det1.body['incident'] || {}) as { releaseCommit?: string; sourceMapping?: string; places?: Array<{ module: string; ts: string }> };
 
-        check('#264 DCE-14: repeated 50-99ms burst emits repeated-50ms with active freeze metadata; Monitor detail resolves cached release bundle mapping (without creating an issue, reusing 1 commit lookup); EXPECT accurately explains 1006 is not proof of server refusal',
-            spreadRejected && retiredRejected && preConsentRejected && !!pInc && pInc['why'] === 'repeated-50ms' && pInc['ev'] && pInc['ev'].ms === 82 && pInc['ev'].fz === 'on' && pInc['ev'].fzStalls === 2 && pInc['ev'].fzMaxMs === 142 &&
+        check('#264 DCE-14 / #323: repeated 50-99ms burst counts as health f50 (no incident); Monitor detail resolves cached release bundle mapping (without creating an issue, reusing 1 commit lookup); EXPECT accurately explains 1006 is not proof of server refusal',
+            spreadRejected && retiredRejected && preConsentRejected && !!pInc &&
             det1.status === 200 && det2.status === 200 && findCalls === 1 && detInc.releaseCommit === pin && detInc.sourceMapping === 'verified' &&
             !!detInc.places?.[0]?.module && /private-rooms\.js/.test(detInc.places[0].module) && /private-rooms\.ts/.test(detInc.places[0].ts || ''),
             J2({ pInc, findCalls, detInc }));
@@ -3157,7 +3179,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
     try {
         const srv = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => Date.UTC(2026, 11, 16) });
         const env = { browser: 'firefox', os: 'linux', device: 'desktop', renderer: 'webgl2' };
-        const common = { kind: 'code', cls: 'code', src: 'world.stall', why: 'playing', n: 1 };
+        const common = { kind: 'code', cls: 'code', src: 'world.stall', why: 'major-playing', n: 1 };
         const post = (batchId: string, revision: string, inc: Record<string, unknown>): number => srv.handle({
             method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'a7-test',
             body: JSON.stringify({ v: 3, batchId, session: 'sessiontest0001', build: '3.7100', revision, env, incidents: [inc] })
@@ -3165,7 +3187,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const a = 'a'.repeat(64), b = 'b'.repeat(64);
         const first = post('a700000000000001', a, { ...common, at: ['LMexpress/a.js:10:2 draw'], ctx: 'mode=agario,state=playing,vis=visible,role=main' });
         const second = post('a700000000000002', b, { ...common, state: { subject: 'main', mode: 'agario', life: 'playing', vis: 'hidden' } });
-        const id = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.stall', fn: 'playing', text: '' });
+        const id = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.stall', fn: 'major-playing', text: '' });
         const v = srv.view(id) as DiagView & { sampleRevision?: string; metaRevision?: string; metaAt?: string[]; metaContext?: string; at?: string[] };
         check('#264 DCE-25 A7: modern snapshot preserves absent caller/context and independent revision',
             first === 202 && second === 202 && v?.at?.[0] === 'LMexpress/a.js:10:2 draw' && v.metaAt?.length === 0 &&
@@ -3210,7 +3232,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         dce18Ctx.run('lmDiagCaptureCodeCallSite = function (c) { return c === "perf.long-task" ? [] : ["LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose"]; };');
         dce18Ctx.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { phase: "active", close: "abnormal", clean: "no", origin: "remote-or-net", server: "agario", world: "yes", tries: 0, max: 8, openS: 10, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
         const capCalls = dce18Ctx.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { phase: "active", close: "abnormal", clean: "no", origin: "remote-or-net", server: "agario", world: "yes", tries: 0, max: 8, openS: 10, net: "online", vis: "visible", ren: "webgl2", next: "retry" }); window._lmErrorGroups.byKey["code|code|world.closed-abnormal|dropped"].at.length;') as number;
-        dce18Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 250, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
+        dce18Ctx.run('lmDiagCode("perf.long-task", "over-500ms", undefined, { kind: "long-task", ms: 250, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
         const cdnSrc = dce18Ctx.run('lmErrorSource("https://cdn.jsdelivr.net/gh/jimboy3100/jimboy3100.github.io@master/LMexpress/engine/bundle/core-11.js", "agar.io").src') as string;
         const builtV2 = JSON.parse((dce18Ctx.run('lmDiagBuild()') as { body: string }).body) as { build: string; settings?: { effective?: Record<string, unknown>; nonDefault?: Record<string, unknown>; savedDiff?: Record<string, unknown> }; configuration?: { settings?: { effective?: Record<string, unknown>; nonDefault?: Record<string, unknown>; savedDiff?: Record<string, unknown> } } };
         const snap18 = builtV2.settings || builtV2.configuration?.settings;
@@ -3220,7 +3242,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const post18 = srv18.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd18', body: JSON.stringify({ v: 2, batchId: 'd18batch0000000001', session: 'sessiond1800001', build: builtV2.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: wireV2, settings: snap18 ? { effective: snap18.effective, ...(snap18.nonDefault ? { nonDefault: snap18.nonDefault } : {}), ...(snap18.savedDiff ? { savedDiff: snap18.savedDiff } : {}) } : undefined }) });
         const badSetPost = srv18.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd18', body: JSON.stringify({ v: 2, batchId: 'd18batch0000000002', session: 'sessiond1800001', build: '3.710', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: wireV2, settings: { effective: { url: 'https://evil.invalid/nick' } } }) });
         const dropId18 = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', text: '' });
-        const perfId18 = mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' });
+        const perfId18 = mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-500ms', text: '' });
         const dropView18 = srv18.view(dropId18) as DiagView & { at: string[]; stateDto?: Record<string, string>; settings?: { effective?: Record<string, unknown>; nonDefault?: Record<string, unknown>; savedDiff?: Record<string, unknown> } | null; quality?: Record<string, string>; reportSchema?: number };
         const perfView18 = srv18.view(perfId18) as DiagView & { at: string[]; quality?: Record<string, string>; reportSchema?: number };
         const gh18 = Object.assign(fakeGithub(), { findVersionCommit: async () => 'b'.repeat(40), readFileAt: async () => null });
@@ -3523,8 +3545,8 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             return fz.summarizeInterval(7200, 7355);
         })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         const fzSubWorld = fzCtx['_fzSubWorld'] as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
-        t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
-        const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].stackSample))') as { kind: string; unavailableReason?: string };
+        t1Ctx.run('lmDiagCode("perf.long-task", "over-500ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
+        const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-500ms"].stackSample))') as { kind: string; unavailableReason?: string };
 
         /* 5) DCE-21 + DCE-22 v3 end-to-end: full configuration snapshot + FNV-1a cache + /report & /config + private 400 + JS->TS source map + issueBody */
         const c5 = senderContext();
@@ -3575,7 +3597,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             const res = srv3.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 'clock-' + idx, body: JSON.stringify({ v: 3, session: 'sessionclock001', build: '3.999', configHash: pair.hash, configuration: pair.config }) });
             return res.status === 202;
         });
-        actual.run('lmDiagSetEnabled(true); lmDiagCode("world.stall", "playing");');
+        actual.run('lmDiagSetEnabled(true); lmDiagCode("world.stall", "major-playing");');
         actual.advance(60000);
         const rejected = actual.fetches[actual.fetches.length - 1]!;
         rejected.resolve(400, { error: 'invalid report', reason: 'configuration' });
@@ -4300,7 +4322,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
     try {
         const agCtx = senderContext();
         agCtx.run('lmDiagSetEnabled(true)');
-        agCtx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, lmDiagPerfSnap(185, { startTime: 1000, duration: 185, attribution: [{ name: "cross-origin-descendant", containerType: "iframe", containerSrc: "https://cdn.example.invalid/ad.html" }] }))');
+        agCtx.run('lmDiagCode("perf.long-task", "over-500ms", undefined, lmDiagPerfSnap(185, { startTime: 1000, duration: 185, attribution: [{ name: "cross-origin-descendant", containerType: "iframe", containerSrc: "https://cdn.example.invalid/ad.html" }] }))');
         agCtx.run('lmDiagCode("loader.feature-failed", "timeout", { by: "bannedUid" }, { kind: "feature", stage: "timeout", req: "feature", obj: "bannedUid", failKind: "timeout", hostClass: lmDiagHostClass("https://www.legendmod.ml/LMexpress/bannedUID.js"), assetClass: "banned-list", elapsedS: 20, net: "online" })');
         agCtx.run('lmDiagCode("world.packet-rejected", "truncated", undefined, { cause: "truncated", op: 16, opPrev: 255, opPrev2: 64, bytes: 12, compressed: "no", errName: "RangeError", role: "main", server: "agario", state: "playing" })');
         agCtx.run('lmDiagCode("login.failed", "google", undefined, { stage: "login", outcome: "google", obj: "account", provider: "google", errReason: "popup-blocked", vis: "visible" })');
@@ -4315,7 +4337,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const agDb = new DatabaseSync(':memory:');
         const agSrv = mod.createDiagnostics(agDb, { adminKey: 'k', now: () => agCtx.clock });
         const agPost = agSrv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'ag1', body: JSON.stringify({ v: 3, batchId: 'agile00000000001', session: 'sessionagile01', build: '3.710', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: agWire.incidents }) });
-        const ltView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' })) as { evidence?: Array<{ ev: Record<string, unknown> }>; lead?: { finding: string; next: string } } | null;
+        const ltView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-500ms', text: '' })) as { evidence?: Array<{ ev: Record<string, unknown> }>; lead?: { finding: string; next: string } } | null;
         const lfView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'loader.feature-failed', fn: 'timeout', text: '' })) as { evidence?: Array<{ ev: Record<string, unknown> }>; lead?: { finding: string } } | null;
         const wpView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.packet-rejected', fn: 'truncated', text: '' })) as { evidence?: Array<{ ev: Record<string, unknown> }>; lead?: { finding: string } } | null;
         const lgView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'login.failed', fn: 'google', text: '' })) as { lead?: { finding: string } } | null;
@@ -4394,14 +4416,14 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const patchedCtx = senderContext();
         patchedCtx.run('lmDiagSetEnabled(true)');
         const ptT0 = 500;
-        patchedCtx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, lmDiagPerfSnap(162), undefined, undefined, { freeze: { stallMs: 162, measuredMs: 162, unattributedMs: 0, confidence: "none", contributors: { "browser.longtask": 162 }, topScopes: [], cpuProfiler: "unavailable" } })');
-        patchedCtx.run('lmPendingLoafTargets.push({ t0: ' + ptT0 + ', t1: ' + (ptT0 + 162) + ', key: "code|code|perf.long-task|over-100ms", at: Date.now() })');
+        patchedCtx.run('lmDiagCode("perf.long-task", "over-500ms", undefined, lmDiagPerfSnap(162), undefined, undefined, { freeze: { stallMs: 162, measuredMs: 162, unattributedMs: 0, confidence: "none", contributors: { "browser.longtask": 162 }, topScopes: [], cpuProfiler: "unavailable" } })');
+        patchedCtx.run('lmPendingLoafTargets.push({ t0: ' + ptT0 + ', t1: ' + (ptT0 + 162) + ', key: "code|code|perf.long-task|over-500ms", at: Date.now() })');
         patchedCtx.run('lmDiagPatchPendingLoaf({ t0: ' + ptT0 + ', t1: ' + (ptT0 + 162) + ', scripts: ' + JSON.stringify(lSum?.loafScripts || []) + ' })');
         const ptWire = JSON.parse((patchedCtx.run('lmDiagBuild()') as { body: string }).body) as { incidents: Array<Record<string, unknown>> };
         const ptDb = new DatabaseSync(':memory:');
         const ptSrv = mod.createDiagnostics(ptDb, { adminKey: 'k', now: () => patchedCtx.clock });
         const ptPost = ptSrv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'lf1', body: JSON.stringify({ v: 3, batchId: 'loaf000000000001', session: 'sessionloaf01', build: '3.710', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: ptWire.incidents }) });
-        const ptView = ptSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' })) as {
+        const ptView = ptSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-500ms', text: '' })) as {
             evidence?: Array<{ ev: Record<string, unknown> }>;
             freezeSummary?: { loafScripts?: Array<{ src: string; fn?: string }> };
             lead?: { status: string; finding: string };
@@ -4491,7 +4513,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 v: 3, batchId: 'invokerloaf00001', session: 'invokersess00001', build: '3.710',
                 env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
                 incidents: [{
-                    kind: 'code', cls: 'code', src: 'perf.long-task', why: 'over-100ms',
+                    kind: 'code', cls: 'code', src: 'perf.long-task', why: 'over-500ms',
                     ev: { kind: 'long-task', ms: 210, state: 'menu', vis: 'visible', ren: 'webgl2', fz: 'on' },
                     freezeSummary: invFreeze, n: 1
                 }]
@@ -4503,7 +4525,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 v: 3, batchId: 'invokerloafbad01', session: 'invokersess00002', build: '3.710',
                 env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
                 incidents: [{
-                    kind: 'code', cls: 'code', src: 'perf.long-task', why: 'over-100ms',
+                    kind: 'code', cls: 'code', src: 'perf.long-task', why: 'over-500ms',
                     freezeSummary: {
                         stallMs: 210, measuredMs: 210, unattributedMs: 0, confidence: 'none',
                         contributors: { 'browser.longtask': 210 },
@@ -4513,7 +4535,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 }]
             })
         });
-        const invView = invSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' })) as DiagView & { freezeSummary?: { loafScripts?: Array<{ invoker?: string }> }; lead?: { finding: string } };
+        const invView = invSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-500ms', text: '' })) as DiagView & { freezeSummary?: { loafScripts?: Array<{ invoker?: string }> }; lead?: { finding: string } };
         check('LoAF sanitized invoker preserves DOM target/event without IDs/attrs and surfaces in lead',
             invSum?.loafScripts?.[0]?.invoker === 'HTMLButtonElement.onclick' &&
             invPost.status === 202 && invBadPost.status === 400 &&

@@ -73,6 +73,7 @@ exports.normalizeText = normalizeText;
 exports.compareBuilds = compareBuilds;
 exports.validateConfigAttachment = validateConfigAttachment;
 exports.validateBatch = validateBatch;
+exports.routineMetric = routineMetric;
 exports.incidentId = incidentId;
 exports.componentOf = componentOf;
 exports.codeSafe = codeSafe;
@@ -373,7 +374,16 @@ exports.ENV_VALUES = Object.freeze({
 });
 const BATCH_FIELDS_V1 = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
 const BATCH_FIELDS_V2 = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped', 'settings']);
-const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped', 'configHash', 'configuration', 'settings', 'revision']);
+const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped', 'configHash', 'configuration', 'settings', 'revision', 'health']);
+/* #323 routine events are health figures, not incidents: counts of the freezes and world stalls that are part of normal
+ * play (client field "health", schema 3, every value a bounded integer) and the visible time they happened in */
+const HEALTH_FIELDS = Object.freeze(['f50', 'f100', 'f250', 'stPlaying', 'stIdle', 'visSec']);
+const HEALTH_COUNT_MAX = 100000;
+const HEALTH_VIS_MAX = 86400;
+const HEALTH_KEEP_MS = 90 * 24 * 3600 * 1000;
+/* a freeze under 500 ms and an ordinary world stall (under 500 ms, nothing rejected) are routine; 500 ms and more, a
+ * major stall (3 s) and a stall with a measured cause stay incidents */
+const ROUTINE_STALL_MS = 500;
 const INCIDENT_FIELDS_V1 = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'n']);
 const INCIDENT_FIELDS_V2 = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'errType', 'stackTotal', 'cause', 'ops', 'state', 'decision', 'n']);
 const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'errType', 'stackTotal', 'cause', 'stackSample', 'freezeSummary', 'ops', 'state', 'decision', 'n']);
@@ -2168,7 +2178,7 @@ function validateBatch(body, detail) {
     if (typeof dropped !== 'number' || !Number.isInteger(dropped) || dropped < 0 || dropped > MAX_COUNT)
         return 'dropped';
     /* #264 DCE-R01: a batch may carry only the client's dropped count (groups it could not keep), never nothing at all */
-    if (!Array.isArray(list) || list.length > MAX_INCIDENTS_PER_BATCH || (list.length < 1 && dropped < 1))
+    if (!Array.isArray(list) || list.length > MAX_INCIDENTS_PER_BATCH || (list.length < 1 && dropped < 1 && data['health'] === undefined))
         return 'incidents';
     const incidents = [];
     const validateIncident = (raw) => {
@@ -2358,6 +2368,22 @@ function validateBatch(body, detail) {
         configuration = cleanCfg;
     }
     const out = { batchId, session, build, env: envParts.join('/'), incidents, dropped, schemaVersion: Number(ver) };
+    if (v3 && data['health'] !== undefined) {
+        const h = data['health'];
+        if (!(0, moderation_1.isRecord)(h) || !onlyFields(h, HEALTH_FIELDS))
+            return 'health';
+        const clean = {};
+        for (const k of HEALTH_FIELDS) {
+            const x = h[k];
+            if (x === undefined)
+                continue;
+            if (typeof x !== 'number' || !Number.isInteger(x) || x < 0 || x > (k === 'visSec' ? HEALTH_VIS_MAX : HEALTH_COUNT_MAX))
+                return 'health';
+            if (x)
+                clean[k] = x;
+        }
+        out.health = clean;
+    }
     if (settings)
         out.settings = settings;
     if (configHash)
@@ -2373,6 +2399,30 @@ function validateBatch(body, detail) {
 }
 /** The stable identity of an incident: normalization version + kind + class + source + top function + text,
  *  never a line number, a build or a count. */
+/** #323 The health metric of a routine event (a short freeze, an ordinary world stall) an older client still reports as an
+ *  incident, or '' when it is a real incident. Only a count or a count-only sample is routine: a stall with a measured
+ *  cause, a long duration or a major kind keeps its incident. */
+function routineMetric(i) {
+    if (i.cls !== 'code')
+        return '';
+    if (i.src === 'perf.long-task')
+        return i.fn === 'repeated-50ms' ? 'f50' : i.fn === 'over-100ms' ? 'f100' : i.fn === 'over-250ms' ? 'f250' : '';
+    if (i.src === 'world.stall' && (i.fn === 'playing' || i.fn === 'idle')) {
+        /* a measured cause (a profiler summary, an operation, a stack, a state) keeps its incident */
+        if (i.freezeSummary || i.ops || i.stackSample || i.state || i.decision)
+            return '';
+        const ev = i.ev;
+        if (ev) {
+            if (ev['kind'] !== 'stall')
+                return '';
+            const num = (k) => { const v = ev[k]; return typeof v === 'number' ? v : 0; };
+            if (num('ms') >= ROUTINE_STALL_MS || num('rafGapMaxMs') >= 150 || num('packetRejectedDelta') || num('packetIgnoredDelta') || num('packetAbortedDelta') || num('worldRejectedDelta'))
+                return '';
+        }
+        return i.fn === 'playing' ? 'stPlaying' : 'stIdle';
+    }
+    return '';
+}
 function incidentId(i) {
     return crypto.createHash('sha256').update([exports.NORMALIZATION_VERSION, i.kind, i.cls, i.src, i.fn, i.text].join('\u0000')).digest('hex').slice(0, 20);
 }
@@ -2448,6 +2498,8 @@ function ensureSchema(db) {
     CREATE TABLE IF NOT EXISTS diag_meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS diag_configs (hash TEXT PRIMARY KEY, config_json TEXT NOT NULL, build TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS diag_configs_exp_idx ON diag_configs(expires_at);
+    CREATE TABLE IF NOT EXISTS diag_health (day INTEGER NOT NULL, build TEXT NOT NULL, metric TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, build, metric));
+    CREATE TABLE IF NOT EXISTS diag_health_sessions (day INTEGER NOT NULL, build TEXT NOT NULL, session TEXT NOT NULL, PRIMARY KEY (day, build, session));
   `);
     /* columns added after the first schema: an older file gets them here */
     const cols = db.prepare('PRAGMA table_info(diag_incidents)').all().map(c => c.name);
@@ -2754,6 +2806,10 @@ function createDiagnostics(db, opts) {
         sessionUpsert: db.prepare('INSERT INTO diag_sessions(incident, session, last_at) VALUES (?, ?, ?) ON CONFLICT(incident, session) DO UPDATE SET last_at = excluded.last_at'),
         sessionRefresh: db.prepare('UPDATE diag_sessions SET last_at = ? WHERE incident = ? AND session = ?')
     };
+    const healthSql = {
+        add: db.prepare('INSERT INTO diag_health(day, build, metric, n) VALUES (?, ?, ?, ?) ON CONFLICT(day, build, metric) DO UPDATE SET n = n + excluded.n'),
+        session: db.prepare('INSERT OR IGNORE INTO diag_health_sessions(day, build, session) VALUES (?, ?, ?)')
+    };
     function ingest(b) {
         return (0, moderation_1.inTransaction)(db, () => {
             const t = now();
@@ -2783,12 +2839,27 @@ function createDiagnostics(db, opts) {
                 batchConfigHash = '';
             }
             let stored = 0, overflow = 0;
+            /* #323 health figures: the reporting session counts once a day and build, then the routine counts of a new client
+             * and the routine incidents of an older one (their counts, never an incident) */
+            const day = Math.floor(t / DAY);
+            const healthAdd = (metric, by) => { if (by > 0)
+                healthSql.add.run(day, b.build, metric, by); };
+            if (Number(healthSql.session.run(day, b.build, b.session).changes))
+                healthAdd('sessions', 1);
+            if (b.health)
+                for (const k of HEALTH_FIELDS)
+                    healthAdd(k, b.health[k] || 0);
             /* #254 BGI-R31: one batch is one report of each incident it names, however many entries (caller chains, evidence
              * shapes) it sends for it: reports and environments count once per incident, a context once per incident and
              * context; occurrences, variants and evidence still count per entry */
             const seenReport = new Set();
             const seenCtx = new Set();
             for (const inc of b.incidents) {
+                const routine = routineMetric(inc);
+                if (routine) {
+                    healthAdd(routine, inc.n);
+                    continue;
+                }
                 const id = incidentId(inc);
                 let r = row(id);
                 let sampleUpdated = !r;
@@ -3843,6 +3914,8 @@ function createDiagnostics(db, opts) {
                 db.prepare("UPDATE diag_incidents SET sample_at = '[]', sample_ctx = '', ctxs = '{}', variants = '[]', evidence = '{}', meta_json = '{}' WHERE id = ?").run(l.id);
                 audit(l.id, 'redacted-retention', '90d sample content expired; issue mapping kept');
             }
+            db.prepare('DELETE FROM diag_health WHERE day < ?').run(Math.floor((t - HEALTH_KEEP_MS) / DAY));
+            db.prepare('DELETE FROM diag_health_sessions WHERE day < ?').run(Math.floor(t / DAY) - 2);
             db.prepare('DELETE FROM diag_sessions WHERE incident NOT IN (SELECT id FROM diag_incidents)').run();
             db.prepare('DELETE FROM diag_publish WHERE incident NOT IN (SELECT id FROM diag_incidents)').run();
             db.prepare("DELETE FROM diag_publish WHERE state = 'cancelled' AND at < ?").run(cutoff);
@@ -3862,7 +3935,7 @@ function createDiagnostics(db, opts) {
             return route + '.schema';
         if (clean === 'settings' || clean === 'configuration' || clean === 'configHash' || clean === 'revision' ||
             clean === 'ops' || clean === 'state' || clean === 'decision' || clean === 'ev' || clean === 'evOther' ||
-            clean === 'stackSample' || clean === 'freezeSummary')
+            clean === 'stackSample' || clean === 'freezeSummary' || clean === 'health')
             return route + '.' + clean;
         return route + '.validation';
     }
@@ -3968,6 +4041,22 @@ function createDiagnostics(db, opts) {
             rows.sort((a, b) => flagged(b.status) - flagged(a.status) || Number(b.candidate) - Number(a.candidate) ||
                 sevRank(b.severity) - sevRank(a.severity) || b.reportingSessions24h - a.reportingSessions24h || b.lastSeen - a.lastSeen);
             return { status: 200, body: { summary: { ...summary(), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-25-a7' }, incidents: rows.slice(0, limit) } };
+        }
+        if (req.method === 'GET' && req.path === '/diag/v1/admin/health') {
+            const days = Number(req.query.get('days'));
+            const span = Number.isFinite(days) && days > 0 && days <= 90 ? Math.floor(days) : 30;
+            const rows = db.prepare('SELECT day, build, metric, n FROM diag_health WHERE day >= ? ORDER BY day, build').all(Math.floor(now() / DAY) - span + 1);
+            const byKey = new Map();
+            for (const r of rows) {
+                const key = r.day + '|' + r.build;
+                let o = byKey.get(key);
+                if (!o) {
+                    o = { day: r.day, build: r.build };
+                    byKey.set(key, o);
+                }
+                o[r.metric] = Number(r.n);
+            }
+            return { status: 200, body: { days: span, rows: Array.from(byKey.values()), schemaVersion: exports.SCHEMA_VERSION } };
         }
         const m = /^\/diag\/v1\/admin\/incidents\/([0-9a-f]{20})$/.exec(req.path);
         if (m && m[1]) {

@@ -3442,6 +3442,8 @@ var LM_DIAG_CONFIG_ENDPOINT = 'https://api.legendmod.ml/diag/v1/config';
 /* the consent key of the old opt-in (it only ever held a "yes"; off removed it): removed at load */
 var LM_DIAG_CONSENT_KEY = 'lmDiagConsent';
 var LM_DIAG_INTERVAL_MS = 60000;
+/* #323 a batch of health figures alone (nothing else to report) waits this long, as routine freezes did */
+var LM_DIAG_HEALTH_MS = 300000;
 var LM_DIAG_SOON_MS = 5000;
 var LM_DIAG_MAX_BYTES = 16000;
 var LM_DIAG_RETRIES = 3;
@@ -4122,11 +4124,13 @@ function lmDiagBuild() {
     parts = parts.slice(0, 50);
     var dropped = Math.max(0, Math.min(1000000, store.dropped - st.droppedSent));
     /* #264 DCE-R01: groups dropped while every kept one is settled still go (a batch of the dropped count alone) */
-    if (!parts.length && !dropped)
+    var healthNow = st.schemaCap === 1 || st.schemaCap === 2 ? null : lmDiagHealthDelta();
+    if (!parts.length && !dropped && !(healthNow && healthNow.counts))
         return null;
     if (!st.session)
         st.session = lmDiagRandom(16);
     var id = lmDiagRandom(24), env = lmDiagEnv();
+    lmDiagHealth.built = healthNow ? { id: id, snap: healthNow.snap } : null;
     var wireVer = st.schemaCap === 1 ? 1 : st.schemaCap === 2 ? 2 : 3;
     /* A batch configuration belongs to its retained sample, not the current
      * settings at flush time or an unrelated sample in the batch. */
@@ -4163,6 +4167,8 @@ function lmDiagBuild() {
                 payload['configHash'] = cfgHash;
             if (cfgObj)
                 payload['configuration'] = cfgObj;
+            if (healthNow && Object.keys(healthNow.wire).length)
+                payload['health'] = healthNow.wire;
         }
         else if (wireVer === 2 && setLegacy) {
             payload['settings'] = setLegacy;
@@ -4260,6 +4266,11 @@ function lmDiagSettle(b) {
             p.g.evOtherSent = (p.g.evOtherSent || 0) + p.n;
     }
     lmDiagState.droppedSent += b.dropped;
+    var hb = lmDiagHealth.built;
+    if (hb && hb.id === b.id) {
+        lmDiagHealth.sent = hb.snap;
+        lmDiagHealth.built = null;
+    }
     lmDiagState.pending = null;
     lmDiagState.tries = 0;
 }
@@ -4314,14 +4325,12 @@ function lmDiagFlush() {
                 var g = store.list[i];
                 if (!g || !lmDiagCategory(g) || g.n <= (g.sent || 0))
                     continue;
-                var wait = g.src === 'perf.long-task' && g.cls === 'code'
-                    ? (g.why === 'repeated-50ms' || g.why === 'over-100ms' ? 300000 : g.why === 'over-250ms' ? 120000 : LM_DIAG_INTERVAL_MS)
-                    : LM_DIAG_INTERVAL_MS;
-                interval = interval ? Math.min(interval, wait) : wait;
-                if (interval === LM_DIAG_INTERVAL_MS)
-                    break;
+                interval = LM_DIAG_INTERVAL_MS;
+                break;
             }
         }
+        if (!interval && store.dropped === st.droppedSent)
+            interval = LM_DIAG_HEALTH_MS;
         if (interval > LM_DIAG_INTERVAL_MS) {
             // Stable per-session jitter (0–29 seconds) avoids a synchronized retry wave.
             var spread = 0;
@@ -4537,32 +4546,70 @@ function lmDiagFlush() {
  * uses PerformanceObserver only — nothing measured per frame; optional bounded read of freeze.report() when already active */
 var lmDiagShortBurst = { start: 0, count: 0, maxMs: 0, maxStart: 0 };
 var lmPendingLoafTargets = [];
-/* Routine freezes keep exact counts but need not repeat expensive profiler scans,
- * settings/state snapshots and stack work on every occurrence. Keep the first
- * sample of each pending run and every 16th repeat; explicitly send unsampled
- * occurrences as evidence-free, never as copies of an unrelated sample. */
+/* #323 Routine freezes (under 500 ms: 50-99 ms bursts, 100-249 ms, 250-499 ms) and ordinary world stalls are part of
+ * normal play: they are counted in a few integers sent inside the next batch (the "health" field, with the visible
+ * time they happened in), never as incidents, and without the profiler scans, settings snapshots and stack work an
+ * incident needs. Freezes of 500 ms and more, major stalls, stalls with a measured cause and the stall that makes
+ * ten in one session stay incidents. */
+var LM_DIAG_STALL_REPEAT = 10;
+var lmDiagHealth = { f50: 0, f100: 0, f250: 0, stPlaying: 0, stIdle: 0, visMs: 0, visAt: 0, stalls: 0, sent: { f50: 0, f100: 0, f250: 0, stPlaying: 0, stIdle: 0, visMs: 0 }, built: null };
+function lmDiagHealthTick() {
+    var h = lmDiagHealth, now = Date.now();
+    if (h.visAt)
+        h.visMs += Math.max(0, now - h.visAt);
+    h.visAt = lmDiagState.on && typeof document !== 'undefined' && document.visibilityState === 'visible' ? now : 0;
+}
+function lmDiagHealthReset() {
+    var h = lmDiagHealth;
+    h.f50 = h.f100 = h.f250 = h.stPlaying = h.stIdle = h.visMs = h.stalls = 0;
+    h.sent = { f50: 0, f100: 0, f250: 0, stPlaying: 0, stIdle: 0, visMs: 0 };
+    h.built = null;
+    h.visAt = 0;
+}
+/* what is new since the last delivered batch (counts: a count changed, so a batch is worth sending; the visible time
+ * only rides along); the totals it covers settle with the batch */
+function lmDiagHealthDelta() {
+    var h = lmDiagHealth;
+    lmDiagHealthTick();
+    var snap = { f50: h.f50, f100: h.f100, f250: h.f250, stPlaying: h.stPlaying, stIdle: h.stIdle, visMs: h.visMs };
+    var wire = {}, any = false;
+    var keys = ['f50', 'f100', 'f250', 'stPlaying', 'stIdle'];
+    for (var i = 0; i < keys.length; i++) {
+        var k = keys[i], d = Math.min(100000, snap[k] - h.sent[k]);
+        if (d > 0) {
+            wire[k] = d;
+            any = true;
+        }
+    }
+    var vis = Math.min(86400, Math.floor((snap.visMs - h.sent.visMs) / 1000));
+    if (vis > 0)
+        wire['visSec'] = vis;
+    return { wire: wire, snap: snap, counts: any };
+}
 function lmDiagRoutineCountOnly(why, code = 'perf.long-task') {
     if (!lmDiagState.on)
         return false;
-    if (code === 'perf.long-task' ? (why !== 'repeated-50ms' && why !== 'over-100ms' && why !== 'over-250ms') : (code !== 'world.stall' || (why !== 'playing' && why !== 'idle')))
+    var h = lmDiagHealth;
+    if (code === 'perf.long-task') {
+        if (why === 'repeated-50ms')
+            h.f50++;
+        else if (why === 'over-100ms')
+            h.f100++;
+        else if (why === 'over-250ms')
+            h.f250++;
+        else
+            return false;
+        return true;
+    }
+    if (code !== 'world.stall' || (why !== 'playing' && why !== 'idle'))
         return false;
-    var store = window._lmErrorGroups;
-    var g = store && store.byKey['code|code|' + code + '|' + why];
-    if (!g || g.rearm || !g.ev || g.n <= (g.sent || 0))
+    /* a session with this many ordinary stalls has a connection or machine problem: that one is an incident */
+    if (++h.stalls === LM_DIAG_STALL_REPEAT)
         return false;
-    // A configuration-bearing sample and count-only records can require separate
-    // batches. Drain the latter before starting another detailed sample.
-    var pending = g.n - (g.sent || 0);
-    var unsampled = (g.noEv || 0) - (g.noEvSent || 0);
-    if (pending > unsampled && g.n % 16 === 0)
-        return false;
-    if (unsampled > 0 && g.noEvCtx)
-        return false;
-    if (unsampled <= 0)
-        delete g.noEvCtx;
-    g.n++;
-    g.last = Date.now();
-    g.noEv = (g.noEv || 0) + 1;
+    if (why === 'playing')
+        h.stPlaying++;
+    else
+        h.stIdle++;
     return true;
 }
 function lmDiagMeasuredTask(start, ms) {
@@ -4790,6 +4837,10 @@ function lmDiagSetEnabled(on) {
         }
         catch (e) { }
     }
+    lmDiagHealthReset();
+    lmDiagHealthTick();
+    if (typeof document !== 'undefined' && document.addEventListener)
+        document.addEventListener('visibilitychange', lmDiagHealthTick);
     lmDiagLongTasks(true);
     /* only what happens from now on is sent: earlier counts/samples and causal rings are cleared from pending baseline */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
@@ -4840,6 +4891,9 @@ function lmDiagStop() {
     st.tries = 0;
     st.session = '';
     lmDiagLongTasks(false);
+    if (typeof document !== 'undefined' && document.removeEventListener)
+        document.removeEventListener('visibilitychange', lmDiagHealthTick);
+    lmDiagHealthReset();
     /* the counts, samples, and causal buffers are cleared on withdrawal: nothing collected while off survives */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
     for (var i = 0; i < list.length; i++) {

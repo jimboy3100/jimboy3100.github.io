@@ -156,6 +156,11 @@ interface LmErrorSample { at: string[]; ev?: LmDiagEvidenceMap; ctx?: string; er
 type LmDiagSettingPrimitive = boolean | number | string;
 interface LmDiagSettingsSnapshot { effective: Record<string, LmDiagSettingPrimitive>; savedDiff?: Record<string, LmDiagSettingPrimitive>; nonDefault?: Record<string, LmDiagSettingPrimitive> }
 interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>; dropped: number; configHash?: string; configuration?: LmDiagConfiguration }
+interface LmDiagHealth {
+    f50: number; f100: number; f250: number; stPlaying: number; stIdle: number; visMs: number; visAt: number; stalls: number;
+    sent: { f50: number; f100: number; f250: number; stPlaying: number; stIdle: number; visMs: number };
+    built: { id: string; snap: LmDiagHealth['sent'] } | null;
+}
 interface LmDiagState {
     on: boolean; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;
     pending: LmDiagBatch | null; tries: number; retryAt: number; lastAt: number; droppedSent: number; schemaCap?: number;

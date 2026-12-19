@@ -172,6 +172,65 @@
         }
         return false;
     }
+    /* #323 Routine freezes (under 500 ms) and ordinary world stalls are health figures, not incidents: counts and
+     * visible time per day and version (the service's /health route). Rates: incidents per 100 reporting sessions
+     * and per hour of use, per version; an incident that only newer builds report is marked as new in them. */
+    interface HealthRow { day: number; build: string; sessions?: number; f50?: number; f100?: number; f250?: number; stPlaying?: number; stIdle?: number; visSec?: number }
+    const ROUTINE_FREEZES = ['repeated-50ms', 'over-100ms', 'over-250ms'];
+    const isLegacyRoutine = (i: Incident): boolean => i.cls === 'code' && i.src === 'perf.long-task' && ROUTINE_FREEZES.indexOf(i.fn) >= 0;
+    let health: HealthRow[] = [];
+    function latestBuild(): string {
+        let best = '';
+        const see = (b: string): void => { if (/^\d+(\.\d+)*$/.test(b) && (!best || newer(b, best))) best = b; };
+        for (const r of health) see(r.build);
+        for (const i of list) for (const b of Object.keys(i.builds || {})) see(b);
+        return best;
+    }
+    const isNewInLatest = (i: Incident, latest: string): boolean => {
+        const keys = Object.keys(i.builds || {});
+        return !!latest && keys.length > 0 && keys.every((k) => k === latest);
+    };
+    const num = (v: number | undefined): number => typeof v === 'number' && Number.isFinite(v) ? v : 0;
+    const rate = (n: number, per: number): string => per > 0 ? (n / per < 10 ? (n / per).toFixed(1) : fmt(n / per)) : '—';
+    function renderHealth(): void {
+        const trend = el('lm-bugs-health-rows'), byVer = el('lm-bugs-version-rows');
+        trend.replaceChildren();
+        byVer.replaceChildren();
+        const row = (cells: string[], numeric: number): HTMLElement => {
+            const tr = make('tr');
+            cells.forEach((c, k) => tr.appendChild(make('td', c, k >= numeric ? 'lm-web-num' : '')));
+            return tr;
+        };
+        if (!health.length) {
+            for (const body of [trend, byVer]) {
+                const tr = make('tr'), td = make('td', t('health.empty', 'No figures yet.'), 'lm-web-empty');
+                td.setAttribute('colspan', '8');
+                tr.appendChild(td);
+                body.appendChild(tr);
+            }
+            return;
+        }
+        const latest = latestBuild();
+        const sorted = health.slice().sort((a, b) => b.day - a.day || (newer(a.build, b.build) ? -1 : 1));
+        for (const r of sorted.slice(0, 21)) {
+            const freezes = num(r.f50) + num(r.f100) + num(r.f250), stalls = num(r.stPlaying) + num(r.stIdle), hours = num(r.visSec) / 3600;
+            trend.appendChild(row([new Date(r.day * 86400000).toLocaleDateString([], { dateStyle: 'medium' }) as string, r.build + (r.build === latest ? ' ' + t('health.latest', '(newest)') : ''),
+                fmt(num(r.sessions)), hours ? hours.toFixed(1) : '—', fmt(freezes), rate(freezes, hours), fmt(stalls), rate(stalls, hours)], 2));
+        }
+        const agg: Record<string, { sessions: number; hours: number }> = Object.create(null);
+        for (const r of health) {
+            const a = agg[r.build] || (agg[r.build] = { sessions: 0, hours: 0 });
+            a.sessions += num(r.sessions);
+            a.hours += num(r.visSec) / 3600;
+        }
+        for (const b of Object.keys(agg).sort((x, y) => newer(x, y) ? -1 : 1)) {
+            const a = agg[b]!;
+            let inc = 0;
+            for (const i of list) if (!isLegacyRoutine(i)) inc += (i.builds || {})[b] || 0;
+            byVer.appendChild(row([b + (b === latest ? ' ' + t('health.latest', '(newest)') : ''), fmt(a.sessions), a.hours ? a.hours.toFixed(1) : '—', fmt(inc),
+                rate(inc * 100, a.sessions), rate(inc, a.hours)], 1));
+        }
+    }
     let list: Incident[] = [];
     /* BGI-R17: the counts of every incident the service keeps (-1: not given, an older service: the list's) */
     let totals = { all: -1, linked: -1 };
@@ -259,13 +318,24 @@
         status(t('loading', 'Loading…'), false);
         const opts: LmMonitorRequestOptions = { timeoutMs: 20000 };
         if (controller) opts.signal = controller.signal;
+        /* the health figures load beside the list; an older service without them leaves the section empty */
+        gate.apiJson(ADMIN + '/health?days=30', opts).then((raw) => {
+            if (mine !== generation || mineSession !== session) return;
+            const rows = (raw as { rows?: HealthRow[] }).rows;
+            health = Array.isArray(rows) ? rows.filter((r) => r && typeof r.day === 'number' && typeof r.build === 'string') : [];
+            renderHealth();
+        }).catch(() => {
+            if (mine !== generation || mineSession !== session) return;
+            health = [];
+            renderHealth();
+        });
         gate.apiJson(ADMIN + '/incidents?limit=200', opts).then((raw) => {
             if (mine !== generation || mineSession !== session) return;
             const incidents = (raw as ListAnswer).incidents, sum = (raw as ListAnswer).summary;
             /* #264 DCE-R13: preserve server triage priority (regressions/failed-fixes -> candidates -> high severity -> without an issue -> sessions -> recency) */
             const prio = (x: Incident): number => (x.status === 'regression' || x.status === 'failed-fix') ? 3 : x.candidate ? 2 : x.severity === 'high' ? 1 : 0;
             list = (Array.isArray(incidents) ? incidents : []).slice().sort((a, b) =>
-                prio(b) - prio(a) || Number(!issueOf(b)) - Number(!issueOf(a)) || (b.reportingSessions24h || 0) - (a.reportingSessions24h || 0) || b.lastSeen - a.lastSeen);
+                Number(isLegacyRoutine(a)) - Number(isLegacyRoutine(b)) || prio(b) - prio(a) || Number(!issueOf(b)) - Number(!issueOf(a)) || (b.reportingSessions24h || 0) - (a.reportingSessions24h || 0) || b.lastSeen - a.lastSeen);
             const count = (v: unknown): number => typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : -1;
             totals = { all: count(sum && sum.incidents), linked: count(sum && sum.linked) };
             if (totals.all < list.length || totals.linked > totals.all) totals = { all: -1, linked: -1 };
@@ -281,6 +351,7 @@
             for (const k of Object.keys(detailAudit)) delete detailAudit[k];
             if (busy === 'checked' || busy === 'reload') busy = '';
             /* BGI-R17: a list shorter than the store says so (the counts above are the store's) */
+            renderHealth();
             status(after || (totals.all > list.length ? t('shown', 'The list shows {0} of {1} incidents.').replace('{0}', fmt(list.length)).replace('{1}', fmt(totals.all)) : ''), false);
             render();
         }).catch((e: unknown) => {
@@ -315,6 +386,7 @@
             tr.appendChild(td);
             body.appendChild(tr);
         }
+        const latest = latestBuild();
         let restoreEl: HTMLElement | null = null;
         for (const i of list) {
             const tr = make('tr');
@@ -340,7 +412,8 @@
             const boxCell = make('td', undefined, 'lm-bugs-check');
             boxCell.appendChild(box);
             tr.appendChild(boxCell);
-            const cells: Array<[string, string]> = [[statusWord(i), ''], [where(i.component), ''], [what(i), 'lm-bugs-text'],
+            const mark = isLegacyRoutine(i) ? ' · ' + t('routineLegacy', 'routine, now a health figure') : isNewInLatest(i, latest) ? ' · ' + t('newIn', 'new in {0}').replace('{0}', latest) : '';
+            const cells: Array<[string, string]> = [[statusWord(i) + mark, isNewInLatest(i, latest) ? 'lm-bugs-newin' : isLegacyRoutine(i) ? 'lm-bugs-legacy' : ''], [where(i.component), ''], [what(i), 'lm-bugs-text'],
             [fmt(i.occurrences), 'lm-web-num'], [when(i.lastSeen), '']];
             for (const [text, cls] of cells) tr.appendChild(make('td', text, cls));
             /* a click or Enter/Space toggles details; fetch full release-mapped incident on selection */
