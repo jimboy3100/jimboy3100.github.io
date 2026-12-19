@@ -8140,6 +8140,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     {
         const shadowAdd = (dr as unknown as { _lmPixiOrdAdd(c: object): void })._lmPixiOrdAdd;
         const disc = (dr as unknown as { _lmPixiShadowDisc: unknown })._lmPixiShadowDisc, sWrite = (dr as unknown as { _lmPixiShadowWrite: unknown })._lmPixiShadowWrite;
+        const cWrite = (dr as unknown as { _lmPixiShadowContactWrite: unknown })._lmPixiShadowContactWrite;
         const oldDs = sb['defaultSettings'];
         const oldCells = ms['transparentCells'], oldViruses = ms['transparentViruses'];
         sb['defaultSettings'] = { virusStrokeSize: 8, cellsAlpha: 0.6, virusAlpha: 0.5 };
@@ -8152,7 +8153,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
             const hits: number[][] = [];
             let pictures = 0;
             const receiver = { _lmPixi: { cellData: d }, _lmPxO: o, _lmCellU: { virusExtraRadius: 10, contour: [0, 0] },
-                _lm3dOnF: on, _glSkinFrame: 3, _lmPixiShadowDisc: disc, _lmPixiShadowWrite: sWrite,
+                _lm3dOnF: on, _glSkinFrame: 3, _lmPixiShadowDisc: disc, _lmPixiShadowWrite: sWrite, _lmPixiShadowContactWrite: cWrite,
                 _lmPxBoxHit: (_b: object, _n: number, _u: object, ...rect: number[]) => { hits.push(rect); return false; },
                 _lmPxBoxPut: (b: object) => b, _lmPixiVirusGlowShift: () => { },
                 _lmPixiVirusShadowPic: () => { pictures++; return null; },
@@ -8166,10 +8167,11 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
             const food = shadow(3, false, false, true, true);
             const near = (x: number, y: number) => Math.abs(x - y) < 0.0001;
             const d = lit.o.shD, bounds = lit.hits[1]!;
-            const extent = 80 * 0.87 + 1.5 * 12 / 2 + 2 / 2;
-            check('#252 ordered 3D contact shadow: shared light, current frame only, same theme alpha/blur, displaced overlap bounds, no extra instance; a 3D virus casts the footprint, not the flat picture',
-                classic.o.shN === 1 && lit.o.shN === 1 && near(d[0]!, 102 + 80 * 0.209825) && near(d[1]!, 199 + 80 * 0.2871) &&
-                near(d[2]!, 80 * 0.87) && near(d[6]!, 0.3) && d[7] === -13 &&
+            const blur = 12 * 1.6, extent = 80 * 0.87 + 1.5 * blur / 2 + 2 / 2;
+            check('#252 ordered 3D floor shadow: shared light, current frame only, theme alpha, blur growing with the radius, a darker contact disc under a large body, displaced overlap bounds; a 3D virus casts the footprint (no contact disc), not the flat picture',
+                classic.o.shN === 1 && lit.o.shN === 2 && near(d[0]!, 102 + 80 * 0.209825) && near(d[1]!, 199 + 80 * 0.2871) &&
+                near(d[2]!, 80 * 0.87) && near(d[6]!, 0.3) && near(d[7]!, -1 - blur) &&
+                near(d[13]!, 100 + 80 * 0.05) && near(d[14]!, 200 + 80 * 0.07) && near(d[15]!, 80 * 0.66) && near(d[19]!, 0.45) && near(d[20]!, -1 - blur * 0.35) &&
                 near(bounds[0]!, 102 + 80 * 0.209825 - extent) && near(bounds[3]!, 199 + 80 * 0.2871 + extent) &&
                 classic.o.shD.join() === stale.o.shD.join() && near(classic.o.shD[0]!, 102) && near(classic.o.shD[2]!, 80) &&
                 near(ring.o.shD[2]!, 90) && near(ring.o.shD[8]!, 70) && hidden.o.shN === 0 && food.o.shN === 0 &&
@@ -8179,6 +8181,24 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
             sb['defaultSettings'] = oldDs;
             if (oldCells === undefined) delete ms['transparentCells']; else ms['transparentCells'] = oldCells;
             if (oldViruses === undefined) delete ms['transparentViruses']; else ms['transparentViruses'] = oldViruses;
+        }
+        /* the floor (#252 section 6): a bigger ball casts a softer shadow (blur scales with its radius, clamped), a tiny
+         * one has no contact disc, and a 3D frame with Cell shadows off still has the fixed default floor shadow */
+        {
+            const out = new Float64Array(11), run = (r: number, on = 3) => {
+                const o = { jelly: false, ring: false, sh: true, shOx: 0, shOy: 0, px: 1, shBlur: 20, shC: [0, 0, 0, 0.35] };
+                (disc as (this: object, o: object, ci: number, jo: number, x: number, y: number, r: number, v: boolean, out: Float64Array) => boolean)
+                    .call({ _lm3dOnF: on, _glSkinFrame: 3 }, o, -1, 0, 0, 0, r, false, out);
+                return { blur: out[6]!, contact: out[9]!, reach: out[4]! };
+            };
+            const small = run(20), mid = run(100), big = run(600), tiny = run(5);
+            const paramsSrc = srcs['render-pixi-cells.js']!;
+            check('#252 floor shadow: blur 0.35x..1.8x of the theme blur by radius, contact disc only for bodies of 8+ px, Cell shadows off in a 3D frame still casts the default floor shadow (fixed colour and blur, no theme offset)',
+                Math.abs(small.blur - 7) < 1e-9 && Math.abs(mid.blur - 20) < 1e-9 && Math.abs(big.blur - 36) < 1e-9 && small.contact > 0 && tiny.contact === 0 && big.reach > mid.reach &&
+                /O\.sh = \(!!ms\.showCellShadows && this\._lmShadowSeen\(\)\) \|\| floor3d;/.test(paramsSrc) && /if \(O\.sh && O\.fo\) \{\s*O\.shC = \[0, 0, 0, 0\.35\];\s*O\.shBlur = 20;/.test(paramsSrc) &&
+                /return \(!!defaultmapsettings\.showCellShadows && this\._lmShadowSeen\(\)\) \|\| this\._lmArena3dReady\(\)/.test(paramsSrc) &&
+                /_lmArena3dContact\(ctx, l, t, r, b, width, depth \* 3\.2, round, alpha \* rgba\[3\] \* 0\.32\);/.test(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-2d-borders-food.js'), 'utf8')),
+                JSON.stringify({ small, mid, big, tiny }));
         }
         const cellsSrc = srcs['render-pixi-cells.js']!;
         check('#252 GPU shadow pass: a 3D frame draws virus footprints by the shared disc (no flat pictures; the glow pass draws the glow), the picture cache is still swept',
@@ -9925,7 +9945,7 @@ function gpuEffectChecks(check: (name: string, ok: boolean, info?: string) => vo
     const none = fn('_lmPixiShadowPass')(cells, false) === false && S.n === 0;
     const gate = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-scene-gate.js'), 'utf8').replace(/\r\n/g, '\n');
     const pack = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cell-pack.js'), 'utf8').replace(/\r\n/g, '\n');
-    const gateOk = /var _gpuFx = !_ord && this\._lmPixiShadowReady\(_glShadows \|\| !!_glMbShadow\);/.test(gate) && /_glMbShadow && !_gpuFx && lmMbShadowColor\(cell\)/.test(gate) &&
+    const gateOk = /var _gpuFx = !_ord && this\._lmPixiShadowReady\(_glShadows \|\| !!_glMbShadow \|\| this\._lmArena3dReady\(\)\);/.test(gate) && /_glMbShadow && !_gpuFx && lmMbShadowColor\(cell\)/.test(gate) &&
         /if \(!_gpuFx && \(\(_glShadows && !cell\.isEjected && !_ord\) \|\| \(_glShadowVir && cell\.isVirus && !_ord\)\)\)/.test(gate);
     const packOk = /this\._lmPixiVirusGlowShift\(_jgShift, this\._lmJellyGlowPx\(\)\)/.test(pack) && /_jgMoved && cellsArray\.length > 1 \? z \+ 0\.445 \/ \(cellsArray\.length - 1\) : z/.test(pack);
     check('#233 GPU effects of a normal PixiJS frame: a cell shadow half a depth step behind its body at the shadow offsets, the "Player 1 & 2" glow of skin (behind), ring and labels (a quarter step in front), the virus picture at its depth with the glow pass off, the ordered runs\' disc values; nothing without the options; the gate keeps such frames normal, the jelly glow band moves',
@@ -9996,7 +10016,7 @@ function gpuEffectBuildChecks(check: (name: string, ok: boolean, info?: string) 
     };
     Object.assign(R, FL.R, {
         scale: 1, canvasWidth: 1600, glJellyVertexData: new Float32Array(0), glJellyStride: 11,
-        _lmShadowSeen: (): boolean => true, _lmPixiFxView: (): void => { }, _lmPixiVirusShadowSweep: (): void => { },
+        _lmShadowSeen: (): boolean => true, _lmArena3dReady: (): boolean => false, _lmPixiFxView: (): void => { }, _lmPixiVirusShadowSweep: (): void => { },
         _lmPixiRgba: (): number[] => [0, 0, 0, 0.35],
         _lmGlslSoftDisc: () => ({ vs: 'in vec2 a_gradA;\n gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);', fs: 'void main() {}' })
     });

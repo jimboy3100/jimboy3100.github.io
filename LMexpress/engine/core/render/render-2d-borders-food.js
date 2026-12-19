@@ -121,6 +121,10 @@
             try {
                 const alpha = ctx.globalAlpha;
                 ctx.shadowBlur = 0;
+                /* the floor's light (#252): the wall's shadow and the room's falloff reach well onto the floor,
+                 * the same upper-left-heavy shape as the contact line, wider and fainter; drawn over the theme's floor
+                 * only inside the arena, so the background and grid show through */
+                this._lmArena3dContact(ctx, l, t, r, b, width, depth * 3.2, round, alpha * rgba[3] * 0.32);
                 this._lmArena3dContact(ctx, l, t, r, b, width, depth, round, alpha * rgba[3]);
                 // Lighting changes material RGB, never theme opacity.
                 const shade = (band, light) => {

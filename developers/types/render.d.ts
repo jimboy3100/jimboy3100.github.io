@@ -1045,7 +1045,7 @@ interface LmPixiJellyRuns { fill: LmPixiCellRun<LmPixiIndexedArena>; band: LmPix
  * pass; sv: _lmPixiShadowDisc's out (x, y, radius, inner radius, reach, alpha); vb: the last virus
  * shadow picture's box (_lmPixiVirusShadowPic) */
 interface LmPixiShadowParams {
-    jelly?: boolean; px: number; sh: boolean; ring: boolean; shC: number[] | null;
+    jelly?: boolean; px: number; sh: boolean; fo?: boolean; ring: boolean; shC: number[] | null;
     shBlur: number; shOx: number; shOy: number; sv?: Float64Array; vb?: Float64Array;
 }
 /* #233: the depth tested shadow and glow pass of a normal frame (_lmPixiShadowPass): its soft discs
@@ -2242,6 +2242,7 @@ interface DrawRender {
     _lmPixiShadowParams(P: LmPixiCellState, O: LmPixiShadowParams): void;
     _lmPixiShadowDisc(O: LmPixiShadowParams, ci: number, jo: number, x: number, y: number, r: number, vir: boolean, out: Float64Array): boolean;
     _lmPixiShadowWrite(O: LmPixiShadowParams, s: Float64Array, D: Float32Array, p: number): void;
+    _lmPixiShadowContactWrite(O: LmPixiShadowParams, s: Float64Array, D: Float32Array, p: number): void;
     _lmJellyGlowPx(): number;
     _lmPixiShadowOk(): boolean;
     _lmPixiShadowMake(P: LmPixiCellState): LmPixiShadowPass | null;

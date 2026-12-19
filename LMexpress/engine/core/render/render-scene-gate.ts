@@ -866,7 +866,7 @@
              * jelly glow band moved by _lmJellyPack) and the "Player 1 & 2" glow itself, by depth after the
              * bodies (_lmPixiShadowPass): none of them makes it a Canvas2D or ordered frame then. Without
              * that pass (WebGPU, the canvas backend, a link failure) the rules below stay as they were. */
-            var _gpuFx = !_ord && this._lmPixiShadowReady(_glShadows || !!_glMbShadow);
+            var _gpuFx = !_ord && this._lmPixiShadowReady(_glShadows || !!_glMbShadow || this._lmArena3dReady());
             /* the two boxes _isCellInsideFrame tests the cells below against (pads 200 and 250 and
              * the deformation's, around the screen), made once per call with its formula, not two
              * divisions and the camera reads per cell (once or twice each, every frame) */

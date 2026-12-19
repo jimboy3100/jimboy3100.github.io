@@ -379,10 +379,18 @@
             /* jelly: the runs are ranges of the jelly index lists (_lmJellyPack, cell._lmJellyI) */
             O.jelly = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid');
             O.px = (this.scale || 1) * (P.canvas.width / (this.canvasWidth || P.canvas.width));
-            O.sh = !!ms.showCellShadows && this._lmShadowSeen();
+            /* #252: a 3D frame (_lm3dOnF) has a floor: its bodies cast ground shadows (_lmPixiShadowDisc) even
+             * with Cell shadows off, then with the fixed default look (no theme offset) */
+            var floor3d = !!this._lm3dOnF && this._lm3dOnF === this._glSkinFrame;
+            O.sh = (!!ms.showCellShadows && this._lmShadowSeen()) || floor3d;
+            O.fo = floor3d && !(ms.showCellShadows && this._lmShadowSeen());
             /* cell contours: the shadows of rings (_lmPixiOrdAdd) */
             O.ring = !!ms.cellContours;
-            if (O.sh) {
+            if (O.sh && O.fo) {
+                O.shC = [0, 0, 0, 0.35];
+                O.shBlur = 20;
+                O.shOx = O.shOy = 0;
+            } else if (O.sh) {
                 O.shC = this._lmPixiRgba(ds.cellShadowColor || 'rgba(0,0,0,0.35)') || [0, 0, 0, 0.35];
                 var rawBlur: unknown = ds.cellShadowBlur;
                 var b = rawBlur === '' || rawBlur == null ? NaN : +rawBlur;
@@ -426,7 +434,21 @@
             }
             out[2] = sr;
             out[3] = si;
-            out[4] = sr + 1.5 * O.shBlur / O.px + 2 / O.px;
+            /* the blur of this disc (canvas pixels) and a darker contact disc under the body: a bigger ball
+             * casts a softer, longer shadow; the contact one hugs the floor under it (out[9] 0: none) */
+            var blur = O.shBlur, rpx = r * O.px;
+            out[9] = 0;
+            if (ground) {
+                blur = O.shBlur * Math.min(1.8, Math.max(0.35, rpx / 100));
+                if (rpx >= 8 && !vir) {
+                    out[7] = x + r * 0.05;
+                    out[8] = y + r * 0.07;
+                    out[9] = r * 0.66;
+                    out[10] = blur * 0.35;
+                }
+            }
+            out[6] = blur;
+            out[4] = sr + 1.5 * blur / O.px + 2 / O.px;
             /* the alpha the fill has in Cell.draw */
             var ms = defaultmapsettings, ds = defaultSettings, a = O.shC![3];
             if (vir) {
@@ -445,9 +467,16 @@
             D[p] = s[0]; D[p + 1] = s[1]; D[p + 2] = s[2];
             D[p + 3] = O.shC![0]; D[p + 4] = O.shC![1]; D[p + 5] = O.shC![2]; D[p + 6] = s[5];
             /* shadow only (_lmGlslSoftDisc: -1 - blur) */
-            D[p + 7] = -1 - O.shBlur;
+            D[p + 7] = -1 - s[6];
             /* (_lmGlslSoftDisc: shadow only, x of the gradient the inner radius of a ring) */
             D[p + 8] = s[3]; D[p + 9] = 0; D[p + 10] = 0; D[p + 11] = 1; D[p + 12] = 1;
+        },
+        /* the contact disc of _lmPixiShadowDisc's out (out[9] > 0), 13 floats at D[p]: darker, smaller, nearly under the body */
+        _lmPixiShadowContactWrite(O: LmPixiShadowParams, s: Float64Array, D: Float32Array, p: number): void {
+            D[p] = s[7]; D[p + 1] = s[8]; D[p + 2] = s[9];
+            D[p + 3] = O.shC![0]; D[p + 4] = O.shC![1]; D[p + 5] = O.shC![2]; D[p + 6] = Math.min(1, s[5] * 1.5);
+            D[p + 7] = -1 - s[10];
+            D[p + 8] = 0; D[p + 9] = 0; D[p + 10] = 0; D[p + 11] = 1; D[p + 12] = 1;
         },
         /* the ordered cell pass (drawPixiTextPass): bodies, rings, labels and marks, the canvases of
          * the cells Cell.draw draws over the cells, in LM.cells order */
@@ -595,7 +624,7 @@
                 x0 = jb[0]; y0 = jb[1]; x1 = jb[2]; y1 = jb[3];
             }
             var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x0, y0, x1, y1);
-            var sh = O.sh && !c.isEjected && !c.isFood, sv = O.sv || (O.sv = new Float64Array(6));
+            var sh = O.sh && !c.isEjected && !c.isFood, sv = O.sv || (O.sv = new Float64Array(11));
             /* a virus: its shadow and glow as Canvas2D draws them, along its outline (C1, V1-3 V1-4);
              * #252: in a 3D frame its ground footprint (_lmPixiShadowDisc), the glow its own draw */
             var vpic = sh && vir && !O.jelly && !(this._lm3dOnF && this._lm3dOnF === this._glSkinFrame) ? this._lmPixiVirusShadowPic(c, P, O) : null;
@@ -640,6 +669,15 @@
                 }
                 this._lmPixiShadowWrite(O, sv, O.shD, O.shN * 13);
                 O.shN++;
+                if (sv[9] > 0) {
+                    if ((O.shN + 1) * 13 > O.shD.length) {
+                        var g2 = new Float32Array(O.shD.length * 2);
+                        g2.set(O.shD);
+                        O.shD = g2;
+                    }
+                    this._lmPixiShadowContactWrite(O, sv, O.shD, O.shN * 13);
+                    O.shN++;
+                }
             }
         },
         /* the run's bodies (after their shadows, with the virus glow) into the cell pass, in order */
@@ -4553,7 +4591,7 @@
         /* DLM-R07: a frame needs the pass only for cell shadows that paint (_lmPixiShadowParams' O.sh) or
          * the "Player 1 & 2" glow (lmMbShadowOn); the gate's _glShadows and _glMbShadow are these */
         _lmPixiShadowNeed(): boolean {
-            return (!!defaultmapsettings.showCellShadows && this._lmShadowSeen()) || (typeof lmMbShadowOn === 'function' && !!lmMbShadowOn());
+            return (!!defaultmapsettings.showCellShadows && this._lmShadowSeen()) || this._lmArena3dReady() || (typeof lmMbShadowOn === 'function' && !!lmMbShadowOn());
         },
         /* the gate's (_gpuFx): the pass can draw this frame. Built on the first frame that needs it, here
          * before the frame's rules are chosen, so a failed build keeps this very frame on the earlier
@@ -4738,7 +4776,7 @@
             var d = P.cellData, jv = this.glJellyVertexData, js = this.glJellyStride;
             /* (#252: a 3D frame gives viruses their ground footprint disc, _lmPixiShadowDisc, and the glow pass) */
             var g3 = !!this._lm3dOnF && this._lm3dOnF === this._glSkinFrame;
-            var sv = O.sv || (O.sv = new Float64Array(6)), vl = S.vl, vn = 0, pics = O.sh && !jelly && !g3;
+            var sv = O.sv || (O.sv = new Float64Array(11)), vl = S.vl, vn = 0, pics = O.sh && !jelly && !g3;
             for (var i = 0; i < len; i++) {
                 var c = cellsArray[i];
                 if (!c || !c._webglRendered || c.removed || c.isFood) continue;
@@ -4762,6 +4800,11 @@
                         var p = this._lmPixiShadowNext(S);
                         this._lmPixiShadowWrite(O, sv, S.data, p);
                         S.data[p + 13] = z + half;
+                        if (sv[9] > 0) {
+                            var pc = this._lmPixiShadowNext(S);
+                            this._lmPixiShadowContactWrite(O, sv, S.data, pc);
+                            S.data[pc + 13] = z + half;
+                        }
                     }
                 }
                 if (glow && !vir) {
