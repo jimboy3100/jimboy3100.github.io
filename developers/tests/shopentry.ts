@@ -3745,6 +3745,11 @@ async function runRest(): Promise<void> {
                 got[0] === 'https://skins.example/A.png' && got[1] === 'https://skins.example/B.png' && got[2] === 'https://skins.example/c.png' &&
                 got[3] === 'https://skins.example/d.png' && got[4] === 'https://skins.example/e.png' && got[5] === 'DATA:image/png;base64,AA', { got });
         }
+        {
+            const csu = vm.runInContext('application.checkSkinURL', sCtx) as (u: string) => string;
+            check('skin URL: a link over 2048 characters is refused (a hostile oversized URL is not stored or fetched); a normal one stays',
+                csu('https://skins.example/' + 'a'.repeat(3000) + '.png') === '' && csu('https://skins.example/' + 'a'.repeat(100) + '.png') !== '');
+        }
         const readPpv7 = vm.runInContext('({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-ppv7.js'), 'readPpv7(view) {', 'app-ppv7.js') + '}).readPpv7', sCtx) as (this: object, v: DataView) => void;
         const tApp = app as unknown as TeamApp;
         const cachedSkins: string[] = [];

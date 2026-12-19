@@ -191,6 +191,9 @@
                 else out = 'https://' + url;
                 /* an old Legend Mod address (moved or deleted file, settings/theme-presets.js lmAssetAddress) */
                 if (typeof lmAssetAddress === 'function') out = lmAssetAddress(out);
+                /* a link over 2048 characters is no skin address (a hostile player's oversized URL would be
+                 * kept in the maps, the caches and the failure memos, and requested); data: pictures are the own skin's */
+                if (out.length > 2048 && !/^data:/i.test(out)) out = '';
             }
             if (raw.length <= 2048) {
                 if (memo.size >= 2000) memo.clear();
