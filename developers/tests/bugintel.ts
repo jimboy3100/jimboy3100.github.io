@@ -1994,17 +1994,15 @@ async function closingAuditChecks(mod: DiagModule, DatabaseSync: typeof import('
         const oldSchemaField = send(2, 'healthsession03', [code('perf.long-task', 'over-500ms', 1)], { f100: 1 });
         clock += 24 * 3600 * 1000;
         send(3, 'healthsession01', [], { f100: 5, visSec: 60 }, '3.712');
-        const adm = store.handle({ method: 'GET', path: '/diag/v1/admin/health', query: new URLSearchParams('days=30'), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' });
-        const rows = (adm.body['rows'] || []) as Array<Record<string, number | string>>;
+        const adm = store.handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams('limit=5'), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' });
+        const rows = (adm.body['health'] || []) as Array<Record<string, number | string>>;
         const d0 = rows.find(r => r['build'] === '3.711'), d1 = rows.find(r => r['build'] === '3.712');
         const incs = (db.prepare('SELECT src, fn, occurrences FROM diag_incidents ORDER BY src, fn').all() as Array<{ src: string; fn: string; occurrences: number }>).map(r => r.src + '|' + r.fn + '|' + r.occurrences);
-        check('#323 health figures: a health-only batch and an old client\'s routine freezes and short stalls count per day and build (not as incidents), 500 ms freezes, major stalls and long stalls stay incidents, bad health fields are refused, the admin route lists them',
+        check('#323 health figures: a health-only batch and an old client\'s routine freezes and short stalls count per day and build (not as incidents), 500 ms freezes, major stalls and long stalls stay incidents, bad health fields are refused, the admin list carries them',
             only === 202 && oldRoutine === 202 && real === 202 && unknownField === 400 && hugeCount === 400 && negative === 400 && oldSchemaField === 400 &&
             adm.status === 200 && !!d0 && d0['sessions'] === 2 && d0['f100'] === 47 && d0['f50'] === 12 && d0['stPlaying'] === 4 && d0['stIdle'] === 5 && d0['visSec'] === 300 &&
             !!d1 && d1['sessions'] === 1 && d1['f100'] === 5 && J(incs) === J(['perf.long-task|over-500ms|1', 'world.stall|playing|2']),
             J({ only, oldRoutine, real, unknownField, hugeCount, negative, oldSchemaField, rows, incs }));
-        const noKey = store.handle({ method: 'GET', path: '/diag/v1/admin/health', query: new URLSearchParams(), headers: {}, body: '', ip: 'admin' });
-        check('#323 the health route is admin-only', noKey.status === 403 || noKey.status === 401, noKey.status);
     }
 
     /* BGI-R15 / R16 / R10 on the real sender (private-rooms.js) */

@@ -380,6 +380,7 @@ const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', '
 const HEALTH_FIELDS = Object.freeze(['f50', 'f100', 'f250', 'stPlaying', 'stIdle', 'visSec']);
 const HEALTH_COUNT_MAX = 100000;
 const HEALTH_VIS_MAX = 86400;
+const HEALTH_DAYS = 30;
 const HEALTH_KEEP_MS = 90 * 24 * 3600 * 1000;
 /* a freeze under 500 ms and an ordinary world stall (under 500 ms, nothing rejected) are routine; 500 ms and more, a
  * major stall (3 s) and a stall with a measured cause stay incidents */
@@ -3939,6 +3940,21 @@ function createDiagnostics(db, opts) {
             return route + '.' + clean;
         return route + '.validation';
     }
+    /** #323 The health figures of the last 30 days, one row per day and build (the admin list carries them: no extra request). */
+    function healthRows() {
+        const rows = db.prepare('SELECT day, build, metric, n FROM diag_health WHERE day >= ? ORDER BY day, build').all(Math.floor(now() / DAY) - HEALTH_DAYS + 1);
+        const byKey = new Map();
+        for (const r of rows) {
+            const key = r.day + '|' + r.build;
+            let o = byKey.get(key);
+            if (!o) {
+                o = { day: r.day, build: r.build };
+                byKey.set(key, o);
+            }
+            o[r.metric] = Number(r.n);
+        }
+        return Array.from(byKey.values());
+    }
     /** The HTTP routes: the public intake and the admin API (its own key, x-lm-diag-admin). */
     function handle(req) {
         if (req.method === 'POST' && req.path === '/diag/v1/report') {
@@ -4040,23 +4056,7 @@ function createDiagnostics(db, opts) {
             const sevRank = (s) => s === 'high' ? 2 : s === 'normal' ? 1 : 0;
             rows.sort((a, b) => flagged(b.status) - flagged(a.status) || Number(b.candidate) - Number(a.candidate) ||
                 sevRank(b.severity) - sevRank(a.severity) || b.reportingSessions24h - a.reportingSessions24h || b.lastSeen - a.lastSeen);
-            return { status: 200, body: { summary: { ...summary(), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-25-a7' }, incidents: rows.slice(0, limit) } };
-        }
-        if (req.method === 'GET' && req.path === '/diag/v1/admin/health') {
-            const days = Number(req.query.get('days'));
-            const span = Number.isFinite(days) && days > 0 && days <= 90 ? Math.floor(days) : 30;
-            const rows = db.prepare('SELECT day, build, metric, n FROM diag_health WHERE day >= ? ORDER BY day, build').all(Math.floor(now() / DAY) - span + 1);
-            const byKey = new Map();
-            for (const r of rows) {
-                const key = r.day + '|' + r.build;
-                let o = byKey.get(key);
-                if (!o) {
-                    o = { day: r.day, build: r.build };
-                    byKey.set(key, o);
-                }
-                o[r.metric] = Number(r.n);
-            }
-            return { status: 200, body: { days: span, rows: Array.from(byKey.values()), schemaVersion: exports.SCHEMA_VERSION } };
+            return { status: 200, body: { summary: { ...summary(), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-25-a7' }, incidents: rows.slice(0, limit), health: healthRows() } };
         }
         const m = /^\/diag\/v1\/admin\/incidents\/([0-9a-f]{20})$/.exec(req.path);
         if (m && m[1]) {

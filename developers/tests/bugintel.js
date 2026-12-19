@@ -1951,15 +1951,13 @@ async function closingAuditChecks(mod, DatabaseSync) {
         const oldSchemaField = send(2, 'healthsession03', [code('perf.long-task', 'over-500ms', 1)], { f100: 1 });
         clock += 24 * 3600 * 1000;
         send(3, 'healthsession01', [], { f100: 5, visSec: 60 }, '3.712');
-        const adm = store.handle({ method: 'GET', path: '/diag/v1/admin/health', query: new URLSearchParams('days=30'), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' });
-        const rows = (adm.body['rows'] || []);
+        const adm = store.handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams('limit=5'), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' });
+        const rows = (adm.body['health'] || []);
         const d0 = rows.find(r => r['build'] === '3.711'), d1 = rows.find(r => r['build'] === '3.712');
         const incs = db.prepare('SELECT src, fn, occurrences FROM diag_incidents ORDER BY src, fn').all().map(r => r.src + '|' + r.fn + '|' + r.occurrences);
-        check('#323 health figures: a health-only batch and an old client\'s routine freezes and short stalls count per day and build (not as incidents), 500 ms freezes, major stalls and long stalls stay incidents, bad health fields are refused, the admin route lists them', only === 202 && oldRoutine === 202 && real === 202 && unknownField === 400 && hugeCount === 400 && negative === 400 && oldSchemaField === 400 &&
+        check('#323 health figures: a health-only batch and an old client\'s routine freezes and short stalls count per day and build (not as incidents), 500 ms freezes, major stalls and long stalls stay incidents, bad health fields are refused, the admin list carries them', only === 202 && oldRoutine === 202 && real === 202 && unknownField === 400 && hugeCount === 400 && negative === 400 && oldSchemaField === 400 &&
             adm.status === 200 && !!d0 && d0['sessions'] === 2 && d0['f100'] === 47 && d0['f50'] === 12 && d0['stPlaying'] === 4 && d0['stIdle'] === 5 && d0['visSec'] === 300 &&
             !!d1 && d1['sessions'] === 1 && d1['f100'] === 5 && J(incs) === J(['perf.long-task|over-500ms|1', 'world.stall|playing|2']), J({ only, oldRoutine, real, unknownField, hugeCount, negative, oldSchemaField, rows, incs }));
-        const noKey = store.handle({ method: 'GET', path: '/diag/v1/admin/health', query: new URLSearchParams(), headers: {}, body: '', ip: 'admin' });
-        check('#323 the health route is admin-only', noKey.status === 403 || noKey.status === 401, noKey.status);
     }
     /* BGI-R15 / R16 / R10 on the real sender (private-rooms.js) */
     let s;
@@ -3655,7 +3653,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             (view24.freezeScopePlaces || []).some((p) => !!p.artifactVerified && p.commit === revSha && /:\d+:\d+$/.test(p.ts)) &&
             !!viewMis && viewMis.releaseCommit === '' && viewMis.metaSourceMapping === 'unverified' && (viewMis.places || []).length === 0 &&
             issue24Body.includes('Measured slow-operation boundaries') &&
-            /https:\/\/github\.com\/jimboy3100\/jimboy3100\.github\.io\/blob\/d{40}\/.*\.ts#L\d+/.test(issue24Body), { rev: b24Body.revision, post24: post24.status, sourceMap: view24?.quality?.sourceMap, fsp: view24?.freezeScopePlaces, misCommit: viewMis?.releaseCommit, sourcesCount: map0Parsed.sources?.length, issue24Body: issue24Body.slice(0, 200), inc0: Object.keys(b24Body).join() + JSON.stringify(b24Body.health) + JSON.stringify(view24.freezeSummary).slice(0, 80), vm: view24?.metaSourceMapping, mrc: view24?.metaReleaseCommit });
+            /https:\/\/github\.com\/jimboy3100\/jimboy3100\.github\.io\/blob\/d{40}\/.*\.ts#L\d+/.test(issue24Body), { rev: b24Body.revision, post24: post24.status, sourceMap: view24?.quality?.sourceMap, fsp: view24?.freezeScopePlaces, misCommit: viewMis?.releaseCommit, sourcesCount: map0Parsed.sources?.length, issue24Body: issue24Body.slice(0, 600) });
         /* 7) renderFrame/overlays diagnosticOnly sub-scopes, world openMs/visAgeMs/lastRxOp/lastTxOp, and server rejectedReasons */
         const rfSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-frame.ts'), 'utf8');
         const ovSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.ts'), 'utf8');

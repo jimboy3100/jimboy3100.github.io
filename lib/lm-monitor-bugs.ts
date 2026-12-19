@@ -66,7 +66,7 @@
         evidence?: Array<{ ev: Record<string, string | number | string[]>; n: number; build: string; first: number; last: number; ctx?: string; revision?: string; msMin?: number; msMax?: number; msBuckets?: Record<string, number>; peak?: { ev: Record<string, string | number | string[]>; build: string; revision?: string; ctx?: string; at: number } }>;
     }
     /* #254 BGI-R17: the whole store's counts (summary); the list holds at most 200 of its incidents */
-    interface ListAnswer { incidents: Incident[]; summary?: { incidents?: number; linked?: number; schemaVersion?: number; minSchemaVersion?: number; diagnosticsRevision?: string } }
+    interface ListAnswer { incidents: Incident[]; health?: HealthRow[]; summary?: { incidents?: number; linked?: number; schemaVersion?: number; minSchemaVersion?: number; diagnosticsRevision?: string } }
     const t = (key: string, english: string): string => C.translate('site.monitor.history.bugs.' + key, english);
     function el(id: string): HTMLElement {
         const node = document.getElementById(id);
@@ -179,12 +179,15 @@
     const ROUTINE_FREEZES = ['repeated-50ms', 'over-100ms', 'over-250ms'];
     const isLegacyRoutine = (i: Incident): boolean => i.cls === 'code' && i.src === 'perf.long-task' && ROUTINE_FREEZES.indexOf(i.fn) >= 0;
     let health: HealthRow[] = [];
+    /* the newest build seen, or '' while only one build is known (then nothing is new in it) */
     function latestBuild(): string {
-        let best = '';
-        const see = (b: string): void => { if (/^\d+(\.\d+)*$/.test(b) && (!best || newer(b, best))) best = b; };
+        const seen: string[] = [];
+        const see = (b: string): void => { if (/^\d+(\.\d+)*$/.test(b) && seen.indexOf(b) < 0) seen.push(b); };
         for (const r of health) see(r.build);
         for (const i of list) for (const b of Object.keys(i.builds || {})) see(b);
-        return best;
+        let best = '';
+        for (const b of seen) if (!best || newer(b, best)) best = b;
+        return seen.length > 1 ? best : '';
     }
     const isNewInLatest = (i: Incident, latest: string): boolean => {
         const keys = Object.keys(i.builds || {});
@@ -318,17 +321,6 @@
         status(t('loading', 'Loading…'), false);
         const opts: LmMonitorRequestOptions = { timeoutMs: 20000 };
         if (controller) opts.signal = controller.signal;
-        /* the health figures load beside the list; an older service without them leaves the section empty */
-        gate.apiJson(ADMIN + '/health?days=30', opts).then((raw) => {
-            if (mine !== generation || mineSession !== session) return;
-            const rows = (raw as { rows?: HealthRow[] }).rows;
-            health = Array.isArray(rows) ? rows.filter((r) => r && typeof r.day === 'number' && typeof r.build === 'string') : [];
-            renderHealth();
-        }).catch(() => {
-            if (mine !== generation || mineSession !== session) return;
-            health = [];
-            renderHealth();
-        });
         gate.apiJson(ADMIN + '/incidents?limit=200', opts).then((raw) => {
             if (mine !== generation || mineSession !== session) return;
             const incidents = (raw as ListAnswer).incidents, sum = (raw as ListAnswer).summary;
@@ -351,6 +343,9 @@
             for (const k of Object.keys(detailAudit)) delete detailAudit[k];
             if (busy === 'checked' || busy === 'reload') busy = '';
             /* BGI-R17: a list shorter than the store says so (the counts above are the store's) */
+            /* the health figures come with the list (an older service without them leaves the section empty) */
+            const rows = (raw as ListAnswer).health;
+            health = Array.isArray(rows) ? rows.filter((r) => r && typeof r.day === 'number' && typeof r.build === 'string') : [];
             renderHealth();
             status(after || (totals.all > list.length ? t('shown', 'The list shows {0} of {1} incidents.').replace('{0}', fmt(list.length)).replace('{1}', fmt(totals.all)) : ''), false);
             render();
