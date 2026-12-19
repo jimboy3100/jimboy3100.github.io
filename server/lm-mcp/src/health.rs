@@ -77,7 +77,7 @@ fn rate(v: &Value, k: &str) -> String {
 /// One line per version, then one per day and version; the figures are counts, hours and rates per 100 sessions.
 pub fn format(v: &Value) -> String {
     let mut s = format!(
-        "Legend Mod health, last {} days (aggregate counts from opt-in diagnostics; rates are per 100 reporting sessions; incidents are per version, not per day)\n\nPer version:\n",
+        "Legend Mod health, last {} days (aggregate counts from opt-in diagnostics; rates are per 100 reporting sessions; incidents are occurrence counts per version over their whole retention, not per day, so their rate can exceed the window)\n\nPer version:\n",
         n(v, "windowDays")
     );
     let versions = v["versions"].as_array().cloned().unwrap_or_default();
@@ -90,7 +90,7 @@ pub fn format(v: &Value) -> String {
             .map(|o| o.iter().map(|(k, c)| format!("{k} {}", c.as_u64().unwrap_or(0))).collect::<Vec<_>>().join(", "))
             .unwrap_or_default();
         s.push_str(&format!(
-            "{}: {} sessions, {} h; freezes {} (<100ms {}, <250ms {}, >=250ms {}) = {}/100; stalls {} (playing {}, idle {}) = {}/100; incidents {}{} = {}/100\n",
+            "{}: {} sessions, {} h; freezes {} (repeated 50ms {}, over 100ms {}, over 250ms {}) = {}/100; stalls {} (playing {}, idle {}) = {}/100; incidents {}{} = {}/100\n",
             x["build"].as_str().unwrap_or("?"),
             n(x, "sessions"),
             x["hours"].as_f64().unwrap_or(0.0),
@@ -155,7 +155,7 @@ mod tests {
             }]
         });
         let s = super::format(&v);
-        assert!(s.contains("3.711: 2 sessions, 0.08 h; freezes 59 (<100ms 12, <250ms 47, >=250ms 0) = 2950/100"));
+        assert!(s.contains("3.711: 2 sessions, 0.08 h; freezes 59 (repeated 50ms 12, over 100ms 47, over 250ms 0) = 2950/100"));
         assert!(s.contains("incidents 3 (performance 3) = 150/100"));
         assert!(s.contains("2026-12-19 3.711: 2 sessions, 0.08 h, freezes 59 (2950/100), stalls 9 (-/100)"));
         assert!(super::format(&json!({})).contains("no figures yet"));
