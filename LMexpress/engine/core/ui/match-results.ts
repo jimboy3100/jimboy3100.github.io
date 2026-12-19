@@ -255,7 +255,55 @@
                 var stat = stats.find(function (row) { return row.k === key; });
                 return stat ? stat.value : '\u2014';
             }
-            var titleKey = brResult ? 'lmx.ui.brResult' : 'gameOver';
+            /* #322: the standings of opcode 180 (battleRoyale.rank) inside this card. Results older than two
+             * minutes belong to an earlier match and are not shown; the card refreshes when they arrive later. */
+            function brEsc(t: unknown): string {
+                return String(t == null ? '' : t).replace(/[&<>"']/g, function (ch) {
+                    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[ch]!;
+                });
+            }
+            function brOwnPlace(): number {
+                var br = goSelf.battleRoyale;
+                var fresh = br && br.playerRank > 0 && Date.now() - (goSelf._lmBrRankAt || 0) < 120000;
+                if (fresh) return br.playerRank;
+                var fp = u && Object.prototype.hasOwnProperty.call(u, 'finalPosition') ? u.finalPosition : 0;
+                return typeof fp === 'number' && Number.isInteger(fp) && fp > 0 ? fp : 0;
+            }
+            function brTitleKey(): string {
+                return brResult ? (brOwnPlace() === 1 ? 'lmx.ui.brWon' : 'lmx.ui.brResult') : 'gameOver';
+            }
+            function brStandingsHtml(): string {
+                if (!brResult) return '';
+                var br = goSelf.battleRoyale, own = brOwnPlace();
+                var list = br && Array.isArray(br.rank) && Date.now() - (goSelf._lmBrRankAt || 0) < 120000 ? br.rank.slice() : [];
+                list = list.filter(function (r) { return r && r.place > 0; }).sort(function (a, b) { return a.place - b.place; });
+                var out = '';
+                if (own > 1) {
+                    var win = list.find(function (r) { return r.place === 1; });
+                    out += '<div style="text-align:center;font-weight:700;color:' + vmc + ';"><span data-i18n="lmx.ui.brPlaced">' + _lmTH('lmx.ui.brPlaced', '') + '</span> #' + own + '</div>';
+                    if (win) out += '<div style="text-align:center;font-size:11px;color:' + vtc2 + ';"><span data-i18n="lmx.ui.brWinner">' + _lmTH('lmx.ui.brWinner', '') + '</span> ' + (brEsc(win.name) || _lmTH('game2.unnamedCell', '')) + '</div>';
+                }
+                if (list.length) {
+                    /* official: the top rows only (4, or 3 when the own place is below second) */
+                    var shownRows = list.slice(0, own > 2 ? 3 : 4), medals = ['\ud83e\udd47', '\ud83e\udd48', '\ud83e\udd49'];
+                    out += '<div class="lm-go-br-list" style="margin-top:6px;">';
+                    shownRows.forEach(function (r) {
+                        var me = r.place === own;
+                        out += '<div class="lm-go-row" style="' + (me ? 'background:rgba(255,255,255,0.1);font-weight:700;' : '') + '">' +
+                            '<span class="lm-go-icon">' + (medals[r.place - 1] || '') + '</span>' +
+                            '<span class="lm-go-label">' + r.place + '. ' + (brEsc(r.name) || _lmTH('game2.unnamedCell', '')) + '</span></div>';
+                    });
+                    out += '</div>';
+                }
+                var alive = goSelf.battleRoyale && goSelf.battleRoyale.players;
+                if (alive > 0) out += '<div style="text-align:center;font-size:11px;color:' + vtc2 + ';margin-top:4px;"><span data-i18n="lmx.ui.brPlayersAlive">' + _lmTH('lmx.ui.brPlayersAlive', '') + '</span> ' + alive + '</div>';
+                /* spectate only while a battle goes on and this card is not the winner's */
+                if (alive > 1 && own !== 1 && typeof goSelf._lmSpecSetMode === 'function') {
+                    out += '<div style="text-align:center;margin-top:6px;"><button id="lm-go-br-spec" type="button" class="btn btn-primary btn-sm" style="font-weight:700;">\ud83d\udc41\ufe0f <span data-i18n="agario.page_spectate">' + _lmTH('agario.page_spectate', '') + '</span></button></div>'; // i18n-ok: an icon before the translated label
+                }
+                return out;
+            }
+            var titleKey = brTitleKey();
             /* who ate me, only when confirmed by the death evidence */
             var _lmK = this._lmKiller, _lmKS = lmKillerShown();
             if (_lmKS) {
@@ -309,11 +357,12 @@
                 /* One direct action for sharing or saving the match statistics. */
                 '<button type="button" id="lm-go-share" class="lm-go-btn" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" data-i18n-aria-label="shareStats" aria-label="' + _lmTH('shareStats', '') + '" style="left:12px;"><i class="fa fa-share-alt" aria-hidden="true"></i></button>' +
                 '<div class="lm-go-title" style="font-size:18px;font-weight:700;color:' + vmc + ';letter-spacing:1px;text-transform:uppercase;">' +
-                '☠️ ' + '<span data-i18n="' + titleKey + '">' + _lmTH(titleKey, '') + '</span></div>' +
+                '☠️ ' + '<span id="lm-go-title-text" data-i18n="' + titleKey + '">' + _lmTH(titleKey, '') + '</span></div>' +
                 '</div>' +
 
                 /* Stats */
                 '<div style="padding:8px 12px 12px;">' + rows + '</div>' +
+                (brResult ? '<div id="lm-go-br" style="padding:0 12px 10px;">' + brStandingsHtml() + '</div>' : '') +
                 (_lmKWatch ? '<div style="padding:0 12px 10px;text-align:center;"><button id="lm-go-watch" type="button" class="btn btn-primary btn-sm" style="font-weight:700;">\ud83d\udc41\ufe0f <span data-i18n="watchKiller">' + _lmTH('watchKiller', '') + '</span></button></div>' : '') + // i18n-ok: an icon before the translated label
                 (_lmGraph ? '<div style="padding:0 12px 12px;"><canvas id="lm-go-graph" width="276" height="60" style="width:276px;height:60px;display:block;max-width:100%;border-radius:var(--lm-radius-s,4px);background:rgba(0,0,0,0.2);"></canvas></div>' : '') +
 
@@ -445,6 +494,26 @@
             /* Attach close button click */
             var closeBtn = document.getElementById('lm-go-close');
             if (closeBtn) closeBtn.addEventListener('click', function(e) { e.stopPropagation(); dismissGameOver(); });
+            if (brResult) {
+                var bindBrSpec = function () {
+                    var specBtn = document.getElementById('lm-go-br-spec');
+                    /* the existing in-game spectator (spect-controller.ts), never a second path */
+                    if (specBtn) specBtn.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        if (!goControl.isCurrent()) return;
+                        if (window.lmSpecMode !== 'ingame') goSelf._lmSpecSetMode('ingame');
+                        goControl.dismiss();
+                    });
+                };
+                bindBrSpec();
+                var brRefresh = this._lmRefreshBrStandings = function () {
+                    if (!goControl.isCurrent()) return;
+                    var box = document.getElementById('lm-go-br'), tt = document.getElementById('lm-go-title-text');
+                    if (box) { box.innerHTML = brStandingsHtml(); bindBrSpec(); }
+                    if (tt) { var k = brTitleKey(); tt.setAttribute('data-i18n', k); tt.textContent = _lmTH(k, ''); }
+                };
+                goControl.onRetire(function () { if (self._lmRefreshBrStandings === brRefresh) self._lmRefreshBrStandings = undefined; });
+            }
             var watchBtn = document.getElementById('lm-go-watch'), _lmGoWatchSelf = this;
             if (watchBtn) watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (!goControl.isCurrent() || _lmGoWatchSelf._lmKiller !== _lmK) return; if (_lmGoWatchSelf._lmWatchKiller()) goControl.dismiss(); });
             /* One action: share the image natively, or save it where file sharing is unavailable.

@@ -2643,6 +2643,10 @@
             if (this === window.legendmod)
                 window._lmLive?.competitionBR?.(this, 'result', brOwnRank);
             this.battleRoyale.rank = brRanks;
+            this._lmBrRankAt = Date.now();
+            /* #322: a result card already open shows the standings that arrive after it */
+            if (this === window.legendmod && typeof this._lmRefreshBrStandings === 'function')
+                this._lmRefreshBrStandings();
             /* #311: a complete official match result ends the displayed arena phase. */
             if (this === window.legendmod && this.serverType === 'agario' && !this.isLegendWorld &&
                 this.gameMode === ':battleroyale' && this.battleRoyalePhase && typeof this._lmProtoArenaPhase === 'function') {

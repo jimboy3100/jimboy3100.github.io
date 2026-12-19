@@ -9372,7 +9372,7 @@ if (groups.on()) {
      * Quick Respawn (application._lmQuickReq), the gameStats event still goes out; the card's ✕ always closes it, also
      * once its life is over (a respawn whose spawn did not reach the card), and a fade ends with the card gone even when
      * a new life came meanwhile (the faded card stayed over the page) */
-    const goRun = (app: Record<string, unknown>, mode = '', finalPosition?: number, serverType = 'agario', packetStats?: unknown, reason?: number, captureShare = false) => {
+    const goRun = (app: Record<string, unknown>, mode = '', finalPosition?: number, serverType = 'agario', packetStats?: unknown, reason?: number, captureShare = false, brState?: Record<string, unknown>) => {
         let markup = '';
         const shareText: string[] = [];
         const shareBtn = { isConnected: true, style: {}, addEventListener() {} };
@@ -9388,7 +9388,7 @@ if (groups.on()) {
         };
         const closeBtn = { style: {}, addEventListener: (_t: string, f: (e: unknown) => void) => { clicks.push(f); } };
         let made = 0;
-        const conn: Record<string, unknown> = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false, gameMode: mode, serverType };
+        const conn: Record<string, unknown> = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false, gameMode: mode, serverType, ...(brState ?? {}) };
         const emitted: unknown[] = [];
         const body = { appendChild(x: Record<string, unknown>) { x['parentNode'] = { removeChild(y: Record<string, unknown>) { y['parentNode'] = null; } }; } };
         const ctx: Record<string, unknown> = {
@@ -9428,6 +9428,25 @@ if (groups.on()) {
         br.markup.indexOf('data-i18n="finalPosition"') < br.markup.indexOf('data-i18n="finalMass"') &&
         brUnknown.markup.includes('data-i18n="lmx.ui.brResult"') && !brUnknown.markup.includes('>#-1</span>') &&
         ffa.markup.includes('data-i18n="gameOver"') && other.markup.includes('data-i18n="gameOver"'));
+    /* #322: standings, winner/placed heading, alive counter and Spectate inside the same card */
+    const brRanks = [{ place: 1, name: 'Ann<b>' }, { place: 2, name: 'Bob' }, { place: 3, name: '' }, { place: 4, name: 'Dee' }];
+    const brState = (own: number, players: number, at = Date.now()) => ({
+        battleRoyale: { players, rank: brRanks, playerRank: own }, _lmBrRankAt: at, _lmSpecSetMode() { }
+    });
+    const brWin = goRun({ selectedProfile: 0 }, ':battleroyale', 1, 'agario', undefined, undefined, false, brState(1, 3));
+    const brLose = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, undefined, false, brState(3, 5));
+    const brStale = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, undefined, false, brState(3, 5, Date.now() - 600000));
+    const brAlone = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, undefined, false, brState(3, 1));
+    check('#322: BR card names the winner and shows the top rows with the own row highlighted, Players Alive and Spectate',
+        brWin.markup.includes('data-i18n="lmx.ui.brWon"') && !brWin.markup.includes('lm-go-br-spec') &&
+        brLose.markup.includes('data-i18n="lmx.ui.brResult"') && brLose.markup.includes('lmx.ui.brPlaced') && brLose.markup.includes('#3') &&
+        brLose.markup.includes('Ann&lt;b&gt;') && !brLose.markup.includes('Ann<b>') && brLose.markup.includes('3. game2.unnamedCell') &&
+        brLose.markup.includes('background:rgba(255,255,255,0.1)') &&
+        !brLose.markup.includes('4. Dee') && brLose.markup.includes('lmx.ui.brPlayersAlive') && brLose.markup.includes('id="lm-go-br-spec"'),
+        brLose.markup.slice(brLose.markup.indexOf('id="lm-go-br"'), brLose.markup.indexOf('id="lm-go-br"') + 900));
+    check('#322: no Spectate when one player is left, stale results are not shown, other modes have no BR block',
+        !brAlone.markup.includes('lm-go-br-spec') && !brStale.markup.includes('Ann&lt;b&gt;') && !brStale.markup.includes('lm-go-br-list') &&
+        !goRun({ selectedProfile: 0 }, ':ffa', 3, 'agario', undefined, undefined, false, brState(3, 5)).markup.includes('id="lm-go-br"'));
     /* #311: the actual protobuf runtime distinguishes omitted defaults from wire zeroes. */
     const brProto: Record<string, unknown> = { console };
     brProto['window'] = brProto;
