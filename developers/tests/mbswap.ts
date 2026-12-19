@@ -9372,13 +9372,14 @@ if (groups.on()) {
      * Quick Respawn (application._lmQuickReq), the gameStats event still goes out; the card's ✕ always closes it, also
      * once its life is over (a respawn whose spawn did not reach the card), and a fade ends with the card gone even when
      * a new life came meanwhile (the faded card stayed over the page) */
-    const goRun = (app: Record<string, unknown>, mode = '', finalPosition?: number, serverType = 'agario', packetStats?: unknown, reason?: number, captureShare = false, brState?: Record<string, unknown>) => {
+    const goRun = (app: Record<string, unknown>, mode = '', finalPosition?: number, serverType = 'agario', packetStats?: unknown, reason?: number, captureShare = false, brState?: Record<string, unknown>, holdBr = false) => {
         let markup = '';
         const shareText: string[] = [];
         const shareBtn = { isConnected: true, style: {}, addEventListener() {} };
         const shareCtx = { createLinearGradient: () => ({ addColorStop() {} }), fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, quadraticCurveTo() {}, closePath() {}, fillText(value: string) { shareText.push(value); } };
         const shareCanvas = { width: 0, height: 0, getContext: () => shareCtx, toBlob: (cb: (b: null) => void) => cb(null) };
         const timers: Array<() => void> = [];
+        const delays: Array<number | undefined> = [];
         const clicks: Array<(e: unknown) => void> = [];
         const themeHooks = new Set<unknown>();
         const graphCanvas = { isConnected: true, width: 276, height: 60, getContext() { throw new Error('no canvas'); } };
@@ -9408,16 +9409,19 @@ if (groups.on()) {
                 getElementById: (id: string) => captureShare && id === 'lm-go-share' ? shareBtn : id === 'lm-gameover-modal' && el['parentNode'] ? el : id === 'lm-go-close' && el['parentNode'] ? closeBtn : (id === 'lm-go-keyframes' ? {} : null),
                 body
             },
-            setTimeout: (f: () => void) => { timers.push(f); return timers.length; }, clearTimeout() { }
+            setTimeout: (f: () => void, ms?: number) => { timers.push(f); delays.push(ms); return timers.length; }, clearTimeout() { }
         };
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(mrSrc09, ctx);
         (conn as { showSessionStats(u: unknown, brReason?: number): void }).showSessionStats(packetStats ?? { highestMass: 300, finalMass: 250, timeTotal: 15, finalPosition }, reason);
+        /* #322: the official Battle Royale card waits 3 s; run that one timer only unless the case holds it back */
+        const brDelayed = delays[0] === 3000 && !holdBr;
+        if (brDelayed) { delays.length = 0; timers.shift()!(); }
         const fire = (): void => { const fs2 = timers.splice(0); fs2.forEach((f) => f()); };
         const close = (): void => clicks.forEach((f) => f({ stopPropagation() { } }));
         if (captureShare) fire();
-        return { conn, el, made, emitted, fire, close, markup, shareText, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
+        return { conn, el, made, emitted, fire, close, held: () => holdBr && delays[0] === 3000 ? timers.shift()! : null, getMarkup: () => markup, markup, shareText, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
     };
     const br = goRun({ selectedProfile: 0 }, ':battleroyale', 3);
     const brUnknown = goRun({ selectedProfile: 0 }, ':battleroyale', -1);
@@ -9444,6 +9448,24 @@ if (groups.on()) {
         brLose.markup.includes('background:rgba(255,255,255,0.1)') &&
         !brLose.markup.includes('4. Dee') && brLose.markup.includes('lmx.ui.brPlayersAlive') && brLose.markup.includes('id="lm-go-br-spec"'),
         brLose.markup.slice(brLose.markup.indexOf('id="lm-go-br"'), brLose.markup.indexOf('id="lm-go-br"') + 900));
+    /* #322: the BR card opens 3 s after the death, not before; a respawn or leaving cancels it; other modes open at once */
+    const brHold = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, undefined, false, brState(3, 5), true);
+    const brHoldMarkup0 = brHold.getMarkup(), brHoldShown0 = brHold.shown(), brHoldEmitted = brHold.emitted.length;
+    const brHoldFire = brHold.held();
+    if (brHoldFire) brHoldFire();
+    const brRespawn = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, undefined, false, brState(3, 5), true);
+    (brRespawn.conn as { _lmLife: number })._lmLife++;
+    const brRespawnFire = brRespawn.held();
+    if (brRespawnFire) brRespawnFire();
+    const brLeft = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, undefined, false, brState(3, 5), true);
+    (brLeft.conn as { socket: unknown }).socket = {};
+    const brLeftFire = brLeft.held();
+    if (brLeftFire) brLeftFire();
+    check('#322: the Battle Royale card opens 3 s after the death (stats event at once); a respawn or leaving cancels it; other modes open at once',
+        brHoldMarkup0 === '' && !brHoldShown0 && brHoldEmitted === 1 && !!brHoldFire && brHold.getMarkup().includes('lmx.ui.brResult') && brHold.shown() &&
+        !!brRespawnFire && brRespawn.getMarkup() === '' && !brRespawn.shown() &&
+        !!brLeftFire && brLeft.getMarkup() === '' && !brLeft.shown() &&
+        ffa.markup.includes('data-i18n="gameOver"'));
     check('#322: no Spectate when one player is left, stale results are not shown, other modes have no BR block',
         !brAlone.markup.includes('lm-go-br-spec') && !brStale.markup.includes('Ann&lt;b&gt;') && !brStale.markup.includes('lm-go-br-list') &&
         !goRun({ selectedProfile: 0 }, ':ffa', 3, 'agario', undefined, undefined, false, brState(3, 5)).markup.includes('id="lm-go-br"'));

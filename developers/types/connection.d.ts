@@ -1025,7 +1025,9 @@ interface LmConnection {
     addSpect(): void;
     /* LMexpress/engine/core/ui/match-results.ts */
     _lmGameOverCard?: LmGameOverCardControl | null | undefined;
-    showSessionStats(u: LmSessionStats | null | undefined, brReason?: number): void;
+    /** #322: pending 3 s Battle Royale results-card timer. */
+    _lmBrCardTimer?: number | ReturnType<typeof setTimeout> | undefined;
+    showSessionStats(u: LmSessionStats | null | undefined, brReason?: number, afterBrDelay?: boolean): void;
     /* LMexpress/engine/core/ui/server-browser.ts */
     _lmLbAt: number;
     /* LMexpress/engine/core/world/agar-world-updates.ts */

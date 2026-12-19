@@ -258,6 +258,8 @@ interface LmMenuFitState {
     raf?: number;
     ro?: ResizeObserver;
     rowRo?: ResizeObserver;
+    /* #320: the leaderboard element observed for the desktop fit */
+    lb?: HTMLElement | null;
     rowMo?: MutationObserver;
     watched?: HTMLElement | null;
     vw?: number;

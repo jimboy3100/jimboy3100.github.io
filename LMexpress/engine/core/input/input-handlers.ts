@@ -182,6 +182,26 @@
         for (var c = region.firstElementChild; c; c = c.nextElementSibling) if (!_lmMenuFitRail(c)) st.rowRo.observe(c);
         if (st.rowMo) st.rowMo.observe(region, { childList: true });
     }
+    /* #320: the drawn box of the visible leaderboard (#leaderboard-hud and its name column #leaderboard-data), as one
+     * rect the menu is fitted beside; a change of either's size refits (observed once, from the first fit). */
+    /** @param {LmMenuFitState} st @returns {LmMenuFitRect | null} */
+    function _lmMenuFitLeaderboard(st: LmMenuFitState): LmMenuFitRect | null {
+        var hud = document.getElementById('leaderboard-hud'), data = document.getElementById('leaderboard-data');
+        if (st.ro && hud && data && st.lb !== hud) {
+            st.lb = hud;
+            st.ro.observe(hud);
+            st.ro.observe(data);
+        }
+        var box: LmMenuFitRect | null = null;
+        [hud, data].forEach(function (el) {
+            if (!el || !_lmMenuFitVisible(el)) return;
+            var r = el.getBoundingClientRect();
+            if (!(r.width >= 1 && r.height >= 1)) return;
+            box = box ? { left: Math.min(box.left, r.left), top: Math.min(box.top, r.top), right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom) } :
+                { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        });
+        return box;
+    }
     /** @param {HTMLElement} hc @returns {{ width: number, mid: number, hcW: number }} */
     function _lmMobileMenuBounds(hc: HTMLElement): { width: number, mid: number, hcW: number } {
         var hcW = hc.offsetWidth || 920;
@@ -287,11 +307,15 @@
         var p = _lmMenuFitPlan(/** @type {LmMenuFitInput} */ ((o) as LmMenuFitInput)); /* cast: fixedH set on both branches, designMax / regionContent with hasRegion */
         /* #233 DLM-R03 phones: beside the touch controls (their drawn boxes, from LMmobile) when they lie on it */
         var host = mb ? window._lmMobileHost : undefined;
-        if (host && typeof host.menuAvoid === 'function') {
-            var avoid = host.menuAvoid();
-            var pa = avoid.length ? _lmMenuFitAvoid(/** @type {LmMenuFitInput} */ ((o) as LmMenuFitInput), p, avoid) : null;
-            if (pa) p = pa;
+        var avoid: LmMenuFitRect[] = host && typeof host.menuAvoid === 'function' ? host.menuAvoid() : [];
+        /* #320: on the desktop the menu is also fitted beside the leaderboard (its rows and its left name column), so a
+         * window too narrow for both shows each whole; the plan stays when that would draw the menu below 3/4 of its scale */
+        if (!mb) {
+            var lbBox = _lmMenuFitLeaderboard(st);
+            if (lbBox) avoid = avoid.concat(lbBox);
         }
+        var pa = avoid.length ? _lmMenuFitAvoid(/** @type {LmMenuFitInput} */ ((o) as LmMenuFitInput), p, avoid) : null;
+        if (pa) p = pa;
         st.input = o;
         if (region) {
             var mh = p.region + 'px', resized = region.style.maxHeight !== mh;

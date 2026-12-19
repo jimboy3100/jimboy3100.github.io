@@ -34,7 +34,7 @@
             return true;
         },
         /** @param {LmSessionStats | null | undefined} u */
-        showSessionStats(u: LmSessionStats | null | undefined, brReason?: number) {
+        showSessionStats(u: LmSessionStats | null | undefined, brReason?: number, afterBrDelay?: boolean) {
             /* no Game Over card for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (!u || window._lmReplayQuiet || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== this)) return;
             function lmMakeGameOverCard(conn: LmConnection): LmGameOverCardControl {
@@ -126,13 +126,27 @@
                 return control;
             }
             var goSelf = this;
-            if (typeof goSelf._lmEmitGameStats === 'function') goSelf._lmEmitGameStats(u);
+            if (!afterBrDelay && typeof goSelf._lmEmitGameStats === 'function') goSelf._lmEmitGameStats(u);
             /* no card for a death that respawns by itself (auto-respawn: app-respawn.ts _lmAutoRespawnDue) nor for the
              * life a Quick Respawn ends (_lmQuickReq): the player plays on (owner 2026-12-15); the gameStats event
              * above still goes out. #276 A4-HUD-08: a death whose auto-respawn found no Play to press (_lmAutoRespRefused)
              * respawns by hand: its card shows */
             var goApp = window.application;
             if (goApp && ((typeof goApp._lmAutoRespawnDue === 'function' && goApp._lmAutoRespawnDue() && !goApp._lmAutoRespRefused) || goApp._lmQuickReq)) return;
+            /* #322: the official client shows the Battle Royale results card 3 s after the death, so the death view
+             * comes first. The delayed build runs only when the same life, connection and socket are still current
+             * (a respawn or leaving the game cancels it); a newer result replaces a pending one. */
+            if (goSelf._lmBrCardTimer) { clearTimeout(goSelf._lmBrCardTimer); goSelf._lmBrCardTimer = undefined; }
+            if (!afterBrDelay && goSelf.serverType === 'agario' && !goSelf.isLegendWorld && goSelf.gameMode === ':battleroyale') {
+                var brSeq = goSelf._connectSeq, brSock = goSelf.socket, brLife = goSelf._lmLife;
+                goSelf._lmBrCardTimer = setTimeout(function () {
+                    goSelf._lmBrCardTimer = undefined;
+                    if (goSelf._connectSeq !== brSeq || goSelf.socket !== brSock || goSelf._lmLife !== brLife ||
+                        (typeof window !== 'undefined' && window.legendmod && window.legendmod !== goSelf)) return;
+                    goSelf.showSessionStats(u, brReason, true);
+                }, 3000);
+                return;
+            }
             var previous = goSelf._lmGameOverCard;
             if (previous && typeof previous.isCurrent === 'function' && previous.isCurrent()) {
                 return;

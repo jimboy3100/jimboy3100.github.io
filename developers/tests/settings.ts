@@ -13528,6 +13528,28 @@ if (groups.on()) {
         J({ pL, aL, aP, aSoft, aMid, manyMs }));
 }
 
+/* #320: the desktop menu beside the leaderboard. 1365x945 at hudScale 1.1 (measured live): the leaderboard box, its name
+ * column included, spans x 1041-1355; the 1012 px wide menu centred there reached x 1189 and covered it */
+if (groups.on()) {
+    const ihL = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8'), 'input-handlers.js');
+    const tpL = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8'), 'theme-presets.js');
+    const uwL = vm.createContext({ Math, Object, isFinite, Infinity, LM_THEME_DEFAULTS: { hudScale: 1.1 }, window: { screen: { height: 945 } }, defaultSettings: { hudScale: 1.1 } });
+    vm.runInContext([tpL.symbol('_lmCssNum'), ihL.symbol('_lmHudScaleLimit'), ihL.symbol('_lmHudScaleNow'), ihL.symbol('_lmMenuFitPlan'), ihL.symbol('_lmMenuFitAvoid')].join('\n'), uwL);
+    type LRect = { left: number; top: number; right: number; bottom: number };
+    type LPlan = { scale: number; left: number; top: number; height: number; region: number };
+    const planL = vm.runInContext('_lmMenuFitPlan', uwL) as (o: unknown) => LPlan;
+    const avoidL = vm.runInContext('_lmMenuFitAvoid', uwL) as (o: unknown, p: LPlan, r: LRect[]) => LPlan | null;
+    const mk = (vw: number, vh: number) => ({ vw, vh, margin: 8, minRegion: 160, menuW: 920, desired: 1.1, hasRegion: false, othersH: 560, fixedH: 560, designMax: 0, regionContent: 0 });
+    const lbBox = (vw: number, s = 1.1): LRect => ({ left: vw - 10 - 200 * s - 94 * s, top: 10, right: vw - 10, bottom: 651 });
+    const edge = (q: LPlan) => ({ l: q.left - 920 * q.scale / 2, r: q.left + 920 * q.scale / 2 });
+    const o1 = mk(1365, 945), p1L = planL(o1), a1 = avoidL(o1, p1L, [lbBox(1365)]);
+    const o2 = mk(1920, 1080), p2L = planL(o2), a2 = avoidL(o2, p2L, [lbBox(1920)]);
+    const o3 = mk(1100, 800), p3L = planL(o3), a3 = avoidL(o3, p3L, [lbBox(1100, 0.9)]);
+    check('#320 desktop menu beside the leaderboard: at 1365 wide it ends left of the leaderboard box and stays on screen at 3/4 of its scale or more; a wide window keeps the plan; a window too narrow for both keeps the plan',
+        !!a1 && edge(a1).r <= lbBox(1365).left && edge(a1).l >= 0 && a1.scale >= 0.75 * p1L.scale && a2 === null && (a3 === null || (edge(a3).l >= 0 && a3.scale >= 0.75 * p3L.scale)),
+        J({ p1L, a1, a2, a3 }));
+}
+
 /* #211 item 4 (the per-control check of the static-only Theme controls), a table over every control of the Theme tab:
  * the real setThemeMenu (app-theme-controls.js) names the controls and their setters; each control gets a value other
  * than its default, as its handler sets it (setFont for a font list), and its real setter (app-theme-apply.js) runs.
