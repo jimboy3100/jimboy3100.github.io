@@ -882,6 +882,13 @@
      * Used for bundles with type "OFFER" in the official client.
      * Response comes on opcode 78 — ogario.v4.js case 78.
      */
+    /* the offer bundle request that went out and has no answer yet (opcode 78 names no bundle): the same bundle is not
+     * sent again for 10 s, also when the deals grid was rebuilt meanwhile and its Buy buttons are enabled again */
+    var BUNDLE_HOLD_MS = 10000;
+    var bundleSent = null;
+    function _bundleInFlight(bundleId) {
+        return !!(bundleSent && bundleSent.id === bundleId && Date.now() - bundleSent.at < BUNDLE_HOLD_MS && Date.now() >= bundleSent.at);
+    }
     /** @param {string} bundleId @param {string} [dealDesc] @returns {boolean | void} false: refused before sending */
     function buyDealBundle(bundleId, dealDesc) {
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('purchase deal bundle')) {
@@ -918,7 +925,24 @@
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
             return;
         }
+        if (_bundleInFlight(bundleId)) {
+            toastr && toastr.info(lmShopMsg('shop', 'lmx.ui.purchasePending'));
+            return false;
+        }
+        var bundleSnap = LM.shop._lmShopConfirmSnap ? LM.shop._lmShopConfirmSnap() : null;
         _confirmDealPurchase(dealDesc || bundleId, _lmsdT('lmx.sd.offerableBundle'), function () {
+            if (_bundleInFlight(bundleId)) {
+                toastr && toastr.info(lmShopMsg('shop', 'lmx.ui.purchasePending'));
+                return;
+            }
+            /* a login, reconnect or config change since the confirmation opened cancels it (as the deal and skin buys) */
+            var bundleNow = bundleSnap && LM.shop._lmShopConfirmSnap ? LM.shop._lmShopConfirmSnap() : null;
+            if (bundleSnap && bundleNow && (bundleNow.uid !== bundleSnap.uid || bundleNow.encodedUid !== bundleSnap.encodedUid ||
+                bundleNow.authGen !== bundleSnap.authGen || bundleNow.connSeq !== bundleSnap.connSeq || bundleNow.cfg !== bundleSnap.cfg ||
+                bundleNow.dest !== bundleSnap.dest || bundleNow.ver !== bundleSnap.ver)) {
+                toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
+                return;
+            }
             if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                 LM.shop.setDealButtonsEnabled(false);
             }
@@ -931,6 +955,7 @@
                 if (window.application.sendProto(77, { offerBundleRequestField: { bundleId: bundleId } }) !== true) {
                     throw new Error('Offer bundle request was not sent');
                 }
+                bundleSent = { id: bundleId, at: Date.now() };
                 toastr.info(lmShopMsg('shop', 'lmx.sd.bundleSent'));
                 console.log('[SHOP] Sent offer bundle request for ' + bundleId);
             }

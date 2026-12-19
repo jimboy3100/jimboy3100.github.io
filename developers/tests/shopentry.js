@@ -744,6 +744,7 @@ async function runRest() {
                 gameConfig: {
                     'Gameplay - Equippable Skins': [{ productId: 'skin_test', image: 'skin_test.png', cellColor: '#f00' }],
                     'Shop - Skins': [{ productId: 'skin_test', referenceValue: 'com.miniclip.agar.io.skin_test' }],
+                    'Wallet - Offerable Bundles': [{ bundleId: 'offer_test' }],
                     'Wallet - Soft Purchases': [
                         { id: 'com.miniclip.agar.io.skin_test', currencyProductId: 'coins', currencyAmount: 500 },
                         { id: 'com.miniclip.agar.io.deal_test', currencyProductId: 'dna', currencyAmount: 200 }
@@ -752,7 +753,7 @@ async function runRest() {
             };
             const ctx = {
                 console: { log() { }, warn() { }, error() { } },
-                Array, Object, String, Number, Math, RegExp, URL,
+                Array, Object, String, Number, Math, RegExp, URL, Date,
                 setTimeout: () => 0, clearTimeout() { },
                 $: makeJq({}),
                 LM: {
@@ -784,7 +785,7 @@ async function runRest() {
                 master: { authGeneration: 1 },
                 legendmod: { _connectSeq: 1, connectionOpened: true, isSocketOpen: () => true },
                 core: { proxyMobileData: (buf) => { transports.push(buf); } },
-                application: { user: { coins: 9999, dna: 9999 }, softPurchase: (id) => { transports.push('app:' + id); return true; } },
+                application: { user: { coins: 9999, dna: 9999 }, softPurchase: (id) => { transports.push('app:' + id); return true; }, sendProto: (t, p) => { transports.push('proto' + t + ':' + p.offerBundleRequestField.bundleId); return true; } },
                 _lmRegisterSoftPurchase: (id) => { regs.push(id); return true; },
                 softPurchase: (id, c) => {
                     if (ctx.lmAccountReady && !ctx.lmAccountReady())
@@ -900,6 +901,29 @@ async function runRest() {
             mCh.confirmSkin();
             mCh.confirmDeal();
             check('#69 ' + label + ' between confirm and send rejects both skin & deal (no pending reg, no transport)', mCh.regs.length === 0 && mCh.transports.length === 0, { regs: mCh.regs, transports: mCh.transports, toasts: mCh.toasts });
+        }
+        /* an offer bundle (opcode 77): one request per bundle while its answer is out (the deals grid rebuilds with
+         * enabled Buy buttons), and a login, reconnect or config change since the confirmation opened cancels it */
+        {
+            const mB = mkSoftEnv();
+            mB.ctx.LM.shop.buyDealBundle('offer_test', 'Offer');
+            mB.confirmDeal();
+            const again = mB.ctx.LM.shop.buyDealBundle('offer_test', 'Offer');
+            mB.confirmDeal();
+            check('offer bundle: a second request for the same bundle while the first waits is not sent', again === false && mB.transports.join() === 'proto77:offer_test', { again, transports: mB.transports });
+            const bMut = [
+                ['UID changed', (c) => { c.agarioUID = 'uid_other_account'; }],
+                ['authGeneration changed', (c) => { c.master.authGeneration = 2; }],
+                ['connectionGeneration changed', (c) => { c.legendmod._connectSeq = 2; }],
+                ['replaced GameConfiguration', (c) => { c.GameConfiguration = JSON.parse(JSON.stringify(c.GameConfiguration)); }]
+            ];
+            for (const [label, mutate] of bMut) {
+                const mC = mkSoftEnv();
+                mC.ctx.LM.shop.buyDealBundle('offer_test', 'Offer');
+                mutate(mC.ctx);
+                mC.confirmDeal();
+                check('offer bundle: ' + label + ' between confirm and send cancels it', mC.transports.length === 0, { transports: mC.transports });
+            }
         }
     }
     /* ═══ 7. #69 Part A: real LoadGameConfiguration, _fetchConfigFallback, shop-config-validation & provenance ═══ */
