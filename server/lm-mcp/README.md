@@ -45,12 +45,12 @@ All tools are read-only.
 | `def`, `callers`, `callees` | Lookups in the server's symbol index (below). |
 | `recent_changes` | `git log` of the clone, optionally by path or message text. |
 | `issues` | Public GitHub issues, unauthenticated and cached 10 minutes. |
+| `health` | Aggregate health figures per version and day (sessions, hours, freezes, stalls, incidents by category, rates per 100 sessions), from the diagnostics service on 127.0.0.1:63064 (not exposed by nginx); cached 60 s. |
 
 English labels come from `developers/i18n/src/*.json`. Every answer is capped at 64 KB.
 
-`health` (aggregate diagnostics rates per version) from #324 is not shipped yet: the diagnostics database is
-private to `lm-diagnostics.service` (0700 state directory), and reading it from a public service needs an
-aggregate-only endpoint in the diagnostics service first.
+`health` reads the diagnostics service's aggregate-only port (`LM_DIAG_SUMMARY_PORT`, default 63064, 127.0.0.1 only and
+not proxied by nginx; `LM_MCP_HEALTH_URL` here). The database itself stays private to `lm-diagnostics.service`.
 
 ## Design
 

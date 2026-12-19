@@ -7,8 +7,10 @@
 //!   LM_MCP_HOSTS         accepted Host names, comma separated (default api.legendmod.ml,localhost,127.0.0.1)
 //!   LM_MCP_REFRESH_SECS  seconds between `git pull --ff-only` runs (default 300; 0 = never pull)
 //!   LM_MCP_GITHUB_REPO   owner/name for the issues tool (default jimboy3100/jimboy3100.github.io)
+//!   LM_MCP_HEALTH_URL    localhost-only aggregate port of the diagnostics service (default http://127.0.0.1:63064)
 
 mod github;
+mod health;
 mod index;
 mod player;
 mod repo;
@@ -26,6 +28,7 @@ pub struct App {
     pub root: PathBuf,
     snap: RwLock<Arc<index::Snapshot>>,
     pub gh: github::Cache,
+    pub health: health::Cache,
     pub heavy: tokio::sync::Semaphore,
 }
 
@@ -102,6 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         root,
         snap: RwLock::new(snap),
         gh: github::Cache::new(env("LM_MCP_GITHUB_REPO", "jimboy3100/jimboy3100.github.io")),
+        health: health::Cache::new(env("LM_MCP_HEALTH_URL", "http://127.0.0.1:63064")),
         heavy: tokio::sync::Semaphore::new(4),
     });
     if refresh > 0 {

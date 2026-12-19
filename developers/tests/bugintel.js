@@ -1958,6 +1958,16 @@ async function closingAuditChecks(mod, DatabaseSync) {
         check('#323 health figures: a health-only batch and an old client\'s routine freezes and short stalls count per day and build (not as incidents), 500 ms freezes, major stalls and long stalls stay incidents, bad health fields are refused, the admin list carries them', only === 202 && oldRoutine === 202 && real === 202 && unknownField === 400 && hugeCount === 400 && negative === 400 && oldSchemaField === 400 &&
             adm.status === 200 && !!d0 && d0['sessions'] === 2 && d0['f100'] === 47 && d0['f50'] === 12 && d0['stPlaying'] === 4 && d0['stIdle'] === 5 && d0['visSec'] === 300 &&
             !!d1 && d1['sessions'] === 1 && d1['f100'] === 5 && J(incs) === J(['perf.long-task|over-500ms|1', 'world.stall|playing|2']), J({ only, oldRoutine, real, unknownField, hugeCount, negative, oldSchemaField, rows, incs }));
+        /* #324 the localhost-only aggregate answer for the MCP health tool: figures per version and day, validated query, no identifiers */
+        const sum = (q, method = 'GET', path = '/health-summary') => store.handleHealthSummary(method, path, new URLSearchParams(q));
+        const all = sum(''), one = sum('days=1&build=3.712'), v711 = all.body['versions'].find(v => v['build'] === '3.711');
+        const dump = J(all.body);
+        const badQueries = [sum('days=0'), sum('days=31'), sum('days=x'), sum('days=1&days=2'), sum('build=latest'), sum('who=1'), sum('', 'POST'), sum('', 'GET', '/diag/v1/admin/incidents')].map(r => r.status);
+        check('#324 health summary: per version and day sessions, hours, freezes, stalls, incidents by category and rates per 100 sessions; days and build validated; nothing but counts, versions and fixed words leaves', all.status === 200 && !!v711 && v711['sessions'] === 2 && v711['hours'] === 0.08 && v711['freezes'].total === 59 && v711['stalls'].total === 9 && v711['per100Sessions'].freezes === 2950 &&
+            v711['incidents'].total === 3 && v711['incidents'].byCategory.performance === 3 && v711['per100Sessions'].incidents === 150 &&
+            one.status === 200 && one.body['windowDays'] === 1 && one.body['versions'].length === 1 && one.body['daily'][0]['date'] === '2026-12-20' &&
+            J(badQueries) === J([400, 400, 400, 400, 400, 400, 405, 404]) &&
+            ['healthsession', '198.51.100', '"session"', '"ip"', '"stack"', '"text"', '"ua"'].every(w => dump.indexOf(w) < 0), J({ all: all.body, one: one.body, badQueries }));
     }
     /* BGI-R15 / R16 / R10 on the real sender (private-rooms.js) */
     let s;

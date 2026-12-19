@@ -3955,6 +3955,74 @@ function createDiagnostics(db, opts) {
         }
         return Array.from(byKey.values());
     }
+    /** #324 The aggregate health figures for the MCP `health` tool, served only on the service's localhost-only second port
+     *  (never through handle(), so nginx cannot reach it): per day and version, and per version over the window, the sessions,
+     *  hours of use, freezes and stalls, incidents by category and the rates per 100 sessions. Counts, versions and fixed words
+     *  only: no address, session, player, user agent, text or stack. Incident counts are per version (they carry no day). */
+    function healthSummary(daysIn, buildIn) {
+        const days = Number.isInteger(daysIn) && daysIn >= 1 && daysIn <= HEALTH_DAYS ? daysIn : HEALTH_DAYS;
+        const build = buildIn && /^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(buildIn) ? buildIn : '';
+        const today = Math.floor(now() / DAY);
+        const rate = (n, per) => per > 0 ? Math.round(n * 10000 / per) / 100 : null;
+        const hours = (sec) => Math.round(sec / 36) / 100;
+        const rows = healthRows().filter(r => r.day >= today - days + 1 && (!build || r.build === build));
+        const figure = (r) => {
+            const n = (k) => Number(r[k]) || 0;
+            const freezes = n('f50') + n('f100') + n('f250'), stalls = n('stPlaying') + n('stIdle');
+            return { sessions: n('sessions'), hours: hours(n('visSec')),
+                freezes: { f50: n('f50'), f100: n('f100'), f250: n('f250'), total: freezes }, stalls: { playing: n('stPlaying'), idle: n('stIdle'), total: stalls },
+                per100Sessions: { freezes: rate(freezes, n('sessions')), stalls: rate(stalls, n('sessions')) } };
+        };
+        const sumKeys = ['sessions', 'f50', 'f100', 'f250', 'stPlaying', 'stIdle', 'visSec'];
+        const perBuild = new Map();
+        for (const r of rows) {
+            const a = perBuild.get(r.build) || { build: r.build };
+            for (const k of sumKeys)
+                a[k] = (Number(a[k]) || 0) + (Number(r[k]) || 0);
+            perBuild.set(r.build, a);
+        }
+        /* incidents per version and category (the fixed category of a typed code, else the class); older clients' routine freezes are health figures */
+        const inc = new Map();
+        for (const r of db.prepare('SELECT cls, src, fn, builds FROM diag_incidents').all()) {
+            if (r.cls === 'code' && r.src === 'perf.long-task' && ['repeated-50ms', 'over-100ms', 'over-250ms'].indexOf(r.fn) >= 0)
+                continue;
+            const category = r.cls === 'code' ? (exports.DIAG_CODES[r.src] || { category: 'other' }).category : r.cls === 'resource' || r.cls === 'ext' ? r.cls : 'other';
+            const m = parseMap(r.builds);
+            for (const b of Object.keys(m))
+                if (perBuild.has(b)) {
+                    const o = inc.get(b) || {};
+                    o[category] = (o[category] || 0) + (m[b] || 0);
+                    inc.set(b, o);
+                }
+        }
+        const versions = Array.from(perBuild.values()).map(a => {
+            const byCategory = inc.get(a['build']) || {};
+            const total = Object.keys(byCategory).reduce((s, k) => s + (byCategory[k] || 0), 0);
+            const f = figure(a);
+            return { build: a['build'], ...f, incidents: { total, byCategory }, per100Sessions: { ...f.per100Sessions, incidents: rate(total, f.sessions) } };
+        }).sort((x, y) => x.build.localeCompare(y.build, undefined, { numeric: true }));
+        const daily = rows.map(r => ({ date: new Date(r.day * DAY).toISOString().slice(0, 10), build: r.build, ...figure(r) }));
+        return { windowDays: days, versions, daily };
+    }
+    /** #324 The route of the localhost-only aggregate port: GET /health-summary?days=1..30&build=3.711, nothing else. */
+    function handleHealthSummary(method, path, query) {
+        if (path !== '/health-summary')
+            return { status: 404, body: { error: 'not found' } };
+        if (method !== 'GET')
+            return { status: 405, body: { error: 'method' } };
+        const keys = Array.from(query.keys());
+        if (keys.some(k => k !== 'days' && k !== 'build') || query.getAll('days').length > 1 || query.getAll('build').length > 1)
+            return { status: 400, body: { error: 'invalid query' } };
+        const d = query.get('days'), b = query.get('build');
+        if (d !== null && !/^\d{1,2}$/.test(d))
+            return { status: 400, body: { error: 'invalid days' } };
+        const days = d === null ? undefined : Number(d);
+        if (days !== undefined && (days < 1 || days > HEALTH_DAYS))
+            return { status: 400, body: { error: 'invalid days' } };
+        if (b !== null && !/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(b))
+            return { status: 400, body: { error: 'invalid build' } };
+        return { status: 200, body: healthSummary(days, b || undefined) };
+    }
     /** The HTTP routes: the public intake and the admin API (its own key, x-lm-diag-admin). */
     function handle(req) {
         if (req.method === 'POST' && req.path === '/diag/v1/report') {
@@ -4132,5 +4200,5 @@ function createDiagnostics(db, opts) {
             return denied;
         return createIssueNow(m[1], github);
     }
-    return { handle, handleAsync, ingest, evaluate: (id) => { const r = row(id); return r ? evaluate(r) : null; }, view: (id) => { const r = row(id); return r ? view(r) : null; }, summary, publish, updateSummaries, expire };
+    return { handle, handleAsync, handleHealthSummary, ingest, evaluate: (id) => { const r = row(id); return r ? evaluate(r) : null; }, view: (id) => { const r = row(id); return r ? view(r) : null; }, summary, publish, updateSummaries, expire };
 }

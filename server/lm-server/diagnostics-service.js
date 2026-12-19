@@ -201,6 +201,18 @@ const server = http.createServer((req, res) => {
 server.requestTimeout = 10000;
 server.headersTimeout = 5000;
 server.listen(PORT, '127.0.0.1', () => { console.log('Bug Intelligence intake on 127.0.0.1:' + PORT); });
+/* #324 The aggregate figures for the MCP server: its own port, 127.0.0.1 only and never proxied by nginx, GET /health-summary
+ * only. Counts per version and day, no address, session, player, user agent, text or stack. */
+const SUMMARY_PORT = Number(process.env['LM_DIAG_SUMMARY_PORT']) || 63064;
+const summaryServer = http.createServer((req, res) => {
+    const u = new URL(req.url || '/', 'http://localhost');
+    const out = store.handleHealthSummary(req.method || 'GET', u.pathname, u.searchParams);
+    res.writeHead(out.status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(JSON.stringify(out.body));
+});
+summaryServer.requestTimeout = 5000;
+summaryServer.headersTimeout = 3000;
+summaryServer.listen(SUMMARY_PORT, '127.0.0.1', () => { console.log('Bug Intelligence aggregate figures on 127.0.0.1:' + SUMMARY_PORT); });
 /* retention, once an hour */
 setInterval(() => {
     try {

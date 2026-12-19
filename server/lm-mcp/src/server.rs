@@ -22,7 +22,7 @@ const MAX_RESPONSE: usize = 64 * 1024;
 const INSTRUCTIONS: &str = "Legend Mod's live source code, read-only. Answers come from the current master branch of \
 github.com/jimboy3100/jimboy3100.github.io (refreshed every few minutes), not from a written knowledge base: read the code \
 through the tools and interpret it. Players: use install, features, hotkeys and explain_feature, and answer in game terms \
-(see the legend-mod-guide prompt). Developers: use def, callers, callees, outline, search, read, recent_changes and issues \
+(see the legend-mod-guide prompt). Developers: use def, callers, callees, outline, search, read, recent_changes, issues and health \
 (see the legend-mod-developer prompt). Never invent features, settings, keys or links the tools do not show.";
 
 #[derive(Clone)]
@@ -124,6 +124,14 @@ pub struct IssuesArgs {
     pub query: Option<String>,
     #[schemars(description = "Most issues (default 30, at most 100).")]
     pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct HealthArgs {
+    #[schemars(description = "Days to cover (1 to 30, default 30).")]
+    pub days: Option<u32>,
+    #[schemars(description = "Only this Legend Mod version, e.g. '3.711'.")]
+    pub build: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -413,6 +421,14 @@ impl LmMcp {
             Ok(v.to_string())
         })
         .await
+    }
+
+    #[tool(
+        description = "How healthy recent Legend Mod versions are: per version and day the sessions, hours of use, freezes and world stalls, incidents by category and rates per 100 sessions (aggregate counts from opt-in diagnostics, cached about a minute; no identifiers).",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn health(&self, Parameters(a): Parameters<HealthArgs>) -> Result<CallToolResult, ErrorData> {
+        self.run(move |app| app.health.summary(a.days.unwrap_or(30), a.build.as_deref())).await
     }
 }
 
