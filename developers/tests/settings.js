@@ -5880,10 +5880,13 @@ if (groups.on()) {
     const giPlan = gi.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot()," + J(giInput) + ")");
     check('#301 gameplay import plan is read-only and refuses invalid and unconverted keys', giSeeded && !!giPlan && physical.getItem('lmStore') === giBeforeBytes &&
         ['fpsLimit', 'renderBackend', 'futureImportChoice', 'settingsAutoSync', 'profileNumber'].every(k => giPlan.refused.includes(k)));
+    /* the values the load folds give for the same old input (lmFoldVideoVolume, lmFoldMbInactive) */
+    const giFold = gi.run("(function () { var o = {volVideo:0.5,multiKeepMoving:false,mbFreeze:false}; lmFoldVideoVolume(o); lmFoldMbInactive(o); return o; })()");
     const giOld = gi.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot(),{volVideo:0.5,multiKeepMoving:false,mbFreeze:false})");
     check('#301 gameplay import folds the old volVideo, multiKeepMoving and mbFreeze into their current choices', !!giOld && !giOld.refused.length &&
         !giOld.explicit.some((k) => /volVideo|multiKeepMoving|mbFreeze/.test(k)) && !/volVideo|multiKeepMoving|mbFreeze/.test(giOld.text) &&
-        JSON.parse(giOld.text)['mbInactive'] === 'stay' && typeof JSON.parse(giOld.text)['videoSkinSoundLevel'] === 'number');
+        J({ a: JSON.parse(giOld.text)['mbInactive'], b: JSON.parse(giOld.text)['videoSkinSoundLevel'] }) === J({ a: giFold['mbInactive'], b: giFold['videoSkinSoundLevel'] }) &&
+        giFold['mbInactive'] === 'stay' && typeof giFold['videoSkinSoundLevel'] === 'number');
     const giCommit = gi.run("lmSyncV2ImportGameplay(" + J(giInput) + ")");
     const giAfter = gi.snap(), gib = settings(giAfter);
     check('#301 gameplay import commits supported choices and exact canonical revisions together', !!giCommit && gib['customSkins'] === false && gib['virMassType'] === 2 && gib['virMassShots'] === true &&
@@ -9011,6 +9014,15 @@ if (groups.on()) {
         tLive['customCursor'] = was[2];
         ['menuPanelColor', 'customCursor'].forEach((k, i) => { if (was[i + 1] === undefined)
             delete tLive[k]; });
+        /* theme preset Undo: the values from before the preset come back exactly (memory only) */
+        const tw2 = twApi;
+        twCtx['themeMenus'] = { t2: { name: 'T2', mainColor: '#123456' } };
+        tLive['mainColor'] = '#111111';
+        const u1 = tw2.applyBuiltin('menu-t2'), u2 = tLive['mainColor'] === '#123456';
+        const u3 = tw2.undoBuiltin(), u4 = tLive['mainColor'] === '#111111';
+        const u5 = tw2.undoBuiltin() === false;
+        delete twCtx['themeMenus'];
+        check('theme preset Undo: a shipped preset applied then undone puts the exact earlier values back, a second Undo does nothing', u1 && u2 && u3 && u4 && u5, J({ u1, u2, u3, u4, u5 }));
         check('#276 A1-THEME-01 / A5-PERSIST-01: a shipped preset during a preview saves only its own keys (not the preview\'s) and marks only them; Keep of a theme without a cursor leaves the cursor unmarked', preset.applied === true && preset.ended && preset.live === '#111111' && J(preset.stored) === J(['#111111', '#abcdef']) && preset.touched === J([['menuPanelColor']]) &&
             keepTouched.length === 1 && keepTouched[0].indexOf('mainColor') >= 0 && keepTouched[0].indexOf('customCursor') < 0, J({ preset, keepTouched }));
     }

@@ -746,6 +746,11 @@
         if (preview) endPreview(false, true);
         var target = builtinTarget(b);
         if (!target) return false;
+        /* Undo (as the settings presets': the values from before the first of consecutive presets, kept in memory
+         * only): the current value of each key the preset sets, a key already held keeps its older value */
+        var dNow = T(), before: Record<string, unknown> = presetUndo || {};
+        if (dNow) Object.keys(target).forEach(function (k) { if (has(dNow, k) && !own.call(before, k)) before[k] = clone(twNeed(dNow)[k]); });
+        presetUndo = before;
         setValues(target, false);
         /* #212 review: the preset sets each of its values, also one this tab had already (another tab's newer one goes) */
         if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', Object.keys(target));
@@ -753,6 +758,24 @@
         try { St.saveThemeSettings(); } catch (e) { ok = false; }
         if (ok && !stored()) ok = false;
         toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', b.name) : saveFailedText()));
+        return true;
+    }
+    /* the theme values from before the shipped presets applied since the last Undo (memory only, no stored copy) */
+    var presetUndo: Record<string, unknown> | null = null;
+    /* puts them back as the preset applied them (lmThemeApply 'as-is') and saves, as the preset did */
+    /* the settings presets' own Undo text (core.json lmPresetUndo) */
+    function undoText(): string { var t = typeof W.lmT === 'function' ? W.lmT('lmPresetUndo') : ''; return t && t !== 'lmPresetUndo' ? t : 'Undo preset'; }
+    function undoBuiltin() {
+        var back = presetUndo;
+        if (!ready() || !back) return false;
+        if (preview) endPreview(false, true);
+        presetUndo = null;
+        setValues(back, true);
+        if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', Object.keys(back));
+        var ok = true;
+        try { W.Settings.saveThemeSettings(); } catch (e) { ok = false; }
+        if (ok && !stored()) ok = false;
+        toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', undoText()) : saveFailedText()));
         return true;
     }
     /* Sets a full theme map live; with exact the values are put back once more after the setters
@@ -1256,6 +1279,7 @@
         if (!list.length) return;
         $('<h6></h6>').text(tx('builtinTitle')).appendTo(body);
         $('<div class="lm-tw-note"></div>').text(tx('builtinNote')).appendTo(body);
+        if (presetUndo) btn(undoText(), 'bundo', null, 'lm-preset-undo').appendTo(body);
         list.forEach(function (b) {
             var bb = builtinBody(b, base);
             if (!bb) return;
@@ -1514,6 +1538,8 @@
         } else if (a === 'gretry') {
             gallery = null;
             galleryState = '';
+        } else if (a === 'bundo') {
+            undoBuiltin();
         } else if (a === 'bpv' || a === 'bapply') {
             /* shipped presets: their addresses (the menu pattern) need no review */
             var bi = findBuiltin(id);
@@ -1568,6 +1594,7 @@
 
     api['cleanThemeView'] = cleanThemeView;
     /* a shipped preset by its id (as its Apply button; false: none such or not ready) */
+    api['undoBuiltin'] = function () { return undoBuiltin(); };
     api['applyBuiltin'] = function (bid: string) { var b = findBuiltin(String(bid)); return b ? applyBuiltin(b) : false; };
     api['list'] = function () { return loadStore().themes.map(function (e) { return { id: e.id, name: e.name, src: e.src || '' }; }); };
     api['importText'] = importText;
