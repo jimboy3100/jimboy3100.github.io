@@ -2082,12 +2082,14 @@
                     /* Shrink near end */
                     var _dpScale = 1.0 - _dpT * 0.4;
                     var _dpR = _dp.r * _dpScale;
+                    /* floor dust (#252): faint, a pale puff that widens as it fades */
+                    if (_dp.dust) { _dpAlpha *= 0.28; _dpR = _dp.r * (0.7 + 0.9 * _dpT); }
                     _dpCtx.save();
                     try {
                         _dpCtx.globalAlpha *= _dpAlpha;
                         var _dpNative = _dpCtx as LmPixiCtx2D;
                         if (_dp.ring) _drawVirusPopRing(_dpCtx, _dpX, _dpY, _dp, _dpT);
-                        else if (!(_pxO && typeof _dpNative._lmDeathParticle3d === 'function' &&
+                        else if (!(!_dp.dust && _pxO && typeof _dpNative._lmDeathParticle3d === 'function' &&
                             _dpNative._lmDeathParticle3d(_dpX, _dpY, _dpR, _dp.color))) {
                             var _blob = _getParticleBlob(_dp.color);
                             _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);

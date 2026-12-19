@@ -1303,6 +1303,9 @@
                     /* #252 3D: a new cell scales in; a new piece of mine while I have others is a split piece */
                     if (!isVirus && !isEjected)
                         _lm3dAnimStart(cellUpdateCells, isOwnPlayerCell && this.playerCells.length > 1 ? 2 : 1, 0);
+                    /* floor dust where an own split piece launches and ejected mass leaves (3D only; _spawnFloorDust) */
+                    if (isEjected || (!isVirus && isOwnPlayerCell && this.playerCells.length > 1))
+                        _spawnFloorDust(x, y, size, id);
                 }
                 else if (isFood) {
                     indexedPush(this.food, cellUpdateCells, '_foodIdx');

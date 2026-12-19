@@ -10021,7 +10021,7 @@ function legend3dChecks(check) {
             const spawnOk = sp._lm3dAnK === 1 && sp._eatPulseTime > 0 && anK(sp, sp._lm3dAnT) < 0.4 && anK(sp, sp._lm3dAnT + 130) > 0.8 && anK(sp, sp._lm3dAnT + 259) > 0.98 && anK(sp, sp._lm3dAnT + 261) === 0 && sp._lm3dAnK === 0;
             const sl = anMk();
             anStart(sl, 2, 0);
-            const splitOk = anK(sl, sl._lm3dAnT) < 0.9 && anK(sl, sl._lm3dAnT + 100) > 0.95 && anK(sl, sl._lm3dAnT + 321) === 0;
+            const splitOk = anK(sl, sl._lm3dAnT) < 0.9 && anK(sl, sl._lm3dAnT + 100) > 0.95 && anK(sl, sl._lm3dAnT + 761) === 0;
             const mg = anMk();
             anStart(mg, 3, 0.08);
             let mx = 0, mn = 9;
@@ -10197,6 +10197,52 @@ function legend3dChecks(check) {
                     anSettings['reducedMotion'] = false;
                     const tearShader = vs3.includes('v_tear = vec3(lm3dAx, lm3dTf * lm3dLv);') && fs3.includes('if (v_tear.z > 3.5 && v_orient.w > 0.5') && vs0.indexOf('v_tear') < 0 && fs3.indexOf('v_tear') > 0;
                     check('#252 section 8: split tear seam: the split piece (kind 2) packs a flag (2048) with its launch axis and level, a merge does not; the seam is a thin dark line along that axis, shown while the stretch level is 4 or more (about 150 ms, fading), none with reduced motion, in the 3D program only; reuses the split animation state', sIdx === 128 && mIdx < 128 && lvAt(0) === 15 && lvAt(150) >= 4 && lvAt(175) < 4 && rmQ === 0 && tearShader, JSON.stringify({ sIdx, mIdx, l0: lvAt(0), l150: lvAt(150), l175: lvAt(175), rmQ, tearShader }));
+                    // #252 section 8: per-piece wobble after a split (a phase from the cell id on the split animation) and floor dust
+                    const wb = (id, ms) => { const c = { id, _eatPulseTime: 0, _lm3dAnK: 0, _lm3dAnT: 0, _lm3dAnA: 0 }; anStart(c, 2, 0); return anK(c, c._lm3dAnT + ms); };
+                    let wbDiff = 0, wbMax = 0, wbZero = true;
+                    for (let ms = 330; ms < 750; ms += 10) {
+                        const a = wb(11, ms), b = wb(12, ms);
+                        wbDiff = Math.max(wbDiff, Math.abs(a - b));
+                        wbMax = Math.max(wbMax, a, b);
+                    }
+                    for (let id = 1; id < 40; id++)
+                        if (Math.abs(wb(id, 0) - wb(0, 0)) > 1e-9)
+                            wbZero = false;
+                    const wbSame = wb(11, 500) === wb(11, 500);
+                    anSettings['reducedMotion'] = true;
+                    const wbRm = wb(11, 500);
+                    anSettings['reducedMotion'] = false;
+                    check('#252 section 8: per-piece split wobble: after the launch (320 ms) each piece wobbles once, damped, to about 760 ms with a phase from its id, so two pieces differ and the same id repeats; starts at the launch value, stays within the eat pulse reach (never above 1.07), none with reduced motion; the stretch and tear seam still end with the launch', wbDiff > 0.004 && wbMax <= 1.07 && wbZero && wbSame && wbRm === 0 && tq(tc, tc._lm3dAnT + 400) === 0 && anK(tc, tc._lm3dAnT + 761) === 0, JSON.stringify({ wbDiff, wbMax, wbZero, wbSame, wbRm }));
+                    const dustFn = anCtx['_spawnFloorDust'];
+                    const dpool = anCtx['_deathParticles'];
+                    anSettings['deathParticles'] = true;
+                    anSettings['reducedMotion'] = false;
+                    dpool.length = 0;
+                    dustFn(0, 0, 60, 5);
+                    const dN = dpool.length, dAll = dpool.every((q) => q.dust === 1 && q.duration < 1000);
+                    dpool.length = 0;
+                    dustFn(0, 0, 20, 5);
+                    const dSmall = dpool.length;
+                    anSettings['reducedMotion'] = true;
+                    dustFn(0, 0, 60, 5);
+                    const dRm = dpool.length;
+                    anSettings['reducedMotion'] = false;
+                    anSettings['deathParticles'] = false;
+                    dustFn(0, 0, 60, 5);
+                    const dOff = dpool.length;
+                    anSettings['deathParticles'] = true;
+                    anReady = false;
+                    dustFn(0, 0, 60, 5);
+                    const dNo3d = dpool.length;
+                    anReady = true;
+                    dpool.length = 0;
+                    for (let q = 0; q < 241; q++)
+                        dpool.push({ duration: 1 });
+                    dustFn(0, 0, 60, 5);
+                    const dFull = dpool.length;
+                    dpool.length = 0;
+                    const dustSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame.ts'), 'utf8');
+                    check('#252 section 6: floor dust: three faint puffs of the existing death particle pool where an own split piece launches or ejected mass leaves; 3D only, none for a small body, with reduced motion, with death particles off, or with a nearly full pool; drawn as a pale widening blob, not a 3D ball', dN === 3 && dAll && dSmall === 0 && dRm === 0 && dOff === 0 && dNo3d === 0 && dFull === 241 && /_dp\.dust\) \{ _dpAlpha \*= 0\.28/.test(dustSrc) && /_spawnFloorDust\(x, y, size, id as number\)/.test(updSrc), JSON.stringify({ dN, dAll, dSmall, dRm, dOff, dNo3d, dFull }));
                 }
                 // #252 section 6 on Jelly/Liquid: the same launch/merge stretch squeezes the perimeter on the CPU (the real functions, one real stretch state)
                 {

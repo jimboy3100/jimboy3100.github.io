@@ -945,6 +945,22 @@ function _spawnVirusPopBurst(wx: number, wy: number, eaterSize: number, eaterCol
     _deathParticles.push({ x: wx, y: wy, vx: 0, vy: 0, r: eaterSize * 0.9, ring: eaterSize * 2.1, color: col, born: now, duration: _VIRUS_POP_DURATION });
     if (_deathParticles.length > 300) _deathParticles.splice(0, _deathParticles.length - 300);
 }
+/* #252 section 6: faint floor dust where a fast body leaves: an own split piece launching and ejected mass (W) leaving. A few
+ * soft puffs of the existing death particle pool (same cap and draw; render-frame draws a dust entry as a pale, widening,
+ * fading blob), drifting slowly out from the spot. 3D only, off with reduced motion and with death particles off; skipped for a
+ * body too small to show it and when the pool is nearly full. */
+var _DUST_MS = 700;
+function _spawnFloorDust(wx: number, wy: number, size: number, seed: number): void {
+    if (defaultmapsettings.reducedMotion || !defaultmapsettings.deathParticles || _deathParticles.length > 240) return;
+    if (typeof drawRender === 'undefined' || !drawRender || typeof drawRender._lmArena3dReady !== 'function' || !drawRender._lmArena3dReady()) return;
+    if (!(size >= 30) || !Number.isFinite(wx) || !Number.isFinite(wy)) return;
+    var base = ((seed | 0) >>> 0) % 997 / 997 * Math.PI * 2, now = Date.now();
+    for (var i = 0; i < 3; i++) {
+        var a = base + i * 2.0944;
+        _deathParticles.push({ x: wx + Math.cos(a) * size * 0.5, y: wy + Math.sin(a) * size * 0.5, vx: Math.cos(a) * size * 0.6, vy: Math.sin(a) * size * 0.6,
+            r: size * (0.2 + 0.04 * i), color: '#d6cfc0', born: now, duration: _DUST_MS, dust: 1 });
+    }
+}
 /* #252 section 8: a virus-pop droplet lands. When its life ends the same pool entry becomes a small splash ring on the floor
  * where it came down (no new entry, so the 300 cap holds and nothing is allocated); the frame loop keeps it for the splash's
  * own short life. False (the droplet just ends) when 3D is not ready, with reduced motion or with death particles off. */
@@ -969,7 +985,9 @@ function _virusPopSplash(p: LmDeathParticle, now: number): boolean {
  * 1 a new cell scales in (a short ease with a slight overshoot), 2 an own split piece launches (squeezed, then settles), 3 a merge
  * (one of my cells ate another of mine) swells and wobbles to rest like a liquid sphere that has taken in the other. Only while
  * 3D is ready, off with reduced motion; the merge also follows the Eat pulse setting. A frame that is not 3D reads none of it. */
-var _LM3D_AN_MS = [0, 260, 320, 560];
+var _LM3D_AN_MS = [0, 260, 760, 560];
+/* the split launch itself (its squeeze and stretch) is the first 320 ms of the split animation; the rest is the piece's own wobble */
+var _LM3D_SPLIT_LAUNCH_MS = 320;
 function _lm3dAnimStart(cell: LmCell, kind: number, amp: number, dx?: number, dy?: number): void {
     if (defaultmapsettings.reducedMotion || cell.isVirus || cell.isFood || cell.isEjected) return;
     if (kind === 3 && !defaultmapsettings.eatPulse) return;
@@ -993,7 +1011,15 @@ function _lm3dAnimK(cell: LmCell, now: number): number {
     }
     var t = el / _LM3D_AN_MS[kind]!, u = 1 - t;
     if (kind === 1) return 1 - 0.7 * u * u * u + 0.04 * Math.sin(Math.PI * t);
-    if (kind === 2) return 1 - 0.12 * u * u + 0.05 * Math.sin(Math.PI * t) * u;
+    if (kind === 2) {
+        /* the launch (squeezed, then settles) in its first 320 ms, plus one damped wobble of the piece's own: a phase from
+         * the cell id, so the pieces of one split do not move in lockstep (zero at the start, faded out at the end, the
+         * sum held under the eat pulse's reach) */
+        var lt = el < _LM3D_SPLIT_LAUNCH_MS ? el / _LM3D_SPLIT_LAUNCH_MS : 1, lu = 1 - lt;
+        var ph = (Math.imul((cell.id as number) | 0, 2654435761) >>> 0) % 1000 / 1000 * 6.2831853;
+        var wk = 1 - lu * lu * 0.12 + 0.05 * Math.sin(Math.PI * lt) * lu + 0.035 * Math.exp(-3 * t) * (1 - t) * (Math.sin(6.2831853 * 2.4 * t + ph) - Math.sin(ph));
+        return wk > 1.07 ? 1.07 : wk;
+    }
     return 1 + cell._lm3dAnA * Math.exp(-3.5 * t) * Math.sin(Math.PI * 5 * t);
 }
 /* #252 section 6: the directional stretch of those same events, 0 .. 1 (the body keeps its length along the axis and narrows across
@@ -1006,7 +1032,8 @@ function _lm3dStretchQ(cell: LmCell, now: number): number {
     if ((kind !== 2 && kind !== 3) || defaultmapsettings.reducedMotion) return 0;
     var el = now - cell._lm3dAnT;
     if (!(el >= 0 && el < _LM3D_AN_MS[kind]!)) return 0;
-    var u = 1 - el / _LM3D_AN_MS[kind]!;
+    if (kind === 2 && el >= _LM3D_SPLIT_LAUNCH_MS) return 0;
+    var u = 1 - el / (kind === 2 ? _LM3D_SPLIT_LAUNCH_MS : _LM3D_AN_MS[kind]!);
     return kind === 2 ? u * u : (cell._lm3dAnDx !== 0 || cell._lm3dAnDy !== 0 ? 0.85 * u * u * u : 0);
 }
 /* #252 mother virus (a 3D frame in Experimental): its beat, 0 .. 1, from a slow idle pulse of its own (about 0.6 a second, a
