@@ -298,7 +298,7 @@
              * _deathSlowMo must shrink to targetSize=0 smoothly over the 600 ms,
              * even if defaultmapsettings.suckAnimation is enabled.
              */
-            if (this._deathSlowMo) {
+            if (this._deathSlowMo || !defaultmapsettings.suckAnimation) {
                 if (
                     this.startSize != null &&
                     this.targetSize != null
@@ -310,19 +310,7 @@
                     this.size +=
                         (this.targetSize - this.size) * delay;
                 }
-                if (this.size < 0) this.size = 0;
-            } else if (!defaultmapsettings.suckAnimation) {
-                if (
-                    this.startSize != null &&
-                    this.targetSize != null
-                ) {
-                    this.size =
-                        this.startSize +
-                        (this.targetSize - this.startSize) * delay;
-                } else {
-                    this.size +=
-                        (this.targetSize - this.size) * delay;
-                }
+                if (this._deathSlowMo && this.size < 0) this.size = 0;
             } else {
                 /* time is the total time since the last update, not a frame delta: clamp the
                  * factor so it never exceeds 1 (it overshot and diverged after ~0.8-1.6 s).
