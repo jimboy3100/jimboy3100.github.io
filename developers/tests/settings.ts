@@ -8038,6 +8038,26 @@ if (groups.on()) {
         !first && !duplicate && recovered && !second && recoveredAgain && !readRefused && finalRecovery &&
         codes.filter(c => c === 'storage.flush-failed').length === 3 && warnings.length === 3 &&
         episode.disk()['ogarioSettings']?.['macroFeeding'] === 7, J({ codes, warnings, first, duplicate, recovered, second, recoveredAgain, readRefused, finalRecovery }));
+    /* a refused write is tried again by itself (no further change or pagehide), later each time, until it is stored */
+    const retryMem = new Map<string, string>(), retryTimers: Array<{ f: () => void; ms: number }> = [];
+    let retryDeny = true;
+    const retryCtx: Record<string, unknown> = { console: { warn() {}, log() {}, error() {} }, clearTimeout() {},
+        setTimeout: (f: () => void, ms: number) => retryTimers.push({ f, ms }),
+        localStorage: { getItem: (k: string) => retryMem.get(k) ?? null, removeItem: (k: string) => { retryMem.delete(k); },
+            setItem(k: string, v: string) { if (retryDeny && k === 'lmStore') throw new Error('QuotaExceeded'); retryMem.set(k, String(v)); } } };
+    retryCtx['window'] = retryCtx; vm.createContext(retryCtx);
+    vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), retryCtx);
+    const retryStore = retryCtx['lmStore'] as { getItem(k: string): string | null; setItem(k: string, v: string): void; flush(): boolean };
+    retryStore.getItem('ogarioSettings'); retryStore.setItem('ogarioSettings', J({ macroFeeding: 9 }));
+    retryStore.flush();
+    const retryFirst = retryTimers.length;
+    retryTimers[retryTimers.length - 1]!.f();
+    const retrySecond = retryTimers.length, retryWaits = retryTimers.slice(-2).map(t => t.ms);
+    retryDeny = false;
+    retryTimers[retryTimers.length - 1]!.f();
+    const retryStored = (JSON.parse(retryMem.get('lmStore') || '{}') as Record<string, Record<string, unknown>>)['ogarioSettings']?.['macroFeeding'] === 9;
+    check('#264 storage: a refused flush schedules its own retry (backing off) and stores the kept change once the storage accepts it',
+        retryFirst >= 2 && retrySecond === retryFirst + 1 && retryWaits[1]! > retryWaits[0]! && retryStored && retryTimers.length === retrySecond, J({ retryFirst, retrySecond, retryWaits, retryStored }));
 }
 
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting

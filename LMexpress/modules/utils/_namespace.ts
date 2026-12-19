@@ -56,6 +56,9 @@
     var LM_STORE_MIGRATE_BATCH = 524288;
     var LM_STORE_FLUSH_MS = 200;
     var LM_STORE_FLUSH_MAX_MS = 1000;
+    /* a refused write is tried again after RETRY_MS, doubling up to RETRY_MAX_MS, until it is stored */
+    var LM_STORE_RETRY_MS = 2000;
+    var LM_STORE_RETRY_MAX_MS = 60000;
     /* the registered sections (#269 phase 3 adds them group by group, with their owners) */
     var LM_STORE_SECTIONS: Record<string, LmStoreSpec> = {
         /* the first section, the version the player last saw (boot/dom-setup.js: the update notice) */
@@ -197,6 +200,7 @@
         private timer: ReturnType<typeof setTimeout> | null = null;
         private firstDirty = 0;
         private warned = false;
+        private retries = 0;
         /* the stored document could not be parsed and its raw copy is kept: the next write replaces it */
         private resetDoc = false;
         /* the session-only part (sessionStorage 'lmStoreSession'), same API; null on itself */
@@ -426,6 +430,7 @@
                 if (t !== want && !(t !== null && want !== null && this.spec(k)!.kind === 'json' && t === JSON.stringify(JSON.parse(want)))) { this.failed(); return false; }
             }
             this.dirty = Object.create(null);
+            this.retries = 0;
             var ls = this.store();
             for (k in this.pendingOld) { if (held.indexOf(k) < 0) { try { ls.removeItem(k); } catch (e) { } delete this.pendingOld[k]; } }
             held.forEach((h) => { this.dirty[h] = 1; });
@@ -624,11 +629,18 @@
             } catch (e) { return 2; }
         }
         private failed(): void {
+            this.retryLater();
             if (this.warned) return;
             this.warned = true;
             try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.flush-failed', undefined, undefined, { stage: 'flush', outcome: this.broken ? 'corrupt' : 'refused', obj: 'storage' }); } catch (e) { }
             /* the player is told once, as the owners' own storage-full path did when they wrote their keys themselves */
             try { if (window.toastr && typeof window.lmT === 'function') window.toastr.warning(window.lmT('modules.smalltools.storageFull')); } catch (e) { }
+        }
+        /* a refused write keeps its sections dirty: they are written again without waiting for the next change or pagehide */
+        private retryLater(): void {
+            if (this.timer !== null || typeof setTimeout !== 'function') return;
+            var wait = Math.min(LM_STORE_RETRY_MAX_MS, LM_STORE_RETRY_MS * Math.pow(2, this.retries++));
+            this.timer = setTimeout(() => { this.timer = null; this.flush(); }, wait);
         }
         private schedule(): void {
             var now = Date.now();

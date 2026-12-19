@@ -58,6 +58,9 @@
     var LM_STORE_MIGRATE_BATCH = 524288;
     var LM_STORE_FLUSH_MS = 200;
     var LM_STORE_FLUSH_MAX_MS = 1000;
+    /* a refused write is tried again after RETRY_MS, doubling up to RETRY_MAX_MS, until it is stored */
+    var LM_STORE_RETRY_MS = 2000;
+    var LM_STORE_RETRY_MAX_MS = 60000;
     /* the registered sections (#269 phase 3 adds them group by group, with their owners) */
     var LM_STORE_SECTIONS = {
         /* the first section, the version the player last saw (boot/dom-setup.js: the update notice) */
@@ -207,6 +210,7 @@
             this.timer = null;
             this.firstDirty = 0;
             this.warned = false;
+            this.retries = 0;
             /* the stored document could not be parsed and its raw copy is kept: the next write replaces it */
             this.resetDoc = false;
             /* the session-only part (sessionStorage 'lmStoreSession'), same API; null on itself */
@@ -572,6 +576,7 @@
                 }
             }
             this.dirty = Object.create(null);
+            this.retries = 0;
             var ls = this.store();
             for (k in this.pendingOld) {
                 if (held.indexOf(k) < 0) {
@@ -839,6 +844,7 @@
             }
         }
         failed() {
+            this.retryLater();
             if (this.warned)
                 return;
             this.warned = true;
@@ -853,6 +859,13 @@
                     window.toastr.warning(window.lmT('modules.smalltools.storageFull'));
             }
             catch (e) { }
+        }
+        /* a refused write keeps its sections dirty: they are written again without waiting for the next change or pagehide */
+        retryLater() {
+            if (this.timer !== null || typeof setTimeout !== 'function')
+                return;
+            var wait = Math.min(LM_STORE_RETRY_MAX_MS, LM_STORE_RETRY_MS * Math.pow(2, this.retries++));
+            this.timer = setTimeout(() => { this.timer = null; this.flush(); }, wait);
         }
         schedule() {
             var now = Date.now();
