@@ -77,6 +77,8 @@ fn build(root: &std::path::Path) -> Arc<index::Snapshot> {
 }
 
 /// Pulls master every `secs` seconds and rebuilds the index when HEAD moves.
+/// A build that panics keeps the previous index and is tried again on the next pull,
+/// so one bad commit cannot stop the refreshes for the life of the process.
 fn refresher(app: Arc<App>, secs: u64) {
     loop {
         std::thread::sleep(Duration::from_secs(secs));
@@ -87,8 +89,10 @@ fn refresher(app: Arc<App>, secs: u64) {
         if head(&app.root) == app.snap().head {
             continue;
         }
-        let snap = build(&app.root);
-        *app.snap.write().unwrap() = snap;
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(&app.root))) {
+            Ok(snap) => *app.snap.write().unwrap_or_else(|e| e.into_inner()) = snap,
+            Err(_) => eprintln!("index build panicked; keeping the previous index"),
+        }
         trim_heap();
     }
 }
