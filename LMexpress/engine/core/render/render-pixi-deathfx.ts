@@ -944,6 +944,13 @@ function _spawnVirusPopBurst(wx: number, wy: number, eaterSize: number, eaterCol
     _deathParticles.push({ x: wx, y: wy, vx: 0, vy: 0, r: eaterSize * 0.9, ring: eaterSize * 2.1, color: col, born: now, duration: _VIRUS_POP_DURATION });
     if (_deathParticles.length > 300) _deathParticles.splice(0, _deathParticles.length - 300);
 }
+/* #252 section 8: how much of its spikes an eaten virus still has (1 full, 0 folded in): they ease in over its eat glide,
+ * from the real eat time (_lmEatenT) for the glide's length. 1 for a virus not eaten, and with reduced motion. */
+function _virusSwallowFold(cell: LmCell): number {
+    if (!cell._lmEaten || cell._lmEatenT === undefined || defaultmapsettings.reducedMotion) return 1;
+    var t = (window.legendmod.time - cell._lmEatenT) / (defaultmapsettings.animation || 120);
+    return !(t > 0) ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);
+}
 /* #252 section 8: the shock ring of a virus pop on the floor plane, one annulus of the existing batch (the wave's
  * gradient ring: clear on the inside, bright on the leading edge). Shared scratch colours, no allocation; false
  * when the stand-in context cannot draw it or 3D is not ready (the ring is then not drawn at all). */

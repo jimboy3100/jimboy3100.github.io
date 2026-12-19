@@ -986,6 +986,7 @@ function rendererFactory(src: string): RendererBundle {
         factory: 'function (env) {\n' +
             'var window = env.window, LM = env.LM, application = env.application, defaultSettings = env.defaultSettings,\n' +
             '  defaultmapsettings = env.defaultmapsettings, ogarcopythelb = env.ogarcopythelb, ogario = env.ogario;\n' +
+            'var _virusSwallowFold = env._virusSwallowFold || function () { return 1; };\n' +
             'var _lmInTextBegin = false;\n' +
             'function lmMultiboxIdMaster() { return null; }\n' +
             /* (C100: env.activeSlot, the player the keys move in a case that switches it; else P1) */
@@ -7176,7 +7177,11 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
         };
         const appStub = { customSkinsCache: {}, getCachedSkin: () => ({ width: 32, height: 32, naturalWidth: 32, naturalHeight: 32 }) };
         const testWin: Record<string, unknown> = { legendmod: lm, navigator: {}, application: appStub, PIXI: mockPixi };
-        const vr = make({ window: testWin, LM: lm, application: appStub, defaultSettings: ds, defaultmapsettings: mp, ogarcopythelb: {}, ogario: {} }) as RmR & Record<string, unknown>;
+        // the real _virusSwallowFold of render-pixi-deathfx.js, run in its own script scope on the same settings
+        const foldCtx: Record<string, unknown> = { window: testWin, document: {}, defaultmapsettings: mp, Date, Math, Array, Object, Number, String, Boolean, requestAnimationFrame: () => 0 };
+        vm.createContext(foldCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-deathfx.js'), 'utf8'), foldCtx);
+        const vr = make({ window: testWin, LM: lm, application: appStub, defaultSettings: ds, defaultmapsettings: mp, ogarcopythelb: {}, ogario: {}, _virusSwallowFold: foldCtx['_virusSwallowFold'] }) as RmR & Record<string, unknown>;
         const added: Array<{ label?: string; kind?: string }> = [];
         const batches: Array<{ kind: string; n: number; data: Float32Array }> = [];
         const layerNodes = { _lmPxN: 0 };
