@@ -91,7 +91,15 @@
         var obj = readMetaObj();
         return obj && obj['metaV2'] !== undefined ? readV2Doc(obj['metaV2']) : null;
     }
+    /* a plain (legacy) push was stored over the raw sections after this site's own v2 stamps: those stamps no longer
+     * describe the sections, so no v2 state is given or merged until this site's page stamps its own edits again */
+    function legacyOverOwn() {
+        var obj = readMetaObj();
+        return !!obj && obj['legacy'] === true;
+    }
     function convergedV2() {
+        if (legacyOverOwn())
+            return null;
         var own = readOwnV2(), br = readBridgeV2(), sv2 = rules().syncV2;
         if (!own)
             return br;
@@ -359,6 +367,8 @@
             var metaOut = { updatedAt: updatedAt, origin: srcOrigin };
             if (metaV2)
                 metaOut['metaV2'] = metaV2;
+            else if (readOwnV2())
+                metaOut['legacy'] = true;
             store().setItem(META_KEY, JSON.stringify(metaOut));
             if (!kept()) {
                 if (prevMeta === null)
@@ -408,7 +418,7 @@
                     var v2Push = readV2Doc(msg.metaV2);
                     var v2Ref = v2Push && isPlainRecord(msg.payload) ? rules().refused(msg.payload, SYNC_KEYS, typeof window !== 'undefined' && window.lmStore ? window.lmStore.limits : null) : null;
                     if (v2Push && v2Ref && !Object.keys(v2Ref).length) {
-                        var ownV2 = readOwnV2(), brV2 = readBridgeV2(), sv2 = rules().syncV2;
+                        var stale = legacyOverOwn(), ownV2 = stale ? null : readOwnV2(), brV2 = readBridgeV2(), sv2 = rules().syncV2;
                         var nextState = v2Push.state;
                         if (sv2 && brV2) {
                             var mb = sv2.merge(brV2.state, nextState, structFit);
@@ -420,8 +430,11 @@
                         }
                         if (nextState) {
                             var mergedAt = remoteAt > localAt ? remoteAt : localAt > 0 ? localAt : 1;
-                            var nextMetaV2 = { v: 2, replica: ownV2 ? ownV2.replica : v2Push.replica, state: nextState };
-                            if (ownV2 || (remoteAt <= localAt && localAt > 0)) {
+                            var nextMetaV2 = { v: 2, replica: ownV2 ? ownV2.replica : (readOwnV2() || v2Push).replica, state: nextState };
+                            if (stale && remoteAt <= localAt) {
+                                /* the stored sections are a newer plain push: an older v2 copy replaces nothing */
+                            }
+                            else if (ownV2 || (remoteAt <= localAt && localAt > 0)) {
                                 var prevMetaRaw = null;
                                 try {
                                     prevMetaRaw = store().getItem(META_KEY);

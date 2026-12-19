@@ -6788,6 +6788,34 @@ if (groups.on()) {
         check('#301 Stage 12b frame with existing _lmSyncV2 queues remote metaV2 cleanly without overwriting local raw ogarioSettings', bAfterQueuedSettings['customSkins'] === false && bAfterQueuedSettings['fpsLimit'] === 140 &&
             bQueuedMeta.metaV2?.state?.rows?.['settings.fpsLimit']?.value === '180' &&
             ackB2[0].updatedAt === 2000, J({ bAfterQueuedSettings, bQueuedMeta, ackB2 }));
+        /* #301: a legacy peer pushes a plain snapshot to a frame that already holds a queued v2 push; payload and metaV2 must not disagree, so the next v2 pull is taken. */
+        {
+            const stLg = makePeerStorage();
+            for (const [k, v] of stB.map.entries())
+                stLg.map.set(k, v);
+            const frameLg = bootSyncFrame(origB, stLg);
+            const lgQueued = JSON.parse(frameLg.store.getItem('_lmSyncMeta') || '{}');
+            const ackLg = [];
+            frameLg.deliver(origC, { ns: 'lm-sync', type: 'push', updatedAt: 2500, payload: { ogarioSettings: J({ ...JSON.parse(frameLg.store.getItem('ogarioSettings') || '{}'), fpsLimit: 90, showMass: false }) } }, (m) => ackLg.push(m));
+            const lgBox = { dump: null };
+            frameLg.deliver(origA, { ns: 'lm-sync', type: 'pull' }, (m) => { lgBox.dump = m; });
+            const dumpLg = lgBox.dump;
+            const lgPayload = dumpLg ? JSON.parse(dumpLg.payload['ogarioSettings'] || '{}') : {};
+            const lgRows = dumpLg?.metaV2?.state.rows || {};
+            physical._map.clear();
+            const lgPull = profileOpen();
+            lgPull.run("window.crypto = { getRandomValues: function(a) { a.fill(0x5c); return a; } };");
+            lgPull.set('fpsLimit', 70);
+            lgPull.save();
+            /* a v2 puller takes what the frame gives: its v2 state when it still describes the sections, else the plain snapshot as a legacy peer */
+            const lgRes = !dumpLg ? null : dumpLg.metaV2
+                ? lgPull.run("LM.settings.syncV2CommitRemote(" + J(dumpLg.metaV2) + ", " + J(dumpLg.payload) + ")")
+                : lgPull.run("LM.settings.syncV2CommitLegacyPull(" + J(dumpLg.payload) + ")");
+            const lgAfter = settings(lgPull.snap());
+            check('#301 legacy push to a bridge frame holding queued v2 metadata keeps payload and metaV2 consistent and the next v2 pull is taken', !!lgQueued.metaV2 && ackLg[0].updatedAt === 2500 && !!lgRes && lgRes.applied &&
+                lgPayload['fpsLimit'] === 90 && lgPayload['showMass'] === false && (!dumpLg?.metaV2 || (lgRows['settings.fpsLimit']?.value === '90' && lgRows['settings.showMass']?.value === 'false')) &&
+                lgAfter['fpsLimit'] === 90 && lgAfter['showMass'] === false && lgAfter['customSkins'] === false, J({ lgQueued: !!lgQueued.metaV2, ackLg, lgPayload, lgRows, lgRes, lgAfter }));
+        }
         /* When Origin B boots settings-io.js and adopts queued _lmSyncMeta.metaV2 / pulls, both fpsLimit=180 (stamped by repA, NOT re-stamped by repB) and customSkins=false converge + live UI refreshes + menuBg stays. */
         physical._map.clear();
         for (const [k, v] of stB.map.entries())
