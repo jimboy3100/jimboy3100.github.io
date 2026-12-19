@@ -29,6 +29,7 @@
             in vec4 a_rect;     // texel rectangle in the atlas page: x, y, w, h
             in float a_layer;   // bank * 4096 + page (-1 - that: premultiplied texels)
             in vec4 a_orient;   // the ball's orientation x, y, z and its radius
+            in float a_offX;    // the label's offset across the ball's centre (a glyph of a printed mass)
             uniform vec2 u_viewCenter;
             uniform vec2 u_viewScale;
             uniform vec2 u_res;
@@ -37,7 +38,7 @@
             flat out float v_layer;
             flat out float v_premul;
             flat out vec3 v_turn;
-            flat out vec3 v_label;
+            flat out vec4 v_label;
             void main() {
                 float r = max(a_orient.w, 0.0001);
                 /* a pixel and a half past the ball for its antialiased edge */
@@ -49,7 +50,7 @@
                 v_premul = a_layer < -0.5 ? 1.0 : 0.0;
                 v_layer = a_layer < -0.5 ? -1.0 - a_layer : a_layer;
                 v_turn = a_orient.xyz;
-                v_label = vec3(a_quad.zw, a_offZ.x) / r;
+                v_label = vec4(a_quad.zw, a_offZ.x, a_offX) / r;
             }`,
                     fs: `#version 300 es
             precision highp float;
@@ -60,7 +61,7 @@
             flat in float v_layer;
             flat in float v_premul;
             flat in vec3 v_turn;
-            flat in vec3 v_label;
+            flat in vec4 v_label;
             uniform sampler2DArray ` + samplers + `;
             uniform vec2 u_atlasInv;
             uniform float u_alpha;
@@ -72,7 +73,7 @@
                 vec3 n = lm3dNormal(v_u);
                 vec3 m = lm3dToMaterial(v_turn, n);
                 float front = smoothstep(0.0, 0.3, -m.z);
-                vec2 lp = (m.xy - vec2(0.0, v_label.z)) / max(v_label.xy, vec2(0.0001));
+                vec2 lp = (m.xy - vec2(v_label.w, v_label.z)) / max(v_label.xy, vec2(0.0001));
                 if (edge <= 0.0 || front <= 0.0 || abs(lp.x) > 1.0 || abs(lp.y) > 1.0) discard;
                 vec2 t = v_rect.xy + clamp((lp * 0.5 + 0.5) * v_rect.zw, vec2(0.5), v_rect.zw - vec2(0.5));
                 int code = int(v_layer + 0.5);
@@ -1116,7 +1117,7 @@
          * where the fills over the strokes would differ from one raster drawn at that alpha, or a
          * raster that failed); the caller then draws the text's own raster (_lmMassTexture).
          */
-        _lmMassGlyphDraw(text, font, fillStyle, strokeStyle, strokeWidth, worldX, worldY, offsetY, worldH, z) {
+        _lmMassGlyphDraw(text, font, fillStyle, strokeStyle, strokeWidth, worldX, worldY, offsetY, worldH, z, cell) {
             var n = text.length;
             if (!n || n > 16 || !(worldH > 0) || !this._lmTextOk())
                 return false;
@@ -1148,6 +1149,19 @@
                 var k = worldH / h, halfH = worldH * 0.5;
                 var pt = this.getLegendWorldAttachedRenderPoint(worldX, worldY, this._elMapPointA);
                 var cx = pt.x, cy = pt.y;
+                /* #252 section 5 (3D): the mass is printed on the ball with the nick and rolls with it: every glyph
+                 * of the string is queued to the 3D label program (the same atlas entries, so a changed value is only
+                 * other glyphs: the cell's turn is never touched); false: the flat quads below */
+                var k3 = 0;
+                if (cell && !combo && this._lm3dText && this._lm3dText === this._glSkinFrame) {
+                    var ok3 = true;
+                    for (i = 0; i < n && ok3; i++)
+                        ok3 = this._lm3dCode(list[i].fill) !== undefined && (!gs.sep || this._lm3dCode(list[i].line) !== undefined);
+                    if (ok3)
+                        k3 = this._lm3dFit(cell, 0.5 * total * k, halfH, offsetY, 1);
+                    if (k3 < 0)
+                        return true;
+                }
                 if (combo) {
                     /* Single pre-composited stroke+fill glyph per character avoids double alpha blending on textAlpha < 1 (#142). */
                     var penC = -0.5 * total;
@@ -1166,7 +1180,10 @@
                         g = list[i];
                         var e = (pass ? g.fill : g.line);
                         /* each raster has its character centred in its box (_lmRasterText) */
-                        this._lmTextQuadAt(e, cx + (pen + 0.5 * g.adv) * k, cy, 0.5 * e.w * k, halfH, offsetY, z, -1);
+                        if (k3 > 0)
+                            this._lm3dPush(e, cell, cx, cy, (pen + 0.5 * g.adv) * k, 0.5 * e.w * k, halfH, offsetY, z, k3);
+                        else
+                            this._lmTextQuadAt(e, cx + (pen + 0.5 * g.adv) * k, cy, 0.5 * e.w * k, halfH, offsetY, z, -1);
                         pen += g.adv;
                     }
                 }
@@ -1444,6 +1461,8 @@
                 globalAlpha: 1, dx: 0, dy: 0, z: 0.5, filter: 'none',
                 /* chk: the FB badge and effects (_lmGlFg) check their images (_lmMkClean) */
                 chk: false,
+                /* the cell whose badge is drawn (_lmGlFg): printed on its ball in 3D (_lmGlMarkQuad) */
+                cell: null,
                 /* save / restore of the alpha and filter (an effect fades with them), 8 deep */
                 _sn: 0, _sa: [1, 1, 1, 1, 1, 1, 1, 1], _sf: ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none'],
                 save: function () {
@@ -1467,13 +1486,13 @@
                         return;
                     }
                     if (!this.chk) {
-                        r._lmGlMarkQuad(img, x + this.dx, y + this.dy, w, h, this.z, this.globalAlpha);
+                        r._lmGlMarkQuad(img, x + this.dx, y + this.dy, w, h, this.z, this.globalAlpha, this.cell);
                         return;
                     }
                     /* never throws into drawImageSpecialSkin (it would mark the image failed for
                      * Canvas2D too) */
                     try {
-                        r._lmGlMarkQuad(img, x + this.dx, y + this.dy, w, h, this.z, this.globalAlpha);
+                        r._lmGlMarkQuad(img, x + this.dx, y + this.dy, w, h, this.z, this.globalAlpha, this.cell);
                     }
                     catch (e) {
                         r._lmMkFail = true;
@@ -1543,7 +1562,7 @@
         /* An image or canvas drawn at world x, y (w x h, or its own size) as a quad at depth z,
          * from the text cache: one entry per image, a new one when a canvas was drawn again
          * (irenderfromagario counts that in _lmDrawn) or an image got another address. */
-        _lmGlMarkQuad(src, x, y, w, h, z, alpha) {
+        _lmGlMarkQuad(src, x, y, w, h, z, alpha, cell) {
             if (!src || !(alpha > 0))
                 return false;
             var sw = src.videoWidth || src.naturalWidth || src.width || 0, sh = src.videoHeight || src.naturalHeight || src.height || 0;
@@ -1571,6 +1590,16 @@
             if (!e)
                 return false;
             var ta = defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
+            /* #252 section 5 (3D): a mark that sits on a cell (the FB friend badge) is printed on its ball and rolls
+             * with it, when it has the label alpha (the 3D label program has no alpha of its own per label) */
+            if (cell && alpha === ta && this._lm3dText && this._lm3dText === this._glSkinFrame) {
+                var mc = this._lmMkCtx, mdx = mc ? mc.dx : 0, mdy = mc ? mc.dy : 0;
+                var mk3 = this._lm3dFit(cell, w * 0.5, (h) * 0.5, y + (h) * 0.5 - cell.y, 2);
+                if (mk3 < 0)
+                    return true;
+                if (mk3 > 0 && this._lm3dPush(e, cell, cell.x + mdx, cell.y + mdy, x + w * 0.5 - cell.x, w * 0.5, (h) * 0.5, y + (h) * 0.5 - cell.y, z, mk3))
+                    return true;
+            }
             /* h > 0 above */
             return this._lmTextQuadAt(e, x + w * 0.5, y + (h) * 0.5, w * 0.5, (h) * 0.5, 0, z, alpha === ta ? -1 : alpha);
         },
@@ -1718,7 +1747,9 @@
                         (cell.isPlayerCell && ms.myTransparentSkin)) && ds.skinsAlpha < 0.99)) {
                         c.globalAlpha = a * ds.skinsAlpha;
                     }
+                    c.cell = cell;
                     c.drawImage(img, cell.x - 1 / 2 * y, cell.y - y, y, y);
+                    c.cell = null;
                     c.globalAlpha = a;
                 }
                 if (ms.customSkins && LM.showCustomSkins && typeof SpecialEffectPlayers !== 'undefined' &&
@@ -2091,11 +2122,11 @@
                     this._lmLabelBase(massPx) / viewScale -
                     this._lmLabelBase(massFontSize) * massWorldH / Math.ceil(massFontSize * 1.4);
                 /* the current value from the glyph atlas (#141 item 3) */
-                var massGlyphs = this._lmMassGlyphDraw(massStr, massFont, massColor, massStrokeColor, massStrokeW, cell.x, cell.y, massOffsetY, massWorldH, z);
+                var massGlyphs = this._lmMassGlyphDraw(massStr, massFont, massColor, massStrokeColor, massStrokeW, cell.x, cell.y, massOffsetY, massWorldH, z, cell);
                 /* else one texture per cell, redrawn when the text changes (_lmMassTexture) */
                 var massEntry = massGlyphs ? null :
                     this._lmMassTexture(cell, massStr, massFont, massColor, massStrokeColor, massStrokeW);
-                if (massEntry) {
+                if (massEntry && !(this._lm3dText && this._lm3dText === this._glSkinFrame && this._lm3dNick(massEntry, cell, massOffsetY, massWorldH, z, true))) {
                     this.drawPixiTextQuad(massEntry, cell.x, cell.y, massOffsetY, massWorldH, z);
                 }
             }

@@ -323,47 +323,75 @@
          * (_lm3dJellyPut: st.jr, a dent or squeeze makes it smaller, so the print never leaves the
          * membrane), a classic body's the cell's radius times its eat pulse (_lmEatPulseK, as the body
          * mesh draws it). 15 floats: the flat label's 11 and the ball's orientation and radius (a_orient). */
-        _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean {
-            var st = cell._lm3d, r = cell.size;
-            if (!st || st.f !== (this._jellyFrameId || 0) || !(e.w > 0 && e.h > 0) || !(worldH > 0) || !(r > 0)) return false;
-            r = st.jf === st.f ? st.jr : cell._eatPulseTime ? r * this._lmEatPulseK(cell, Date.now()) : r;
-            if (!(r > 0)) return false;
-            // #252: the ordered pass must composite this label with its own body, before later
-            // translucent bodies. Its late 3D nickname batch cannot preserve that ordering.
-            if (this._lmPxOrdOn) { st.np = false; return false; }
+        _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number, mass?: boolean): boolean {
+            var st = cell._lm3d;
+            if (!st || !(e.w > 0 && e.h > 0) || !(worldH > 0)) return false;
+            if (this._lm3dCode(e) === undefined && !this._lmPxOrdOn) return false;
+            var hh = worldH * 0.5, k = this._lm3dFit(cell, hh * e.w / e.h, hh, offY, mass ? 1 : 0);
+            if (k === 0) return false;
+            if (k < 0) return true;
+            var pt = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
+            return this._lm3dPush(e, cell, pt.x, pt.y, 0, hh * e.w / e.h, hh, offY, z, k);
+        },
+        /* the bank code of a label entry's atlas slot, undefined when it is not drawable from the atlas */
+        _lm3dCode(e: LmTextEntry): number | undefined {
             var sl = e.slot, a = sl ? e.atlas : null;
-            var code = sl && a && a === this._lmTextAtlas && !sl.freed ? a.code[sl.page] : undefined;
-            if (!sl || typeof code !== 'number') return false;
-            var hh = worldH * 0.5, hw = hh * e.w / e.h;
+            return sl && a && a === this._lmTextAtlas && !sl.freed ? a.code[sl.page] : undefined;
+        },
+        /* #252 section 5: the fit of one printed group (the nick, or the mass under it: half width hw, half
+         * height hh, its centre offY below the ball's) on its ball. A number: its scale k on the ball (the
+         * group is printed), 0 (it is not printed: upright as before) or -1 (it lies wholly on the far
+         * side, handled and left out of the draw). k hysteresis per group (kind 0 the nick st.np, 1 the mass st.mp, 2 a mark st.bp):
+         * one printed last time goes upright under 0.5, an upright one is printed again from 0.56. The ball
+         * radius it is printed on is left in _lm3dR for _lm3dPush. A virus (no orientation) and the ordered pass
+         * (it must composite the label with its own body, before later translucent bodies) stay upright. */
+        _lm3dFit(cell: LmCell, hw: number, hh: number, offY: number, kind: number): number {
+            var st = cell._lm3d, r = cell.size;
+            if (!st || cell.isVirus || st.f !== (this._jellyFrameId || 0) || !(hw > 0 && hh > 0) || !(r > 0)) return 0;
+            r = st.jf === st.f ? st.jr : cell._eatPulseTime ? r * this._lmEatPulseK(cell, Date.now()) : r;
+            if (!(r > 0)) return 0;
+            if (this._lmPxOrdOn) { this._lm3dOn(st, kind, false); return 0; }
             var extentY = hh + Math.abs(offY), extent = Math.sqrt(hw * hw + extentY * extentY);
             var k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh, 0.94 * r / extent);
-            if (!(k >= (st.np ? 0.5 : 0.56))) {
-                st.np = false;
-                return false;
+            if (!(k >= ((kind === 1 ? st.mp : kind === 2 ? st.bp : st.np) ? 0.5 : 0.56))) {
+                this._lm3dOn(st, kind, false);
+                return 0;
             }
-            /* #252 section 5: the print is part of the surface and rolls with it at every angle (no upright
-             * snap): the shader maps it in body space from this orientation, foreshortened towards the rim
-             * and faded softly there. Here only a label wholly on the far side is left out of the draw (the
-             * packed quaternion convention w >= 0, as the shader reconstructs it). */
+            /* the print is part of the surface and rolls with it at every angle (no upright snap): the shader
+             * maps it in body space from the ball's orientation, foreshortened towards the rim and faded
+             * softly there. Here only a group wholly on the far side is left out of the draw (the packed
+             * quaternion convention w >= 0, as the shader reconstructs it). */
             var qx = st.s ? 0 : st.px, qy = st.s ? 0 : st.py, qz = st.s ? 0 : st.pz;
             var qw = Math.sqrt(Math.max(0, 1 - qx * qx - qy * qy - qz * qz));
             var zz = 1 - 2 * (qx * qx + qy * qy);
             var ax = 2 * (qx * qz - qw * qy), ay = 2 * (qy * qz + qw * qx);
             var u = hw * k / r, v = extentY * k / r;
             var depthZ = Math.sqrt(Math.max(0, 1 - u * u - v * v));
-            st.np = true;
-            if (zz * (zz > 0 ? 1 : depthZ) + Math.abs(ax) * u + Math.abs(ay) * v <= 0) return true;
-            var pt = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
+            this._lm3dOn(st, kind, true);
+            if (zz * (zz > 0 ? 1 : depthZ) + Math.abs(ax) * u + Math.abs(ay) * v <= 0) return -1;
+            this._lm3dR = r;
+            return k;
+        },
+        _lm3dOn(st: LmRoll3d, kind: number, on: boolean): void {
+            if (kind === 1) st.mp = on; else if (kind === 2) st.bp = on; else st.np = on;
+        },
+        /* queues one label entry of a printed group (16 floats: the flat label's 11, the ball's orientation and
+         * radius (a_orient) and the label's offset across the ball's centre dx), scaled by the group's k.
+         * px, py: the ball's render point. false: the entry is not in the atlas (nothing queued). */
+        _lm3dPush(e: LmTextEntry, cell: LmCell, px: number, py: number, dx: number, hw: number, hh: number, offY: number, z: number, k: number): boolean {
+            var st = cell._lm3d!, sl = e.slot, code = this._lm3dCode(e);
+            if (!st || !sl || typeof code !== 'number') return false;
             var n = this._lm3dNickN || 0, d = this._lm3dNickData;
-            if (!d || (n + 1) * 15 > d.length) {
-                var g = new Float32Array(Math.max(64, n * 2) * 15);
-                if (d) g.set(d.subarray(0, n * 15));
+            if (!d || (n + 1) * 16 > d.length) {
+                var g = new Float32Array(Math.max(64, n * 2) * 16);
+                if (d) g.set(d.subarray(0, n * 16));
                 d = this._lm3dNickData = g;
             }
-            var o = n * 15;
-            d[o] = pt.x; d[o + 1] = pt.y; d[o + 2] = hw * k; d[o + 3] = hh * k; d[o + 4] = offY * k; d[o + 5] = z;
+            var o = n * 16;
+            d[o] = px; d[o + 1] = py; d[o + 2] = hw * k; d[o + 3] = hh * k; d[o + 4] = offY * k; d[o + 5] = z;
             d[o + 6] = sl.x; d[o + 7] = sl.y; d[o + 8] = e.w; d[o + 9] = e.h; d[o + 10] = e.premul ? -1 - code : code;
-            d[o + 11] = qx; d[o + 12] = qy; d[o + 13] = qz; d[o + 14] = r;
+            d[o + 11] = st.s ? 0 : st.px; d[o + 12] = st.s ? 0 : st.py; d[o + 13] = st.s ? 0 : st.pz; d[o + 14] = this._lm3dR || 0;
+            d[o + 15] = dx * k;
             this._lm3dNickN = n + 1;
             return true;
         },
@@ -378,7 +406,7 @@
                 this._lmPixiTextMiss = true;
                 return;
             }
-            var A = this._lmPxArena(P, 'text3d', 15, { a_quad: [0, 'float32x4'], a_offZ: [16, 'float32x2'], a_rect: [24, 'float32x4'], a_layer: [40, 'float32'], a_orient: [44, 'float32x4'] }, ['a_pos', P.textQuad]);
+            var A = this._lmPxArena(P, 'text3d', 16, { a_quad: [0, 'float32x4'], a_offZ: [16, 'float32x2'], a_rect: [24, 'float32x4'], a_layer: [40, 'float32'], a_orient: [44, 'float32x4'], a_offX: [60, 'float32'] }, ['a_pos', P.textQuad]);
             var D = S.textRun;
             if (!D || D.A !== A) {
                 var st = X.State.for2d();

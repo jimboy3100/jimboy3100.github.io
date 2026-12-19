@@ -744,6 +744,8 @@ interface LmMarkCtx {
     globalAlpha: number; dx: number; dy: number; z: number; filter: string;
     /* check each image (filter, taint) and note a failure in _lmMkFail */
     chk: boolean;
+    /* the cell whose badge is being drawn: printed on its ball in 3D */
+    cell: LmCell | null;
     _sn: number; _sa: number[]; _sf: string[];
     save(): void;
     restore(): void;
@@ -1157,7 +1159,7 @@ interface LmRoll3d {
     fadeGen?: number | undefined;
     /* L3D-R07: the radius of the disc inside the jelly outline (_lm3dJellyPut) and the frame it was
      * measured in (-1: never), and whether the nick was printed on the ball last time (np) */
-    jr: number; jf: number; np: boolean;
+    jr: number; jf: number; np: boolean; mp?: boolean; bp?: boolean;
 }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     /* #222: the 3D Graphics variants and the body mesh's orientation stream */
@@ -1872,7 +1874,7 @@ interface DrawRender {
     _lmRasterImage(src: LmMarkSource): number[] | null;
     _lmMassTexture(cell: LmCell, text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number): LmMassEntry | null;
     /* the mass text drawn from the glyph atlas; false: not drawn (the caller uses _lmMassTexture) */
-    _lmMassGlyphDraw(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, worldX: number, worldY: number, offsetY: number, worldH: number, z: number): boolean;
+    _lmMassGlyphDraw(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, worldX: number, worldY: number, offsetY: number, worldH: number, z: number, cell?: LmCell): boolean;
     _lmMassGlyph(gs: LmMassGlyphSet, c: number, frame: number, combo?: boolean): LmMassGlyph | null;
     _lmMassGlyphs: LmMassGlyphSet | null;
     _lmMassGlyphList: (LmMassGlyph | null)[];
@@ -1887,7 +1889,7 @@ interface DrawRender {
     /* the image or canvas may be drawn into the text canvas (not cross-origin tainted) */
     _lmMkClean(src: LmFxPicture | null | undefined): boolean;
     /* w, h: none = the source's own size */
-    _lmGlMarkQuad(src: LmMarkSource | null | undefined, x: number, y: number, w: number | undefined, h: number | undefined, z: number, alpha: number): boolean;
+    _lmGlMarkQuad(src: LmMarkSource | null | undefined, x: number, y: number, w: number | undefined, h: number | undefined, z: number, alpha: number, cell?: LmCell | null): boolean;
     /* which: 0 FB badge / special effect (+ multibox ring), 1 teammate indicator, 2 chat bubble */
     _lmGlMarks(cell: LmCell, which: 0 | 1 | 2): void;
     /* true: the Expanding Land map deformation is on (c.dx / dy hold the moved centre) */
@@ -2164,7 +2166,11 @@ interface DrawRender {
     _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void;
     _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number, virusContour?: LmJellyPacked | null): void;
     /* the nick printed on its ball (render-pixi-text.js) */
-    _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean;
+    _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number, mass?: boolean): boolean;
+    _lm3dCode(e: LmTextEntry): number | undefined;
+    _lm3dFit(cell: LmCell, hw: number, hh: number, offY: number, kind: number): number;
+    _lm3dOn(st: LmRoll3d, kind: number, on: boolean): void;
+    _lm3dPush(e: LmTextEntry, cell: LmCell, px: number, py: number, dx: number, hw: number, hh: number, offY: number, z: number, k: number): boolean;
     _lm3dNickFlush(P: LmPixiCellState): void;
     _lmVariantLink(gl: WebGL2RenderingContext, S: LmGlLinkSet, progs: LmPixiWorldProgram[]): boolean;
     _lmVariantUnlink(S: LmGlLinkSet, gl: WebGL2RenderingContext): void;
@@ -2177,7 +2183,7 @@ interface DrawRender {
     /* #252: whether the frame drawn 3D was ordered (L3D-I01), the frame whose food was lit (L3D-I02), the seed scratch */
     _lm3dDrawnOrd?: boolean; _lm3dFoodF?: number; _lm3dShownF?: number; _lm3dU?: number[]; _lm3dWs?: string; _lm3dWk?: number;
     /* the orientation arrays (body instances, jelly fill vertices) and the queued nicks */
-    _lm3dCO?: Float32Array; _lm3dJO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array;
+    _lm3dCO?: Float32Array; _lm3dJO?: Float32Array; _lm3dNickN?: number; _lm3dR?: number; _lm3dNickData?: Float32Array;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
     _lmPixiBindBanks(res: Record<string, unknown>, a: LmTextAtlas, P: LmPixiTextState): void;
     _lmPixiTextBeginOnce?(): boolean;

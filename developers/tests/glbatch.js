@@ -9410,9 +9410,9 @@ function legend3dChecks(check) {
     move(nc, 1, 10, 0);
     R._lm3dNickN = 0;
     const n1 = R._lm3dNick(ent(100, 20, true), nc, 2, 30, 0.4);
-    const d1 = Array.from(R._lm3dNickData.slice(0, 15)).map((v) => Math.round(v * 1e6) / 1e6);
+    const d1 = Array.from(R._lm3dNickData.slice(0, 16)).map((v) => Math.round(v * 1e6) / 1e6);
     const n2 = R._lm3dNick(ent(150, 20, true), nc, 2, 30, 0.4);
-    const k2 = 86 / 112.5, d2 = R._lm3dNickData.slice(15, 30);
+    const k2 = 86 / 112.5, d2 = R._lm3dNickData.slice(16, 32);
     const n3 = R._lm3dNick(ent(400, 20, true), nc, 2, 30, 0.4), n4 = R._lm3dNick(ent(100, 20, false), nc, 2, 30, 0.4);
     frame();
     const n5 = R._lm3dNick(ent(100, 20, true), nc, 2, 30, 0.4);
@@ -9437,19 +9437,19 @@ function legend3dChecks(check) {
     jelly(nj, diamond(1), 100);
     R._lm3dNickN = 0;
     const jr = 100 / Math.SQRT2, kj = 0.86 * jr / 75;
-    const j1 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4), dj = R._lm3dNickData.slice(0, 15);
+    const j1 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4), dj = R._lm3dNickData.slice(0, 16);
     move(nj, 1, 10, 0);
     jelly(nj, diamond(0.4), 100);
     const j2 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4);
     /* (the next frame drawn by the classic body mesh: the cell's own radius again) */
     move(nj, 1, 10, 0);
-    const j3 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4), dj3 = R._lm3dNickData.slice(15, 30);
+    const j3 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4), dj3 = R._lm3dNickData.slice(16, 32);
     const pc = mk(16, 100);
     R._lm3dRoll(pc);
     upright(pc);
     move(pc, 1, 10, 0);
     pc._eatPulseTime = Date.now();
-    const pp1 = R._lm3dNick(ent(100, 20, true), pc, 2, 30, 0.4), dp = R._lm3dNickData.slice(30, 45);
+    const pp1 = R._lm3dNick(ent(100, 20, true), pc, 2, 30, 0.4), dp = R._lm3dNickData.slice(32, 48);
     pc._eatPulseTime = 0;
     /* hysteresis: a 216-wide nick fits at k 0.53 on a radius 100 ball */
     const hc = mk(17, 100);
@@ -9492,13 +9492,49 @@ function legend3dChecks(check) {
         setQ(0.3, 0, 0);
         const t1 = testNick(), o1 = R._lm3dNickData.slice(11, 14);
         setQ(0, 0.6, 0.2);
-        const t2 = testNick(), o2 = R._lm3dNickData.slice(26, 29);
+        const t2 = testNick(), o2 = R._lm3dNickData.slice(27, 30);
         setQ(0, 0, 1);
-        const t3 = testNick(), o3 = R._lm3dNickData.slice(41, 44);
+        const t3 = testNick(), o3 = R._lm3dNickData.slice(43, 46);
         setQ(0, Math.SQRT1_2, 0);
         const t4 = testNick();
         const follows = Math.abs(o1[0] - 0.3) < 1e-6 && Math.abs(o2[1] - 0.6) < 1e-6 && Math.abs(o2[2] - 0.2) < 1e-6 && o3[2] === 1;
         check('#252 section 5: the nickname rolls with the ball with no upright snap: any orientation is queued with the ball\'s own turn (upside down, grazing), a wholly far-side label is handled but not drawn, the ordered pass and an extreme offset keep the upright label', readable && back && backDrawn && upsideDown && edge && !ordered && !displaced && R._lm3dNickN === 4 && t1 && t2 && t3 && t4 && follows, JSON.stringify({ readable, back, backDrawn, upsideDown, edge, ordered, displaced, queued: R._lm3dNickN, t: [t1, t2, t3, t4], o1, o2, o3 }));
+    }
+    /* #252 section 5: the mass and the marks printed on the ball roll with it, as the nick does: the same orientation and the
+     * same instanced queue, a glyph offset across the ball, and a fit and hysteresis of their own */
+    {
+        const mc = mk(253, 100);
+        R._lm3dRoll(mc);
+        const st = mc._lm3d;
+        const setQ = (x, y, z) => { st.px = x; st.py = y; st.pz = z; st.s = false; st.np = false; st.mp = false; st.bp = false; };
+        R._lm3dNickN = 0;
+        setQ(0, 0, 0);
+        const kMass = R._lm3dFit(mc, 40, 15, 40, 1);
+        const pushed = R._lm3dPush(ent(20, 20, true), mc, 5, 6, -12, 10, 15, 40, 0.4, kMass), dm = R._lm3dNickData.slice(0, 16);
+        setQ(0.3, 0.1, 0);
+        const rolled = R._lm3dFit(mc, 40, 15, 40, 1) > 0 && R._lm3dPush(ent(20, 20, true), mc, 5, 6, 0, 10, 15, 40, 0.4, 1);
+        const dr2 = R._lm3dNickData.slice(16, 32);
+        setQ(0, 1, 0);
+        const far = R._lm3dFit(mc, 40, 15, 40, 1);
+        setQ(0, 0, 0);
+        R._lmPxOrdOn = true;
+        const ordered = R._lm3dFit(mc, 40, 15, 40, 1);
+        R._lmPxOrdOn = false;
+        const notAtlas = R._lm3dPush(ent(20, 20, false), mc, 0, 0, 0, 10, 15, 40, 0.4, 1);
+        const vir = mk(254, 100);
+        vir.isVirus = true;
+        R._lm3dRoll(vir);
+        const virus = R._lm3dFit(vir, 40, 15, 40, 1);
+        const whole = R._lm3dNick(ent(100, 20, true), mc, 40, 30, 0.4, true);
+        /* the mass keeps its own hysteresis: a 216 wide group fits at k 0.53 */
+        const hc = mk(255, 100);
+        R._lm3dRoll(hc);
+        upright(hc);
+        move(hc, 1, 10, 0);
+        const mA = R._lm3dFit(hc, 162, 10, 0, 1), nA = R._lm3dFit(hc, 162, 10, 0, 0), mB = R._lm3dFit(hc, 50, 10, 0, 1), mC = R._lm3dFit(hc, 162, 10, 0, 1), nC = R._lm3dFit(hc, 162, 10, 0, 0);
+        check('#252 section 5: the mass and a mark are printed on the ball with the nick\'s orientation and radius (a glyph carries its offset across the ball and keeps the ball\'s own turn at any angle), a far-side group is handled but not drawn, the ordered pass, a virus and an entry outside the atlas stay upright, and the fit hysteresis is kept per group', kMass > 0 && kMass <= 1 && pushed && dm[0] === 5 && dm[1] === 6 && Math.abs(dm[15] + 12 * kMass) < 1e-5 && Math.abs(dm[2] - 10 * kMass) < 1e-5 && dm[14] === 100 &&
+            rolled && Math.abs(dr2[11] - 0.3) < 1e-6 && Math.abs(dr2[12] - 0.1) < 1e-6 && dr2[15] === 0 && far === -1 && ordered === 0 && !notAtlas && virus === 0 && whole &&
+            mA === 0 && nA === 0 && mB > 0 && mC > 0 && nC === 0, JSON.stringify({ kMass, pushed, dm, rolled, dr2, far, ordered, notAtlas, virus, whole, h: [mA, nA, mB, mC, nC] }));
     }
     /* #252 3D-02: a jelly virus's fill carries -w and its spike height, count and pixel radius and phase */
     {

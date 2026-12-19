@@ -4818,8 +4818,8 @@
          * instance or vertex in a stream of its own (P.cellOri, the fill's ori), no extra draw per
          * cell, no full-screen pass. Each ball rolls by the drawn (interpolated) displacement of its
          * cell (_lm3dRoll: angle = distance / radius); the nick is printed on the ball and rolls with
-         * it (_lm3dNick, the 3D label program on the label atlas), mass and every other label and
-         * mark stay upright. The requested setting and what is drawn are kept apart: a frame the mode
+         * it (_lm3dNick, the 3D label program on the label atlas), and so do the mass under it and the FB friend badge
+         * (_lm3dFit, _lm3dPush: one instanced draw); a virus's labels, floating marks and other labels stay upright. The requested setting and what is drawn are kept apart: a frame the mode
          * cannot draw (not PixiJS WebGL2, programs still linking or not linked, no packed bodies) is
          * drawn classic as a whole and lm3dState tells why (ordered frames draw 3D when bodies pack); the setting is never changed by it.
          * Off: one read of the setting per cell scene, no state, no orientation written or uploaded. */
