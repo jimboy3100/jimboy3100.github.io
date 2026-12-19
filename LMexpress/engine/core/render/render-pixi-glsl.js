@@ -712,8 +712,19 @@
                     vec3 c = -q;
                     return n + 2.0 * cross(c, cross(c, n) + w * n);
                 }
+                // #252: the cell's own colour marbled in body space (p, the material point), so the pattern rolls with the ball
+                // at any size: a domain-warped sine marbling and one soft band, low contrast, in lighter and darker shades of albedo.
+                vec3 lm3dMarble(vec3 albedo, vec3 p) {
+                    vec3 w = p * 2.6;
+                    w += 0.85 * sin(w.yzx * 1.7 + vec3(1.3, 2.1, 0.4));
+                    float m = 0.5 * sin(w.x * 2.1 + w.y * 1.3) + 0.5 * sin(w.z * 2.4 - w.x * 0.9);
+                    float band = smoothstep(0.35, 0.9, sin(dot(p, vec3(0.62, -0.48, 0.62)) * 4.2 + 0.7 * m));
+                    float t = 0.16 * m - 0.11 * band;
+                    return clamp(albedo * (1.0 + t) + vec3(0.025 * max(t, 0.0)), 0.0, 1.0);
+                }
                 // #252: dielectric gel on a reconstructed sphere. Relief, not painted stripes.
                 vec3 lm3dPlainMaterial(vec3 albedo, vec3 p, vec3 q, vec3 geometricN, float radiusPx) {
+                    albedo = lm3dMarble(albedo, p);
                     const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
                     const vec3 V = vec3(0.0, 0.0, -1.0);
                     const vec3 H = vec3(-0.2032, -0.2780, -0.9388);

@@ -8323,6 +8323,9 @@ function legend3dChecks(check) {
         [C3.fs, J3.fillFs].every(src => src.includes('smoothstep(14.0, 38.0, radiusPx)') &&
             src.includes('vec3 relief = lm3dToMaterial(-q,tangent);') && src.includes('float D = a2 /') && src.includes('float fr = 0.04 + 0.96*pow(1.0-nv,5.0);') && !src.includes('float flow = sin(8.0 * p.x')) &&
         [C0.fs, J0.fillFs].every(src => !src.includes('lm3dPlainMaterial')));
+    check('#252 plain cells: body-space marbling of the cell colour is part of the one plain material at every size, uses no camera, derivative or random input, and runs before the lighting', [C3.fs, J3.fillFs].every(src => cnt(src, 'vec3 lm3dMarble(vec3 albedo, vec3 p)') === 1 && cnt(src, 'albedo = lm3dMarble(albedo, p);') === 1 &&
+        src.indexOf('albedo = lm3dMarble(albedo, p);') < src.indexOf('vec3 lin = albedo*albedo;')) &&
+        (() => { const m = C3.fs.slice(C3.fs.indexOf('vec3 lm3dMarble('), C3.fs.indexOf('vec3 lm3dPlainMaterial(')); return !/dFdx|dFdy|fract\(|radiusPx|time|u_/.test(m); })());
     check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs', cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 5 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
         cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 3 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
         cnt(F3.fs, 'lm3dShade(') === 2 && F0.vs === F3.vs &&
@@ -8476,6 +8479,29 @@ function legend3dChecks(check) {
         flags['_lm3dDrawnF'] = beforeDraw;
         flags['_lm3dShownF'] = beforeShown;
         check('#252 removed skin turn: only the last presented life, frozen through shrink; rejected after context or id change', unshown && admitted && unchanged && contextRejected && lifeRejected);
+    }
+    {
+        // #252: a plain (unskinned, unnamed) cell's orientation stream changes with its displacement and stops with it
+        const c = mk(190077, 60);
+        const o = new Float32Array(8);
+        frame();
+        R._lm3dPut4(o, 0, c, true, false);
+        const at = () => Array.from(o.slice(0, 4)).join();
+        const t0 = at();
+        move(c, 1, 12, 0);
+        R._lm3dPut4(o, 0, c, true, false);
+        const t1 = at();
+        move(c, 1, 12, 5);
+        R._lm3dPut4(o, 0, c, true, false);
+        const t2 = at();
+        move(c, 1, 0, 0);
+        R._lm3dPut4(o, 0, c, true, false);
+        const t3 = at();
+        frame();
+        c.x += 5000;
+        R._lm3dRoll(c);
+        R._lm3dPut4(o, 0, c, true, false);
+        check('#252 plain cells roll: the written orientation changes every frame the cell moves, is still when it is still, and w is 1 (a ball)', t0 !== t1 && t1 !== t2 && t2 === t3 && o[3] === 1 && at().split(',').slice(0, 3).every(v => Number.isFinite(+v)), [t0, t1, t2, t3].join(' | '));
     }
     // A real live fan writes the same material quaternion as a circular body.
     // The removed painter must retain that turn, not reuse its obsolete polygon.
