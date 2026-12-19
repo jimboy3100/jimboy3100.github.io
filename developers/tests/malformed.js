@@ -6094,7 +6094,9 @@ async function lz4WasmSame() {
     const init = L._lmLz4WasmInit;
     if (!g._lz4wasm && !g._lz4wasmLoading && typeof init === 'function')
         init.call(L);
-    for (let i = 0; i < 400 && !g._lz4wasm; i++)
+    /* wait on the decoder itself against a deadline: a fixed count of 5 ms sleeps was a 2 s guess that a busy machine can exceed
+     * while the WASM compiles (it takes a few ms alone); 30 s still ends a decoder that never loads */
+    for (const end = Date.now() + 30000; Date.now() < end && !g._lz4wasm;)
         await new Promise((r) => setTimeout(r, 5));
     if (!g._lz4wasm) {
         check('LAT-06: the LZ4 WASM decoder is ready in Node', false);
