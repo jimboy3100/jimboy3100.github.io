@@ -10942,6 +10942,16 @@ if (groups.on()) {
         s.fn('MultiTokenReady')(u4);
         const dNotKept = u4.sent.join() === 'jwt.d' && !(byId('g:d') || {}).unit;
         const okR14 = cNotSent && dNotKept;
+        /* B10: the popup's answer comes after P1 logged out (no main provider to match) or its token was not sent:
+         * the unit that waited plays as a guest (its wait is over), it is not left connected with no spawn */
+        const sOut = scene([acc('a', 1)], null, { context: '', accessTokenGPlus: 'jwt.z', accessTokenGPlusAt: Date.now() });
+        const uOut = sOut.unit(3, -1);
+        sOut.fn('MultiTokenReady')(uOut);
+        const sNo = scene([acc('a', 1)], null, { context: 'google', accessToken: 'jwt.main', accessTokenFB: 'fb.t', accessTokenFBAt: Date.now() });
+        const uNo = sNo.unit(3, -1);
+        uNo.sendFbToken = function () { };
+        sNo.fn('MultiTokenReady')(uNo);
+        check('B10 MultiTokenReady: an answer with no token to send (P1 logged out meanwhile, or the send refused) ends as a guest spawn, never a connected unit with no spawn', uOut.sent.length === 0 && uOut.spawned.join() === 'hello' && uNo.sent.length === 0 && uNo.spawned.join() === 'hello', JSON.stringify({ out: uOut.spawned, no: uNo.spawned }));
         /* R15: P6's Automatic refresh of E runs; the profile is given Guest meanwhile: E is not sent, the socket
          * decides again; P7's popup answer arrives after its profile was given an account: decided again, nothing sent */
         let gis = null;
