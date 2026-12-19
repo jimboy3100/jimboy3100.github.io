@@ -7370,9 +7370,9 @@ function removedBodyChecks(check) {
         ready3d = false;
         const flat = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
         ready3d = true;
-        fxMs['reducedMotion'] = true;
+        fxCtx['_lmOsReduceMotion'] = true;
         const still = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
-        fxMs['reducedMotion'] = false;
+        fxCtx['_lmOsReduceMotion'] = false;
         fxMs['deathParticles'] = false;
         const noFx = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
         fxMs['deathParticles'] = true;
@@ -7396,9 +7396,9 @@ function removedBodyChecks(check) {
             ready3d = false;
             const s2 = splash(flatD, 5000);
             ready3d = true;
-            fxMs['reducedMotion'] = true;
+            fxCtx['_lmOsReduceMotion'] = true;
             const s3 = splash(copy(), 5000);
-            fxMs['reducedMotion'] = false;
+            fxCtx['_lmOsReduceMotion'] = false;
             const s4 = splash(rings[0], 5000);
             const before = fxCtx['_deathParticles'].length;
             check('#252 virus pop droplet landing: the droplet becomes a short floor splash ring where it came down, in its own pool entry (no growth, the 300 cap holds); none in Classic, with reduced motion, or for a ring; one splash only', s1 && !s2 && !s3 && !s4 && Math.abs(lands['x'] - (x0 + vx * dur / 1000)) < 1e-9 && Math.abs(lands['y'] - (y0 + vy * dur / 1000)) < 1e-9 &&
@@ -7749,7 +7749,7 @@ function removedBodyChecks(check) {
                 resetFrame();
                 const lmT = lm;
                 lmT['time'] = 100000;
-                mp['reducedMotion'] = reduced;
+                foldCtx['_lmOsReduceMotion'] = reduced;
                 const v = shrinkV;
                 v['_lmEaten'] = eaten;
                 v['_lmEatenT'] = eaten ? 100000 - ago : undefined;
@@ -7759,7 +7759,7 @@ function removedBodyChecks(check) {
                 const o = lf?.virusVolumetric?.u.uniforms['u_virusSpikesSize'];
                 v['_lmEaten'] = false;
                 v['_lmEatenT'] = undefined;
-                mp['reducedMotion'] = false;
+                foldCtx['_lmOsReduceMotion'] = false;
                 return o;
             };
             const s0 = spike(true, 0), s60 = spike(true, 60), s120 = spike(true, 120), sNo = spike(false, 60), sRm = spike(true, 60, true);
@@ -10074,13 +10074,13 @@ function legend3dChecks(check) {
                 gate.push(c._lm3dAnK === 0 && c._eatPulseTime === 0);
             }
             anReady = true;
-            anSettings['reducedMotion'] = true;
+            anCtx['_lmOsReduceMotion'] = true;
             {
                 const c = anMk();
                 anStart(c, 3, 0.05);
                 gate.push(c._lm3dAnK === 0);
             }
-            anSettings['reducedMotion'] = false;
+            anCtx['_lmOsReduceMotion'] = false;
             anSettings['eatPulse'] = false;
             {
                 const c = anMk();
@@ -10120,9 +10120,15 @@ function legend3dChecks(check) {
                 const mq = stQ(mg2, mg2._lm3dAnT), mqe = stQ(mg2, mg2._lm3dAnT + 561);
                 const stretchQ = q0 === 1 && qm > 0.2 && qm < 0.3 && qe === 0 && mq > 0.8 && mq < 1 && mqe === 0 && stQ(mg0, mg0._lm3dAnT) === 0 && stQ(sn, sn._lm3dAnT) === 0 &&
                     Math.abs(mg2._lm3dAnDx - 0.6) < 1e-9 && Math.abs(mg2._lm3dAnDy - 0.8) < 1e-9;
-                anSettings['reducedMotion'] = true;
+                anCtx['_lmOsReduceMotion'] = true;
                 const stRm = stQ(sp2, sp2._lm3dAnT) === 0;
+                anCtx['_lmOsReduceMotion'] = false;
+                // the LM reducedMotion setting (default true) does not switch the #252 effects off: only the OS preference does
+                anSettings['reducedMotion'] = true;
+                const stSetting = stQ(sp2, sp2._lm3dAnT + 160) > 0.2;
+                const swSetting = anK(sn, sn._lm3dAnT + 130) > 0;
                 anSettings['reducedMotion'] = false;
+                check('#252 motion rule: with the LM reducedMotion setting on and the OS reduce-motion preference off, the stretch and the swallow/eat animation are still non-identity; the OS preference alone turns them off', stSetting && swSetting && stRm, JSON.stringify({ stSetting, swSetting, stRm }));
                 // the packed instance: the real packer, decoded as the vertex stage does
                 sb['_lm3dStretchQ'] = anCtx['_lm3dStretchQ'];
                 sb['_LM3D_STRETCH_MAX'] = stMax;
@@ -10225,9 +10231,9 @@ function legend3dChecks(check) {
                     const mo = new Float32Array(4);
                     R._lm3dPut4(mo, 0, sp, true, false);
                     const mIdx = Math.floor(Math.floor(mo[3] * 0.25) / 16);
-                    anSettings['reducedMotion'] = true;
+                    anCtx['_lmOsReduceMotion'] = true;
                     const rmQ = tq(tc, tc._lm3dAnT + 10);
-                    anSettings['reducedMotion'] = false;
+                    anCtx['_lmOsReduceMotion'] = false;
                     const tearShader = vs3.includes('v_tear = vec3(lm3dAx, lm3dTf * lm3dLv);') && fs3.includes('if (v_tear.z > 3.5 && v_orient.w > 0.5') && vs0.indexOf('v_tear') < 0 && fs3.indexOf('v_tear') > 0;
                     check('#252 section 8: split tear seam: the split piece (kind 2) packs a flag (2048) with its launch axis and level, a merge does not; the seam is a thin dark line along that axis, shown while the stretch level is 4 or more (about 150 ms, fading), none with reduced motion, in the 3D program only; reuses the split animation state', sIdx === 128 && mIdx < 128 && lvAt(0) === 15 && lvAt(150) >= 4 && lvAt(175) < 4 && rmQ === 0 && tearShader, JSON.stringify({ sIdx, mIdx, l0: lvAt(0), l150: lvAt(150), l175: lvAt(175), rmQ, tearShader }));
                     // #252 section 8: per-piece wobble after a split (a phase from the cell id on the split animation) and floor dust
@@ -10242,24 +10248,28 @@ function legend3dChecks(check) {
                         if (Math.abs(wb(id, 0) - wb(0, 0)) > 1e-9)
                             wbZero = false;
                     const wbSame = wb(11, 500) === wb(11, 500);
-                    anSettings['reducedMotion'] = true;
+                    anCtx['_lmOsReduceMotion'] = true;
                     const wbRm = wb(11, 500);
+                    anCtx['_lmOsReduceMotion'] = false;
+                    anSettings['reducedMotion'] = true;
+                    const wbSetting = wb(11, 500) !== wb(0, 0) || wb(12, 500) !== wb(0, 0);
                     anSettings['reducedMotion'] = false;
+                    check('#252 motion rule: the per-piece wobble stays non-identity with the LM reducedMotion setting on and the OS preference off', wbSetting, JSON.stringify({ wbSetting }));
                     check('#252 section 8: per-piece split wobble: after the launch (320 ms) each piece wobbles once, damped, to about 760 ms with a phase from its id, so two pieces differ and the same id repeats; starts at the launch value, stays within the eat pulse reach (never above 1.07), none with reduced motion; the stretch and tear seam still end with the launch', wbDiff > 0.004 && wbMax <= 1.07 && wbZero && wbSame && wbRm === 0 && tq(tc, tc._lm3dAnT + 400) === 0 && anK(tc, tc._lm3dAnT + 761) === 0, JSON.stringify({ wbDiff, wbMax, wbZero, wbSame, wbRm }));
                     const dustFn = anCtx['_spawnFloorDust'];
                     const dpool = anCtx['_deathParticles'];
                     anSettings['deathParticles'] = true;
-                    anSettings['reducedMotion'] = false;
+                    anCtx['_lmOsReduceMotion'] = false;
                     dpool.length = 0;
                     dustFn(0, 0, 60, 5);
                     const dN = dpool.length, dAll = dpool.every((q) => q.dust === 1 && q.duration < 1000);
                     dpool.length = 0;
                     dustFn(0, 0, 20, 5);
                     const dSmall = dpool.length;
-                    anSettings['reducedMotion'] = true;
+                    anCtx['_lmOsReduceMotion'] = true;
                     dustFn(0, 0, 60, 5);
                     const dRm = dpool.length;
-                    anSettings['reducedMotion'] = false;
+                    anCtx['_lmOsReduceMotion'] = false;
                     anSettings['deathParticles'] = false;
                     dustFn(0, 0, 60, 5);
                     const dOff = dpool.length;
@@ -10310,11 +10320,11 @@ function legend3dChecks(check) {
                     dr._jellyFrameId++;
                     R._lm3dRoll(jc);
                     const lv0 = R._lm3dStretchSet(jc, jc._lm3d);
-                    anSettings['reducedMotion'] = true;
+                    anCtx['_lmOsReduceMotion'] = true;
                     jc._lm3dAnK = 3;
                     jc._lm3dAnT = Date.now();
                     const lvRm = R._lm3dStretchSet(jc, jc._lm3d);
-                    anSettings['reducedMotion'] = false;
+                    anCtx['_lmOsReduceMotion'] = false;
                     jc._lm3dAnK = 0;
                     const jsrc = String(R['_lmJellyPack']);
                     const jgate = /if \(_l3o && !cell\.isVirus && !cell\.isEjected\) \{\s*var _jSt = this\._lm3dRoll\(cell\);\s*if \(this\._lm3dStretchSet\(cell, _jSt\) > 0\)\s*points = this\._lm3dJellyStretch\(cell, points, _jSt\);/.test(jsrc);
@@ -10329,9 +10339,9 @@ function legend3dChecks(check) {
                     const fk = (eaten, ago, reduced = false) => {
                         fv._lmEaten = eaten;
                         fv['_lmEatenT'] = eaten ? 100000 - ago : undefined;
-                        anSettings['reducedMotion'] = reduced;
+                        anCtx['_lmOsReduceMotion'] = reduced;
                         const v = R._lm3dJellyBeatK(fv);
-                        anSettings['reducedMotion'] = false;
+                        anCtx['_lmOsReduceMotion'] = false;
                         return v;
                     };
                     const f0 = fk(true, 0), f60 = fk(true, 60), f120 = fk(true, 120), fNo = fk(false, 60), fRm = fk(true, 60, true);
@@ -10369,10 +10379,10 @@ function legend3dChecks(check) {
                 const fedW = vw(mom), fedMf = mom._lm3d.mf;
                 const normW = vw(nrm), normK = kOf(nrm);
                 const jW = vw(mom, true);
-                anSettings['reducedMotion'] = true;
+                anCtx['_lmOsReduceMotion'] = true;
                 vw(mom);
                 const rmW = vw(mom);
-                anSettings['reducedMotion'] = false;
+                anCtx['_lmOsReduceMotion'] = false;
                 R._lm3dOnF = 0;
                 const offK = kOf(mom);
                 R._lm3dOnF = dr._glSkinFrame;
