@@ -2253,7 +2253,7 @@ if (groups.on()) {
         const cornerKf = String((created[0]?.kfs[1] || {})['transform'] || '');
         const noOriginAnim = created.every(a => a.kfs.every(kf => !('transformOrigin' in kf)));
         const additiveOk = created.every(a => a.opts['composite'] === 'add');
-        const boundedProjectionOk = cornerKf === 'translate(-4px,-4px) perspective(4000px) rotateY(-10deg) rotateX(10deg)';
+        const boundedProjectionOk = cornerKf === 'translate(-4px,-4px) perspective(900px) rotateY(-10deg) rotateX(10deg) scale(0.94)';
         /* Throttled <50ms move waits in rAF until interval elapses, then viewport center (500,500) -> neutral rotateY(0deg) rotateX(0deg) */
         nowMs = 1016;
         moveFn({ clientX: 500, clientY: 500 });
@@ -2264,7 +2264,7 @@ if (groups.on()) {
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
             f(); });
         const centerKf = String((created[1]?.kfs[1] || {})['transform'] || '');
-        const centerNeutralOk = centerKf === 'translate(0px,0px) perspective(4000px) rotateY(0deg) rotateX(0deg)';
+        const centerNeutralOk = centerKf === 'translate(0px,0px) perspective(900px) rotateY(0deg) rotateX(0deg) scale(1)';
         /* Bottom-right (1200,1200 clamped) -> ry=+10deg, rx=-10deg; non-finite move ignored */
         nowMs = 1120;
         moveFn({ clientX: NaN, clientY: NaN });
@@ -2272,31 +2272,37 @@ if (groups.on()) {
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
             f(); });
         const brKf = String((created[2]?.kfs[1] || {})['transform'] || '');
-        const clampedSymOk = brKf === 'translate(4px,4px) perspective(4000px) rotateY(10deg) rotateX(-10deg)';
-        /* #320 visibility: project the panel corners (origin at the anchored corner, depth 0) for every pointer corner.
-         * Each must move by a few pixels (rotation plus 4 px parallax) and never magnify beyond about 2.5%
-         * (5% for an extreme 700 px tall panel). */
-        const project = (w, h, ox, oy, ryDeg, rxDeg) => {
-            const ry = ryDeg * Math.PI / 180, rx = rxDeg * Math.PI / 180, P = 4000;
+        const clampedSymOk = brKf === 'translate(4px,4px) perspective(900px) rotateY(10deg) rotateX(-10deg) scale(0.94)';
+        /* #320 visibility: parse the transform string and project a 300x200 panel's corners (origin at an anchored
+         * corner/edge, depth 0) at max tilt for every pointer corner. The receding side must shrink by >= 10%
+         * (visible trapezoid), the near side must not magnify by more than 4%, and zero tilt must be the identity. */
+        const parseTilt = (t) => {
+            const m = /translate\(([-\d.]+)px,([-\d.]+)px\) perspective\(([\d.]+)px\) rotateY\(([-\d.]+)deg\) rotateX\(([-\d.]+)deg\) scale\(([\d.]+)\)/.exec(t);
+            return m ? m.slice(1).map(Number) : null;
+        };
+        const project = (w, h, ox, oy, t) => {
+            const [tx, ty, P, ryDeg, rxDeg, sc] = parseTilt(t);
+            const ry = ryDeg * Math.PI / 180, rx = rxDeg * Math.PI / 180;
             return [[0, 0], [w, 0], [0, h], [w, h]].map(([px, py]) => {
-                const x = px - ox, y = py - oy;
+                const x = (px - ox) * sc, y = (py - oy) * sc;
                 const x1 = x * Math.cos(ry), z1 = -x * Math.sin(ry);
                 const y2 = y * Math.cos(rx), z2 = z1 + y * Math.sin(rx);
                 const k = P / (P - z2);
-                return [x1 * k + ox - px + ryDeg / 10 * 4, y2 * k + oy - py - rxDeg / 10 * 4, k];
+                return [x1 * k + ox - px + tx, y2 * k + oy - py + ty, k * sc];
             });
         };
-        let visibleOk = true, boundedMagOk = true;
-        for (const [w, h, ox, oy] of [[200, 330, 200, 0], [200, 700, 200, 0], [200, 200, 0, 200], [180, 90, 0, 0], [300, 40, 150, 20]]) {
-            for (const [sy, sx] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-                const pts = project(w, h, ox, oy, 10 * sy, 10 * sx);
-                const maxMove = Math.max(...pts.map(q => Math.hypot(q[0], q[1])));
-                if (maxMove < 3 || maxMove > Math.max(w, h) * 0.2)
-                    visibleOk = false;
-                if (Math.max(...pts.map(q => q[2])) > (h > 600 ? 1.05 : 1.025))
-                    boundedMagOk = false;
+        const maxKf = [cornerKf, brKf, 'translate(4px,-4px) perspective(900px) rotateY(10deg) rotateX(10deg) scale(0.94)', 'translate(-4px,4px) perspective(900px) rotateY(-10deg) rotateX(-10deg) scale(0.94)'];
+        let recedeMin = 9, nearMax = 0;
+        for (const kf of maxKf)
+            for (const [ox, oy] of [[0, 0], [300, 0], [0, 200], [300, 200], [150, 0]]) {
+                for (const q of project(300, 200, ox, oy, kf)) {
+                    recedeMin = Math.min(recedeMin, q[2]);
+                    nearMax = Math.max(nearMax, q[2]);
+                }
             }
-        }
+        const skewVisibleOk = recedeMin <= 0.9 && nearMax <= 1.04;
+        const identityOk = project(300, 200, 0, 0, centerKf).every(q => Math.abs(q[0]) < 1e-9 && Math.abs(q[1]) < 1e-9 && Math.abs(q[2] - 1) < 1e-12);
+        const visibleOk = skewVisibleOk, boundedMagOk = identityOk;
         /* _lmHudWithoutTilt suspends active effect.target during callback (including nested calls once) and restores on exit */
         targetLog.length = 0;
         const withoutTilt = vApp['_lmHudWithoutTilt'];
@@ -2349,7 +2355,7 @@ if (groups.on()) {
         vApp['setTweenMaxEffect']();
         created.forEach(a => { if (a.onfinish && a !== stopAnim)
             a.onfinish(); });
-        check('#264 LoAF + #302 HUD tilt: passive listener, preserves origin, symmetric [-10,10]deg, bounded per-panel perspective, visible but non-magnifying, throttles <50ms, suspends for layout reads, cancels cleanly', passiveOk && noOriginAnim && additiveOk && boundedProjectionOk && visibleOk && boundedMagOk && throttledOk && centerNeutralOk && clampedSymOk && withoutTiltOk && addedOk && replacementOk && reuseOk && onlyTiltedStopped && staleSafeOk && animCancelled >= 5, { passiveOk, noOriginAnim, additiveOk, cornerKf, boundedProjectionOk, visibleOk, boundedMagOk, throttledOk, centerKf, centerNeutralOk, brKf, clampedSymOk, withoutTiltOk, addedOk, replacementOk, reuseOk, onlyTiltedStopped, staleSafeOk, animCreated, animCancelled });
+        check('#264 LoAF + #302 HUD tilt: passive listener, preserves origin, symmetric [-10,10]deg, bounded per-panel perspective, visible but non-magnifying, throttles <50ms, suspends for layout reads, cancels cleanly', passiveOk && noOriginAnim && additiveOk && boundedProjectionOk && visibleOk && boundedMagOk && throttledOk && centerNeutralOk && clampedSymOk && withoutTiltOk && addedOk && replacementOk && reuseOk && onlyTiltedStopped && staleSafeOk && animCancelled >= 5, JSON.stringify({ recedeMin, nearMax, identityOk, cornerKf, passiveOk, noOriginAnim, additiveOk, boundedProjectionOk, visibleOk, boundedMagOk, throttledOk, centerKf, centerNeutralOk, brKf, clampedSymOk, withoutTiltOk, addedOk, replacementOk, reuseOk, onlyTiltedStopped, staleSafeOk, animCreated, animCancelled }));
     }
 }
 // ── #226 Settings in six categories: every section in exactly one, every setting row once, the moved rows where the
