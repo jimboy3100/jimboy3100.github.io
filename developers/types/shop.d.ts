@@ -13,6 +13,8 @@
 /* lmT's vars (languages/lm-i18n.js): an array of positional values or an object of named ones,
  * passed on as they are */
 type LmShopI18nVars = unknown;
+/** The account, connection and config state a purchase confirmation was opened under (shop-config-validation.js). */
+interface LmShopConfirmSnap { uid: string; encodedUid: string; authGen: number; connSeq: number; cfg: unknown; dest: string; ver: string }
 type LmShopTranslate = (key: string, vars?: LmShopI18nVars) => string;
 
 /* getShopTheme() (shop/shop-theme.js): the effective LM theme's 12 colour slots */
@@ -312,6 +314,7 @@ interface LmShop {
     /* shop-config-validation.js: purchases only for the verified live/matched config's IAP bundles */
     _lmShopShowsLiveConfig?: () => boolean;
     _lmShopLiveConfigOk?: () => boolean;
+    _lmShopConfirmSnap?: () => LmShopConfirmSnap;
     _lmIAPBundleMap?: (config: LmGameConfiguration | null | undefined) => Record<string, string> | null;
     _lmRememberLiveIAPs?: (config: LmGameConfiguration | null | undefined) => void;
     _lmPurchaseAllowedForShownConfig?: (purchaseId: string) => boolean;

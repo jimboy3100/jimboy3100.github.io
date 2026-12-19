@@ -25,18 +25,6 @@
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
-    /** @returns {{ uid: string, encodedUid: string, authGen: number, connSeq: number, cfg: unknown, dest: string, ver: string }} */
-    function _captureSkinConfirmSnap() {
-        return {
-            uid: typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '',
-            encodedUid: String(window.agarioEncodedUID || ''),
-            authGen: window.master && typeof window.master.authGeneration === 'number' ? window.master.authGeneration : 0,
-            connSeq: window.legendmod && typeof window.legendmod._connectSeq === 'number' ? window.legendmod._connectSeq : 0,
-            cfg: window.GameConfiguration,
-            dest: String(window.MiniclipConfigDestination || ''),
-            ver: String(window.agarversion || '')
-        };
-    }
     /* ───── buySkin ───── */
     /** @param {string | null | undefined} productId @returns {boolean} true: the confirmation is open */
     function buySkin(productId) {
@@ -71,7 +59,7 @@
             toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return false;
         }
-        var confirmSnap = _captureSkinConfirmSnap();
+        var confirmSnap = LM.shop._lmShopConfirmSnap();
         var skinData = (LM.shop && typeof LM.shop.findSkinInConfig === 'function')
             ? LM.shop.findSkinInConfig(productId)
             : null;
@@ -401,7 +389,7 @@
      *
      * It uses the correlated soft-purchase handler added in Part 1.
      */
-    /** @param {string} productId @param {LmSkinPurchaseInfo | null | undefined} purchaseInfo @param {{ uid: string, encodedUid: string, authGen: number, connSeq: number, cfg: unknown, dest: string, ver: string }=} [confirmSnap] @returns {boolean} true: the purchase was sent */
+    /** @param {string} productId @param {LmSkinPurchaseInfo | null | undefined} purchaseInfo @param {LmShopConfirmSnap=} [confirmSnap] @returns {boolean} true: the purchase was sent */
     function _executeSkinPurchase(productId, purchaseInfo, confirmSnap) {
         if (!purchaseInfo ||
             !purchaseInfo.purchasable ||
@@ -426,7 +414,7 @@
             return false;
         }
         if (confirmSnap) {
-            var nowSnap = _captureSkinConfirmSnap();
+            var nowSnap = LM.shop._lmShopConfirmSnap();
             if (nowSnap.uid !== confirmSnap.uid ||
                 nowSnap.encodedUid !== confirmSnap.encodedUid ||
                 nowSnap.authGen !== confirmSnap.authGen ||

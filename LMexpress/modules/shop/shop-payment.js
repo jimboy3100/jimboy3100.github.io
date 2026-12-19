@@ -797,16 +797,7 @@
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return;
         }
-        var dealSnap = {
-            uid: typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '',
-            encodedUid: String(window.agarioEncodedUID || ''),
-            authGen: window.master && typeof window.master.authGeneration === 'number' ? window.master.authGeneration : 0,
-            connSeq: window.legendmod && typeof window.legendmod._connectSeq === 'number' ? window.legendmod._connectSeq : 0,
-            cfg: window.GameConfiguration,
-            dest: String(window.MiniclipConfigDestination || ''),
-            ver: String(window.agarversion || ''),
-            hasTable: initDeal.hasTable
-        };
+        var dealSnap = Object.assign(LM.shop._lmShopConfirmSnap(), { hasTable: initDeal.hasTable });
         var title = purchaseId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
         var priceText = (currencyType || '').indexOf('dna') !== -1
             ? _lmsdT('lmx.sd.dnaN', [cost.toLocaleString()]) + ' \uD83E\uDDEC'
@@ -828,15 +819,10 @@
                 toastr && toastr.info(lmShopMsg('shop', 'lmx.ui.purchasePending'));
                 return;
             }
-            var nowUid = typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '';
-            var nowEnc = String(window.agarioEncodedUID || '');
-            var nowAuth = window.master && typeof window.master.authGeneration === 'number' ? window.master.authGeneration : 0;
-            var nowConn = window.legendmod && typeof window.legendmod._connectSeq === 'number' ? window.legendmod._connectSeq : 0;
-            var nowDest = String(window.MiniclipConfigDestination || '');
-            var nowVer = String(window.agarversion || '');
-            if (nowUid !== dealSnap.uid || nowEnc !== dealSnap.encodedUid || nowAuth !== dealSnap.authGen ||
-                nowConn !== dealSnap.connSeq || window.GameConfiguration !== dealSnap.cfg ||
-                nowDest !== dealSnap.dest || nowVer !== dealSnap.ver) {
+            var nowSnap = LM.shop._lmShopConfirmSnap();
+            if (nowSnap.uid !== dealSnap.uid || nowSnap.encodedUid !== dealSnap.encodedUid || nowSnap.authGen !== dealSnap.authGen ||
+                nowSnap.connSeq !== dealSnap.connSeq || nowSnap.cfg !== dealSnap.cfg ||
+                nowSnap.dest !== dealSnap.dest || nowSnap.ver !== dealSnap.ver) {
                 toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
                 return;
             }

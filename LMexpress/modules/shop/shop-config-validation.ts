@@ -173,6 +173,20 @@
         return true;
     }
 
+    /* the account/connection/config state a purchase confirmation was opened under; the confirm click compares a fresh one,
+     * so a login, reconnect or config change in between cancels it (shop-buy-skin.js, shop-payment.js) */
+    function _lmShopConfirmSnap(): LmShopConfirmSnap {
+        return {
+            uid: typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '',
+            encodedUid: String(window.agarioEncodedUID || ''),
+            authGen: window.master && typeof window.master.authGeneration === 'number' ? window.master.authGeneration : 0,
+            connSeq: window.legendmod && typeof window.legendmod._connectSeq === 'number' ? window.legendmod._connectSeq : 0,
+            cfg: window.GameConfiguration,
+            dest: String(window.MiniclipConfigDestination || ''),
+            ver: String(window.agarversion || '')
+        };
+    }
+
     /* ---- Register on namespace ---- */
     LM.shop._lmTagConfigProvenance         = _lmTagConfigProvenance;
     LM.shop._lmGetConfigProvenance         = _lmGetConfigProvenance;
@@ -182,6 +196,7 @@
     LM.shop._lmCanAdoptExternalGameConfig  = _lmCanAdoptExternalGameConfig;
     LM.shop._lmShopShowsLiveConfig         = _lmShopShowsLiveConfig;
     LM.shop._lmShopLiveConfigOk            = _lmShopLiveConfigOk;
+    LM.shop._lmShopConfirmSnap             = _lmShopConfirmSnap;
     LM.shop._lmIAPBundleMap                = _lmIAPBundleMap;
     LM.shop._lmRememberLiveIAPs            = _lmRememberLiveIAPs;
     LM.shop._lmPurchaseAllowedForShownConfig = _lmPurchaseAllowedForShownConfig;
