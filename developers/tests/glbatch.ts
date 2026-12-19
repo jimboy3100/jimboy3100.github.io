@@ -6991,6 +6991,51 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
         ok3 && packed && spawn && tiny && stale && foodOnly && emptyReady && aborted && off && batch.n === 1,
         JSON.stringify({ ok3, packed, spawn, tiny, stale, foodOnly, emptyReady, aborted, off, n: batch.n }));
     {
+        // Arena wall contact shadow (#252 section 8): real _lmArena3dContact on a recording context.
+        const contact = (R as unknown as { _lmArena3dContact: (c: object, l: number, t: number, r: number, b: number, w: number, d: number, round: boolean, a: number) => void })._lmArena3dContact;
+        const rec = (withWave: boolean) => {
+            const log: string[] = [], waves: number[][] = [];
+            const g = () => ({ addColorStop: (o: number, c: string) => { log.push('stop' + o + c); } });
+            const c: Record<string, unknown> = { beginPath: () => log.push('begin'), moveTo: () => log.push('m'), lineTo: () => log.push('l'), closePath: () => log.push('z'),
+                fill: () => log.push('fill'), arc: () => log.push('arc'), createLinearGradient: () => { log.push('lin'); return g(); }, createRadialGradient: () => { log.push('rad'); return g(); } };
+            if (withWave) c['_lmWaveStroke'] = (...a: unknown[]) => { waves.push(a.filter((v): v is number => typeof v === 'number')); log.push('wave'); };
+            return { c, log, waves };
+        };
+        const rect = rec(false); contact.call(R, rect.c, -1000, -1000, 1000, 1000, 20, 30, false, 1);
+        const wave = rec(true); contact.call(R, wave.c, -1000, -1000, 1000, 1000, 20, 30, true, 1);
+        const flat = rec(false); contact.call(R, flat.c, -1000, -1000, 1000, 1000, 20, 30, true, 1);
+        const none = rec(true); contact.call(R, none.c, -1000, -1000, 1000, 1000, 20, 30, false, 0);
+        const w = wave.waves[0] || [];
+        check('#252 wall contact shadow: a rectangular wall gets four gradient quads, a round one one annulus of the existing batch (or one radial fill) fading inward from the edge, nothing at zero alpha',
+            rect.log.filter((x) => x === 'fill').length === 4 && rect.log.filter((x) => x === 'lin').length === 4 &&
+            wave.log.join() === 'wave' && w.length === 6 && w[4]! < w[5]! && w[5]! >= 1000 && w[5]! - w[4]! > 20 &&
+            flat.log.includes('rad') && flat.log.filter((x) => x === 'fill').length === 1 && none.log.length === 0,
+            JSON.stringify({ rect: rect.log.length, wave: wave.log, w, flat: flat.log, none: none.log }));
+    }
+    {
+        // Virus pop blow-up (#252 section 8): the real _spawnVirusPopBurst of render-pixi-deathfx.js, run in its own script scope.
+        const fxCtx: Record<string, unknown> = { window: null, document: {}, defaultmapsettings: { deathParticles: true, graphics3d: true, reducedMotion: false }, Date, Math, Array, Object, Number, String, Boolean, requestAnimationFrame: () => 0 };
+        fxCtx['window'] = fxCtx;
+        vm.createContext(fxCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-deathfx.js'), 'utf8'), fxCtx);
+        const fxMs = fxCtx['defaultmapsettings'] as Record<string, unknown>;
+        const parts = fxCtx['_deathParticles'] as Array<{ x: number; y: number; vx: number; vy: number; r: number; color: string; duration: number }>;
+        const pop = fxCtx['_spawnVirusPopBurst'] as (x: number, y: number, size: number, color: string, seed: number) => void;
+        const run = (f: () => void): typeof parts => { parts.length = 0; f(); return parts.slice(); };
+        const on = run(() => pop(100, 200, 150, '#ff3030', 7));
+        fxMs['graphics3d'] = false; const flat = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
+        fxMs['graphics3d'] = true; fxMs['reducedMotion'] = true; const still = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
+        fxMs['reducedMotion'] = false; fxMs['deathParticles'] = false; const noFx = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
+        fxMs['deathParticles'] = true; const tinyPop = run(() => pop(100, 200, 20, '#ff3030', 7)).length;
+        const capped = run(() => { for (let i = 0; i < 60; i++) pop(0, 0, 150, '#ff3030', i); }).length;
+        const outward = on.every((p) => (p.x - 100) * p.vx + (p.y - 200) * p.vy > 0 && p.color === '#ff3030' && p.duration <= 500);
+        const vol = on.reduce((a, p) => a + p.r * p.r * p.r, 0) / (150 * 150 * 150);
+        const dirs = new Set(on.map((p) => Math.round(Math.atan2(p.vy, p.vx) * 100))).size;
+        check('#252 virus pop blow-up: 8 droplets of the cell colour leave along distinct split directions from the surface, short-lived, under 2% of the sphere volume; none in Classic 3D-off, reduced motion, death particles off, tiny cells; pool capped at 300',
+            on.length === 8 && outward && vol < 0.02 && dirs === 8 && flat === 0 && still === 0 && noFx === 0 && tinyPop === 0 && capped === 300,
+            JSON.stringify({ n: on.length, outward, vol, dirs, flat, still, noFx, tinyPop, capped }));
+    }
+    {
         // End-to-end planner -> painter volumetric removed virus (L3D-R23/R24/R25/R26):
         // real planner look driven through real painter methods without artificial dual-look injection.
         const ds = { ...defaults.defaultSettings, cellShadowColor: '#00000059', cellShadowBlur: 18, cellShadowOffsetX: 13, cellShadowOffsetY: -7,

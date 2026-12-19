@@ -621,6 +621,38 @@ function _spawnDeathBurst(wx, wy, victimSize, victimColor, keepColour) {
         _deathParticles.splice(0, _deathParticles.length - 300);
     }
 }
+/* #252 section 8: a cell that pops a virus (the real eat of a virus) blows up as a sphere in Legend 3D. The eat pulse is
+ * its short overpressure bulge (8% at most, existing). The pop pieces are the real split cells at their real positions:
+ * the burst draws only a ring of small droplets of the cell's colour that leave along the pieces' directions and fade
+ * (the existing death particles, same pool, cap and draw), so no ball is drawn twice. */
+var _VIRUS_POP_COUNT = 8;
+var _VIRUS_POP_DURATION = 420;
+function _spawnVirusPopBurst(wx, wy, eaterSize, eaterColor, seed) {
+    if (defaultmapsettings.reducedMotion || !defaultmapsettings.deathParticles || !defaultmapsettings.graphics3d)
+        return;
+    if (!(eaterSize > 36) || !Number.isFinite(wx) || !Number.isFinite(wy))
+        return;
+    var col = eaterColor || '#808080';
+    var base = ((seed >>> 0) % 997) / 997 * Math.PI * 2;
+    var speed = 260 + eaterSize * 2;
+    var now = Date.now();
+    for (var i = 0; i < _VIRUS_POP_COUNT; i++) {
+        var angle = base + i * (Math.PI * 2 / _VIRUS_POP_COUNT);
+        var ca = Math.cos(angle), sa = Math.sin(angle), k = 0.8 + 0.4 * (((i * 5) % _VIRUS_POP_COUNT) / _VIRUS_POP_COUNT);
+        _deathParticles.push({
+            x: wx + ca * eaterSize * 0.7,
+            y: wy + sa * eaterSize * 0.7,
+            vx: ca * speed * k,
+            vy: sa * speed * k,
+            r: eaterSize * 0.1 * k,
+            color: col,
+            born: now,
+            duration: _VIRUS_POP_DURATION
+        });
+    }
+    if (_deathParticles.length > 300)
+        _deathParticles.splice(0, _deathParticles.length - 300);
+}
 /** Cancels any active Expanding Land death cinematic, screen shake, overlay frame and UI lock (#186 MB-R05). */
 function lmClearElDeathEffects() {
     var hadVisual = !!(_elDeathVisual && _elDeathVisual.active);

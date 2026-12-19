@@ -2989,6 +2989,7 @@ interface DrawRender {
     _lmWorldProjection(pitch: number): LmWorldProjection | null;
     _lmArena3dBorder(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean, projection?: LmWorldProjection): void;
     _lmArena3dRaisedWall(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, lip: number, depth: number, rgba: readonly number[], round: boolean, projection: LmWorldProjection): void;
+    _lmArena3dContact(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, width: number, depth: number, round: boolean, alpha: number): void;
     _lmArena3dDanger(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, l: number, t: number, r: number, b: number, color: string): void;
     drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
     drawVirusesRange(t: CanvasRenderingContext2D, e: LmCell[], i?: boolean): void;

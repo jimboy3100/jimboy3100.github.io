@@ -721,6 +721,9 @@
             }
 
 
+            /* a virus popped by a cell: the eater's blow-up droplets (Legend 3D only, #252) */
+            if (victimID.isVirus && eaterID && !eaterID.isVirus) _spawnVirusPopBurst(eaterID.x, eaterID.y, eaterID.size, eaterID.color || '', eaterRawID);
+
             /*
              * ----------------------------------------------------
              * 2. EATER PULSE

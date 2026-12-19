@@ -121,6 +121,7 @@
             try {
                 const alpha = ctx.globalAlpha;
                 ctx.shadowBlur = 0;
+                this._lmArena3dContact(ctx, l, t, r, b, width, depth, round, alpha * rgba[3]);
                 // Lighting changes material RGB, never theme opacity.
                 const shade = (band, light) => {
                     const k = band === 0 ? 0.78 - 0.28 * light : band === 1 ? 0.98 : 0.50 + 0.32 * light;
@@ -193,6 +194,52 @@
             finally {
                 ctx.restore();
             }
+        },
+        /* #252 section 8: where the wall meets the floor. A soft dark contact line (ambient occlusion) on the arena floor
+         * just inside the playable edge, wider on the walls the shared light (from the upper left) shades the floor behind
+         * (top and left) and short on the others. Drawn before the wall slab and the border, which cover its outer edge;
+         * the playable edge itself is untouched. A round wall is one gradient annulus of the existing batch (centre shifted
+         * along the light), a rectangular one four mitered gradient quads. */
+        _lmArena3dContact(ctx, l, t, r, b, width, depth, round, alpha) {
+            const ao = depth * 0.8, shift = Math.min(ao * 0.3, width * 0.25), a = Math.min(1, alpha) * 0.34;
+            if (!(ao > 0 && a > 0))
+                return;
+            const dark = 'rgba(0,0,0,' + a + ')', clear = 'rgba(0,0,0,0)';
+            if (round) {
+                const radius = (r - l) / 2, cx = (l + r) / 2 + shift * 0.6, cy = (t + b) / 2 + shift * 0.8;
+                const px = ctx;
+                if (typeof px._lmWaveStroke === 'function') {
+                    const inner = radius - ao, outer = radius + shift;
+                    px._lmWaveStroke(cx, cy, (inner + outer) / 2, outer - inner, inner, outer, [0, 0, 0, 0], [0, 0, 0, a]);
+                    return;
+                }
+                const g = ctx.createRadialGradient(cx, cy, radius - ao, cx, cy, radius + shift);
+                g.addColorStop(0, clear);
+                g.addColorStop(1, dark);
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius + shift, 0, Math.PI * 2);
+                ctx.arc(cx, cy, radius - ao, 0, Math.PI * 2, true);
+                ctx.fill();
+                return;
+            }
+            const wT = ao * 1.25, wL = ao * 1.25, wB = ao * 0.5, wR = ao * 0.5;
+            const strip = (x0, y0, x1, y1, nx, ny, w, qx, qy) => {
+                const g = ctx.createLinearGradient(x0, y0, x1 + nx * w, y1 + ny * w);
+                g.addColorStop(0, dark);
+                g.addColorStop(1, clear);
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.moveTo(qx[0], qy[0]);
+                for (let i = 1; i < 4; i++)
+                    ctx.lineTo(qx[i], qy[i]);
+                ctx.closePath();
+                ctx.fill();
+            };
+            strip(l, t, l, t, 0, 1, wT, [l, r, r - wR, l + wL], [t, t, t + wT, t + wT]);
+            strip(r, t, r, t, -1, 0, wR, [r, r, r - wR, r - wR], [t, b, b - wB, t + wT]);
+            strip(l, b, l, b, 0, -1, wB, [r, l, l + wL, r - wR], [b, b, b - wB, b - wB]);
+            strip(l, t, l, t, 1, 0, wL, [l, l, l + wL, l + wL], [b, t, t + wT, b - wB]);
         },
         /* #252 experimental extruded wall via the existing convex-fill adapter.
          * Ordinary gameplay supplies no projection. Emit visible vertical faces and cap. */
