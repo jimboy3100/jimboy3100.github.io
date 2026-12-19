@@ -1,0 +1,35 @@
+# /etc/systemd/system/lm-mcp.service
+[Unit]
+Description=Legend Mod MCP server (#324, 127.0.0.1:63070 behind api.legendmod.ml/mcp)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lm-mcp
+Group=lm-mcp
+WorkingDirectory=/opt/lm-mcp
+Environment=HOME=/opt/lm-mcp LM_MCP_REPO=/opt/lm-mcp/repo LM_MCP_BIND=127.0.0.1:63070 LM_MCP_HOSTS=api.legendmod.ml,localhost,127.0.0.1 LM_MCP_REFRESH_SECS=300
+ExecStart=/opt/lm-mcp/bin/lm-mcp
+Restart=on-failure
+RestartSec=5
+MemoryMax=200M
+CPUQuota=50%
+TasksMax=64
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/lm-mcp/repo
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
