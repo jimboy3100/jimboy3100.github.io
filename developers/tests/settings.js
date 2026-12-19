@@ -5880,6 +5880,10 @@ if (groups.on()) {
     const giPlan = gi.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot()," + J(giInput) + ")");
     check('#301 gameplay import plan is read-only and refuses invalid and unconverted keys', giSeeded && !!giPlan && physical.getItem('lmStore') === giBeforeBytes &&
         ['fpsLimit', 'renderBackend', 'futureImportChoice', 'settingsAutoSync', 'profileNumber'].every(k => giPlan.refused.includes(k)));
+    const giOld = gi.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot(),{volVideo:0.5,multiKeepMoving:false,mbFreeze:false})");
+    check('#301 gameplay import folds the old volVideo, multiKeepMoving and mbFreeze into their current choices', !!giOld && !giOld.refused.length &&
+        !giOld.explicit.some((k) => /volVideo|multiKeepMoving|mbFreeze/.test(k)) && !/volVideo|multiKeepMoving|mbFreeze/.test(giOld.text) &&
+        JSON.parse(giOld.text)['mbInactive'] === 'stay' && typeof JSON.parse(giOld.text)['videoSkinSoundLevel'] === 'number');
     const giCommit = gi.run("lmSyncV2ImportGameplay(" + J(giInput) + ")");
     const giAfter = gi.snap(), gib = settings(giAfter);
     check('#301 gameplay import commits supported choices and exact canonical revisions together', !!giCommit && gib['customSkins'] === false && gib['virMassType'] === 2 && gib['virMassShots'] === true &&
