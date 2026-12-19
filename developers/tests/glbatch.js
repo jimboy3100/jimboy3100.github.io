@@ -8475,7 +8475,7 @@ function legend3dChecks(check) {
         update() { }
     }
     const sb = {
-        legendmod: LM, drawRender: dr, defaultmapsettings: ms, defaultSettings: { textAlpha: 1 }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
+        legendmod: LM, drawRender: dr, defaultmapsettings: ms, defaultSettings: { textAlpha: 1 }, _lmDlVirus: null, _virusSwallowFold: () => 1, LM_DL_VIRUS_A: 0.55,
         lmSessionType: () => 'spectate', console: { warn: () => { } }, _EAT_PULSE_DURATION: 150, _EAT_PULSE_MAGNITUDE: 0.08,
         _lmMergeDescriptors: (t, s2) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)),
         PIXI: { Shader: Shader, GlProgram: Prog, UniformGroup: UniformGroup }
@@ -10132,6 +10132,66 @@ function legend3dChecks(check) {
                     vs3.includes('if (lm3dSc > 0.5 && isVirus < 0.5) {') && vs3.includes('lm3dAn = floor(lm3dSc / 16.0) * 0.02454369;') && Math.abs(0.02454369 - Math.PI / 128) < 1e-8 &&
                     vs3.includes('* (1.0 - ' + stMax + ' * lm3dLv / 15.0);') && vs0.indexOf('lm3dSc') < 0 && 1 + 0.08 >= 1;
                 check('#252 section 6: directional stretch: a launch (own split piece) along its travel and a merge toward its partner, packed above the ball w (axis step, level), unpacked in the vertex stage; the body keeps its length along the axis and narrows across it by at most 0.3 (inside the quad and every culling bound), the nick and the ground shadow follow the narrower side; none for reduced motion, jelly, no event or 3D off; Classic vertex stage unchanged', stretchQ && stRm && packed && shader, JSON.stringify({ stretchQ, stRm, packed, shader, plain: plain.w, d1, sq1, d2, jelly: oj[3] }));
+                // #252 section 6 on Jelly/Liquid: the same launch/merge stretch squeezes the perimeter on the CPU (the real functions, one real stretch state)
+                {
+                    const jc = mk(8810, 100);
+                    jc.points = [0, 1, 2, 3, 4, 5].map(i => ({ x: jc.x + 100 * Math.cos(i), y: jc.y + 100 * Math.sin(i), rl: 100 }));
+                    const jp = new Float64Array(18);
+                    jc.points.forEach((pt, i) => { jp[i * 3] = pt.x; jp[i * 3 + 1] = pt.y; jp[i * 3 + 2] = pt.rl; });
+                    const jcopy = Array.from(jp);
+                    jc._lm3dAnK = 3;
+                    jc._lm3dAnT = Date.now();
+                    jc._lm3dAnDx = 1;
+                    jc._lm3dAnDy = 0;
+                    dr._jellyFrameId++;
+                    const jst = R._lm3dRoll(jc);
+                    const lvJ = R._lm3dStretchSet(jc, jst), sqJ = jst.sq;
+                    const sjp = R._lm3dJellyStretch(jc, jp, jst);
+                    let along = true, across = true;
+                    for (let i = 0; i < 6; i++) {
+                        const x = jp[i * 3] - jc.x, y = jp[i * 3 + 1] - jc.y;
+                        if (Math.abs(sjp[i * 3] - jc.x - x) > 1e-9 || Math.abs(sjp[i * 3 + 1] - jc.y - y * sqJ) > 1e-9 || sjp[i * 3 + 2] !== 100) {
+                            along = false;
+                        }
+                        across = across && Math.abs(sjp[i * 3 + 1] - jc.y) <= Math.abs(y) + 1e-9;
+                    }
+                    const jw = new Float32Array(4);
+                    R._lm3dPut4(jw, 0, jc, true, false, true);
+                    const jd = new Float32Array(5 * 11);
+                    [[.5, .5], [.9, .5], [.5, .95], [.1, .5], [.5, .15]].forEach((v, j) => { jd[j * 11 + 2] = v[0]; jd[j * 11 + 3] = v[1]; });
+                    const jo = new Float32Array(20);
+                    R._lm3dJellyPut(jo, 0, 0, 5, jc, true, false, jd, 11, 100);
+                    jc._lm3dAnK = 0;
+                    dr._jellyFrameId++;
+                    R._lm3dRoll(jc);
+                    const lv0 = R._lm3dStretchSet(jc, jc._lm3d);
+                    anSettings['reducedMotion'] = true;
+                    jc._lm3dAnK = 3;
+                    jc._lm3dAnT = Date.now();
+                    const lvRm = R._lm3dStretchSet(jc, jc._lm3d);
+                    anSettings['reducedMotion'] = false;
+                    jc._lm3dAnK = 0;
+                    const jsrc = String(R['_lmJellyPack']);
+                    const jgate = /if \(_l3o && !cell\.isVirus && !cell\.isEjected\) \{\s*var _jSt = this\._lm3dRoll\(cell\);\s*if \(this\._lm3dStretchSet\(cell, _jSt\) > 0\)\s*points = this\._lm3dJellyStretch\(cell, points, _jSt\);/.test(jsrc);
+                    check('#252 directional stretch on Jelly/Liquid: the launch or merge level squeezes the perimeter across its axis (kept along it) in the pulse scratch by the same cross-axis scale the ground shadow and nick follow; the packed w keeps 1 + 1 / s and the anti steps of 32 (no stretch bits), cell.points untouched, none with no event or reduced motion, only in a 3D frame', lvJ >= 13 && sqJ < 1 && sqJ >= 1 - stMax - 1e-9 && along && across && jw[3] === 1 && jo[7] > 1 && jo[7] < 22 && lv0 === 0 && jc._lm3d.sq === 1 && lvRm === 0 && jcopy.every((v, i) => jp[i] === v) && jgate, JSON.stringify({ lvJ, sqJ, along, across, w: jw[3], jo7: jo[7], lv0, lvRm, jgate }));
+                }
+                // #252 section 8 on Jelly/Liquid viruses: an eaten virus folds its spikes in over the 120 ms glide as the instance path does
+                {
+                    anCtx['window'] = { legendmod: { time: 100000 } };
+                    sb['_virusSwallowFold'] = anCtx['_virusSwallowFold'];
+                    const fv = mk(8811, 200);
+                    fv.isVirus = true;
+                    const fk = (eaten, ago, reduced = false) => {
+                        fv._lmEaten = eaten;
+                        fv['_lmEatenT'] = eaten ? 100000 - ago : undefined;
+                        anSettings['reducedMotion'] = reduced;
+                        const v = R._lm3dJellyBeatK(fv);
+                        anSettings['reducedMotion'] = false;
+                        return v;
+                    };
+                    const f0 = fk(true, 0), f60 = fk(true, 60), f120 = fk(true, 120), fNo = fk(false, 60), fRm = fk(true, 60, true);
+                    check('#252 virus swallow on Jelly/Liquid: an eaten jelly virus folds its spike height (the factor of the packed z and of the projected contour) in 120 ms from the eat, as the instance path; a virus not eaten and reduced motion keep it', f0 === 1 && f60 > 0 && f60 < 0.9 && f120 === 0 && fNo === 1 && fRm === 1, JSON.stringify({ f0, f60, f120, fNo, fRm }));
+                }
                 // the mother virus
                 const lmx = LM, oldMode = lmx['gameMode'];
                 const mom = mk(8802, 300);

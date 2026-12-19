@@ -4446,22 +4446,33 @@
             o[k] = st.px;
             o[k + 1] = st.py;
             o[k + 2] = st.pz;
-            var w = 1 + LM3D_CRACK_W * (st.ak || 0), q = 0;
-            st.sq = 1;
-            /* #252 section 6: a launch or merge stretch (a body of the instance stream only), packed above the
-             * w of the ball: + 4 * (axis step * 16 + level 1 .. 15), the cell program's vertex stage unpacks it */
-            if (cell._lm3dAnK && !jelly) q = _lm3dStretchQ(cell, Date.now());
-            if (q > 0.01) {
-                var ax = cell._lm3dAnK === 3 ? cell._lm3dAnDx : st.sx || 0, ay = cell._lm3dAnK === 3 ? cell._lm3dAnDy : st.sy || 0;
-                var lv = Math.round(q * 15);
-                if (lv > 0 && (ax !== 0 || ay !== 0)) {
-                    var ang = Math.atan2(ay, ax);
-                    if (ang < 0) ang += Math.PI;
-                    w += 4 * ((Math.round(ang / Math.PI * 128) & 127) * 16 + lv);
-                    st.sq = 1 - _LM3D_STRETCH_MAX * lv / 15;
-                }
+            var w = 1 + LM3D_CRACK_W * (st.ak || 0);
+            /* #252 section 6: a launch or merge stretch, packed above the w of the ball: + 4 * (axis step * 16 + level 1 .. 15),
+             * the cell program's vertex stage unpacks it. A jelly body does not pack it (its perimeter is squeezed on the CPU,
+             * _lm3dJellyStretch, which called _lm3dStretchSet before its fill) */
+            if (!jelly) {
+                var lv = this._lm3dStretchSet(cell, st);
+                if (lv > 0) w += 4 * ((st.sa! & 127) * 16 + lv);
             }
             o[k + 3] = w;
+        },
+        /* #252 section 6: the directional stretch of a lit body this frame, in st.sq (the cross-axis scale, 1: none), st.sa (the
+         * axis step, 0 .. 127 of a half turn) and st.sax / st.say (that axis); returns its level 0 .. 15 (0: none). The axis is
+         * the body's own travel (a split launch) or the partner's direction (a merge). Reduced motion gives none (_lm3dStretchQ) */
+        _lm3dStretchSet(cell: LmCell, st: LmRoll3d): number {
+            st.sq = 1;
+            if (!cell._lm3dAnK) return 0;
+            var q = _lm3dStretchQ(cell, Date.now());
+            if (!(q > 0.01)) return 0;
+            var ax = cell._lm3dAnK === 3 ? cell._lm3dAnDx : st.sx || 0, ay = cell._lm3dAnK === 3 ? cell._lm3dAnDy : st.sy || 0;
+            var lv = Math.round(q * 15);
+            if (lv <= 0 || (ax === 0 && ay === 0)) return 0;
+            var ang = Math.atan2(ay, ax);
+            if (ang < 0) ang += Math.PI;
+            st.sa = Math.round(ang / Math.PI * 128) & 127;
+            st.sax = Math.cos(st.sa * Math.PI / 128); st.say = Math.sin(st.sa * Math.PI / 128);
+            st.sq = 1 - _LM3D_STRETCH_MAX * lv / 15;
+            return lv;
         },
         /* the cross-axis scale of the stretch a 3D body has this frame (1: none), for what is drawn around it */
         _lm3dSqK(cell: LmCell): number {

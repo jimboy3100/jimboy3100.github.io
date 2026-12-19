@@ -575,6 +575,22 @@ ${add(`                    if (lm3dVir) {
             }
             return s;
         },
+        /* #252 section 6: the directional stretch of a jelly body (a launch or merge, _lm3dStretchSet): its perimeter points kept along the axis
+         * and narrowed across it by the level's cross-axis scale st.sq, about the centre, in the pulse's scratch array (the same shape the
+         * cell program gives an instance body; in place when points is that scratch). Render only, nothing of the cell is written. */
+        _lm3dJellyStretch(cell, points, st) {
+            var n = cell.points.length, out = this._lm3dJellyPulseXY;
+            if (!out || out.length < n * 3)
+                out = this._lm3dJellyPulseXY = new Float64Array(Math.max(n * 3, 384));
+            var cx = cell.x, cy = cell.y, ax = st.sax, ay = st.say, sq = st.sq;
+            for (var i = 0; i < n; i++) {
+                var j = i * 3, x = points[j] - cx, y = points[j + 1] - cy, l = x * ax + y * ay;
+                out[j] = cx + ax * l + (x - ax * l) * sq;
+                out[j + 1] = cy + ay * l + (y - ay * l) * sq;
+                out[j + 2] = points[j + 2];
+            }
+            return out;
+        },
         /* #252 section 6: a 3D frame's body animation (spawn, split, merge, eat) of a jelly body: its perimeter points scaled by the
          * pulse factor k about the centre, in one scratch array (point i at 3 * i as _lmJellyPacked; the third slot is kept).
          * Render only: Cell.points, its packed cache and the physics are never touched, so the membrane stays as stable. */
@@ -591,10 +607,11 @@ ${add(`                    if (lm3dVir) {
             }
             return out;
         },
-        /* #252 section 6: the spike height factor of a mother virus's beat on a jelly body (1 + 0.25 * beat as the cell program's; 1 for any other) */
+        /* #252 section 6: the spike height factor of a mother virus's beat on a jelly body (1 + 0.25 * beat as the cell program's; 1 for any other),
+         * times the swallow fold of an eaten virus (_virusSwallowFold: its spikes ease in over the eat glide, as on the instance path) */
         _lm3dJellyBeatK(cell) {
             var st = cell._lm3d;
-            return st && st.mz !== undefined && st.f === (this._jellyFrameId || 0) ? 1 + 0.25 * (st.mb || 0) : 1;
+            return (st && st.mz !== undefined && st.f === (this._jellyFrameId || 0) ? 1 + 0.25 * (st.mb || 0) : 1) * _virusSwallowFold(cell);
         },
         /* #252: sample the same sphere/cone radial exterior as lm3dVirusConeRim at the
          * existing Jelly perimeter's directions. Use one scratch array (points followed by
@@ -1857,6 +1874,12 @@ ${add(`                    if (lm3dVir) {
                         if (!nativeVideo)
                             textureRadius *= _jPk;
                     }
+                }
+                /* the launch or merge stretch of a lit ball (a squeezed perimeter, the sphere follows it as a dented membrane) */
+                if (_l3o && !cell.isVirus && !cell.isEjected) {
+                    var _jSt = this._lm3dRoll(cell);
+                    if (this._lm3dStretchSet(cell, _jSt) > 0)
+                        points = this._lm3dJellyStretch(cell, points, _jSt);
                 }
                 // Only the active 3D variant projects this render-only perimeter. All subsequent
                 // virus bands consume the exact same points (including the shifted glow).
