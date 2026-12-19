@@ -8959,9 +8959,19 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         setQ(0, Math.SQRT1_2, 0); const edge = testNick();
         setQ(0, 0, 0); R._lmPxOrdOn = true; const ordered = testNick(); R._lmPxOrdOn = false;
         const displaced = R._lm3dNick(ent(100, 20, true), rd, 200, 30, 0.4);
-        check('#252 readable nickname admission: facing upright fits; back, upside down, grazing angle, ordered transparency and extreme offset keep the upright label',
-            readable && !back && !upsideDown && !edge && !ordered && !displaced && R._lm3dNickN === 1,
-            JSON.stringify({ readable, back, upsideDown, edge, ordered, displaced, queued: R._lm3dNickN }));
+        const q0 = R._lm3dNickN;
+        setQ(0, 1, 0); const backDrawn = R._lm3dNickN === q0;
+        /* section 5: the print follows the orientation at every angle (no upright snap): the queued orientation is the ball's own,
+         * a turn is passed on unchanged, and only a label wholly on the far side is left out of the draw (handled, not upright) */
+        R._lm3dNickN = 0;
+        setQ(0.3, 0, 0); const t1 = testNick(), o1 = R._lm3dNickData!.slice(11, 14);
+        setQ(0, 0.6, 0.2); const t2 = testNick(), o2 = R._lm3dNickData!.slice(26, 29);
+        setQ(0, 0, 1); const t3 = testNick(), o3 = R._lm3dNickData!.slice(41, 44);
+        setQ(0, Math.SQRT1_2, 0); const t4 = testNick();
+        const follows = Math.abs(o1[0]! - 0.3) < 1e-6 && Math.abs(o2[1]! - 0.6) < 1e-6 && Math.abs(o2[2]! - 0.2) < 1e-6 && o3[2] === 1;
+        check('#252 section 5: the nickname rolls with the ball with no upright snap: any orientation is queued with the ball\'s own turn (upside down, grazing), a wholly far-side label is handled but not drawn, the ordered pass and an extreme offset keep the upright label',
+            readable && back && backDrawn && upsideDown && edge && !ordered && !displaced && R._lm3dNickN === 4 && t1 && t2 && t3 && t4 && follows,
+            JSON.stringify({ readable, back, backDrawn, upsideDown, edge, ordered, displaced, queued: R._lm3dNickN, t: [t1, t2, t3, t4], o1, o2, o3 }));
     }
     /* #252 3D-02: a jelly virus's fill carries -w and its spike height, count and pixel radius and phase */
     {

@@ -71,7 +71,7 @@
                 float edge = clamp((1.0 - d) / max(fwidth(d), 0.0001) + 0.5, 0.0, 1.0);
                 vec3 n = lm3dNormal(v_u);
                 vec3 m = lm3dToMaterial(v_turn, n);
-                float front = clamp(-m.z * 6.0, 0.0, 1.0);
+                float front = smoothstep(0.0, 0.3, -m.z);
                 vec2 lp = (m.xy - vec2(0.0, v_label.z)) / max(v_label.xy, vec2(0.0001));
                 if (edge <= 0.0 || front <= 0.0 || abs(lp.x) > 1.0 || abs(lp.y) > 1.0) discard;
                 vec2 t = v_rect.xy + clamp((lp * 0.5 + 0.5) * v_rect.zw, vec2(0.5), v_rect.zw - vec2(0.5));

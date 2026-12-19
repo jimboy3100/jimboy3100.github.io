@@ -454,23 +454,23 @@
             var hh = worldH * 0.5, hw = hh * e.w / e.h;
             var extentY = hh + Math.abs(offY), extent = Math.sqrt(hw * hw + extentY * extentY);
             var k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh, 0.94 * r / extent);
-            // The shader samples only the material's front hemisphere. Require the whole rectangle
-            // to face the viewer with margin, and its horizontal/vertical axes to remain legible.
-            // Use the packed quaternion convention (w >= 0), exactly as the shader reconstructs it.
-            /* (the shown turn: the life's starting turn and its roll, _lm3dShow) */
-            var qx = st.s ? 0 : st.px, qy = st.s ? 0 : st.py, qz = st.s ? 0 : st.pz;
-            var qw = Math.sqrt(Math.max(0, 1 - qx * qx - qy * qy - qz * qz));
-            var xx = 1 - 2 * (qy * qy + qz * qz), yy = 1 - 2 * (qx * qx + qz * qz);
-            var zz = 1 - 2 * (qx * qx + qy * qy);
-            var ax = 2 * (qx * qz - qw * qy), ay = 2 * (qy * qz + qw * qx);
-            var u = hw * k / r, v = extentY * k / r;
-            var front = zz * Math.sqrt(Math.max(0, 1 - u * u - v * v)) - Math.abs(ax) * u - Math.abs(ay) * v;
-            var axis = st.np ? 0.65 : 0.75;
-            if (!(k >= (st.np ? 0.5 : 0.56) && xx >= axis && yy >= axis && front >= (st.np ? 0.15 : 0.25))) {
+            if (!(k >= (st.np ? 0.5 : 0.56))) {
                 st.np = false;
                 return false;
             }
+            /* #252 section 5: the print is part of the surface and rolls with it at every angle (no upright
+             * snap): the shader maps it in body space from this orientation, foreshortened towards the rim
+             * and faded softly there. Here only a label wholly on the far side is left out of the draw (the
+             * packed quaternion convention w >= 0, as the shader reconstructs it). */
+            var qx = st.s ? 0 : st.px, qy = st.s ? 0 : st.py, qz = st.s ? 0 : st.pz;
+            var qw = Math.sqrt(Math.max(0, 1 - qx * qx - qy * qy - qz * qz));
+            var zz = 1 - 2 * (qx * qx + qy * qy);
+            var ax = 2 * (qx * qz - qw * qy), ay = 2 * (qy * qz + qw * qx);
+            var u = hw * k / r, v = extentY * k / r;
+            var depthZ = Math.sqrt(Math.max(0, 1 - u * u - v * v));
             st.np = true;
+            if (zz * (zz > 0 ? 1 : depthZ) + Math.abs(ax) * u + Math.abs(ay) * v <= 0)
+                return true;
             var pt = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
             var n = this._lm3dNickN || 0, d = this._lm3dNickData;
             if (!d || (n + 1) * 15 > d.length) {
