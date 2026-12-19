@@ -149,6 +149,9 @@
         /* CINEMATIC TRANSIENT STATE — INITIAL CELL INSTANCE */
         this._deathSlowMo = false;
         this._eatPulseTime = 0;
+        this._lm3dAnK = 0;
+        this._lm3dAnT = 0;
+        this._lm3dAnA = 0;
         this._webglRendered = false;
         this._pixiBodyRendered = false;
         this._skipCanvasSkin = false;
@@ -324,6 +327,7 @@
 
             this._eatPulseTime =
                 0;
+            this._lm3dAnK = 0;
 
             /*
              * Any previous transient GPU ownership must also be discarded.

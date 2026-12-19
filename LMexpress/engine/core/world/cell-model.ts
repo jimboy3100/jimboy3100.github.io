@@ -152,6 +152,10 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmMotherVirus: boolean;
     _deathSlowMo: boolean;
     _eatPulseTime: number;
+    /* #252 3D body animation: its kind (0 none, 1 spawn, 2 split, 3 merge), start time (ms) and amplitude */
+    _lm3dAnK: number;
+    _lm3dAnT: number;
+    _lm3dAnA: number;
     _webglRendered: boolean;
     _pixiBodyRendered: boolean;
     _skipCanvasSkin: boolean;

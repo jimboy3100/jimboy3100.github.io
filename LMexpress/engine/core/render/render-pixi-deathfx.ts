@@ -944,6 +944,34 @@ function _spawnVirusPopBurst(wx: number, wy: number, eaterSize: number, eaterCol
     _deathParticles.push({ x: wx, y: wy, vx: 0, vy: 0, r: eaterSize * 0.9, ring: eaterSize * 2.1, color: col, born: now, duration: _VIRUS_POP_DURATION });
     if (_deathParticles.length > 300) _deathParticles.splice(0, _deathParticles.length - 300);
 }
+/* #252 section 6: the 3D body animations of real events, all as the eat pulse's radius factor (_lmEatPulseK, so the body, its ground
+ * shadow, ring and label follow alike; never above 1 + _EAT_PULSE_MAGNITUDE, the reach every culling bound already holds):
+ * 1 a new cell scales in (a short ease with a slight overshoot), 2 an own split piece launches (squeezed, then settles), 3 a merge
+ * (one of my cells ate another of mine) swells and wobbles to rest like a liquid sphere that has taken in the other. Only while
+ * 3D is ready, off with reduced motion; the merge also follows the Eat pulse setting. A frame that is not 3D reads none of it. */
+var _LM3D_AN_MS = [0, 260, 320, 560];
+function _lm3dAnimStart(cell: LmCell, kind: number, amp: number): void {
+    if (defaultmapsettings.reducedMotion || cell.isVirus || cell.isFood || cell.isEjected) return;
+    if (kind === 3 && !defaultmapsettings.eatPulse) return;
+    if (typeof drawRender === 'undefined' || !drawRender || typeof drawRender._lmArena3dReady !== 'function' || !drawRender._lmArena3dReady()) return;
+    var now = Date.now();
+    cell._lm3dAnK = kind;
+    cell._lm3dAnT = now;
+    cell._lm3dAnA = amp;
+    cell._eatPulseTime = now;
+}
+/* the factor of a cell's running 3D animation at now; 0 when it is over (or not wanted now): the caller takes the eat pulse */
+function _lm3dAnimK(cell: LmCell, now: number): number {
+    var kind = cell._lm3dAnK, el = now - cell._lm3dAnT;
+    if (!(el >= 0 && el < _LM3D_AN_MS[kind]!) || defaultmapsettings.reducedMotion) {
+        cell._lm3dAnK = 0;
+        return 0;
+    }
+    var t = el / _LM3D_AN_MS[kind]!, u = 1 - t;
+    if (kind === 1) return 1 - 0.7 * u * u * u + 0.04 * Math.sin(Math.PI * t);
+    if (kind === 2) return 1 - 0.12 * u * u + 0.05 * Math.sin(Math.PI * t) * u;
+    return 1 + cell._lm3dAnA * Math.exp(-3.5 * t) * Math.sin(Math.PI * 5 * t);
+}
 /* #252 section 8: how much of its spikes an eaten virus still has (1 full, 0 folded in): they ease in over its eat glide,
  * from the real eat time (_lmEatenT) in 120 ms (the default glide). 1 for a virus not eaten, and with reduced motion. */
 var _VIRUS_FOLD_MS = 120;

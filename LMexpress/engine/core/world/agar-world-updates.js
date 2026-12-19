@@ -776,6 +776,10 @@
                     .eatPulse) {
                 eaterID._eatPulseTime = Date.now();
             }
+            /* #252 3D: one of my cells took another of mine in: the sphere swells and wobbles to rest (more for the bigger piece taken in) */
+            if (eaterID && _victimWasPlayer && eaterID.isPlayerCell && !victimID.isVirus && eaterID.size > 0) {
+                _lm3dAnimStart(eaterID, 3, 0.03 + 0.05 * Math.min(1, _victimStartSize * _victimStartSize / (eaterID.size * eaterID.size)));
+            }
             /*
              * ----------------------------------------------------
              * 3. PLAYER-ONLY CINEMATIC ABSORPTION
@@ -1296,6 +1300,9 @@
                      */
                     if (!isEjected && isOwnPlayerCell)
                         this._lmOwnCellAdopt(cellUpdateCells, color, rawServerColor);
+                    /* #252 3D: a new cell scales in; a new piece of mine while I have others is a split piece */
+                    if (!isVirus && !isEjected)
+                        _lm3dAnimStart(cellUpdateCells, isOwnPlayerCell && this.playerCells.length > 1 ? 2 : 1, 0);
                 }
                 else if (isFood) {
                     indexedPush(this.food, cellUpdateCells, '_foodIdx');

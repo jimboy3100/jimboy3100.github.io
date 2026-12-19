@@ -9835,6 +9835,70 @@ function legend3dChecks(check) {
         ej.isEjected = true;
         R._lm3dPut4(eo, 0, ej, true, false);
         check('#252 3D-03 ejected mass: a lit ball with no turn and no roll state (no art to roll)', eo.join() === '0,0,0,1' && ej._lm3d === undefined, eo.join());
+        {
+            // #252 section 6: the 3D body animations (spawn, split, merge), the real functions of the death FX file on a stand-in cell
+            const anSettings = { reducedMotion: false, eatPulse: true };
+            let anReady = true;
+            const anCtx = { window: {}, document: {}, defaultmapsettings: anSettings, drawRender: { _lmArena3dReady: () => anReady }, Date, Math, Array, Object, Number, String, Boolean, requestAnimationFrame: () => 0 };
+            vm.createContext(anCtx);
+            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-deathfx.js'), 'utf8'), anCtx);
+            const anStart = anCtx['_lm3dAnimStart'], anK = anCtx['_lm3dAnimK'];
+            const anMk = () => ({ _eatPulseTime: 0, _lm3dAnK: 0, _lm3dAnT: 0, _lm3dAnA: 0 });
+            const anMax = 1 + anCtx['_EAT_PULSE_MAGNITUDE'];
+            const sp = anMk();
+            anStart(sp, 1, 0);
+            const spawnOk = sp._lm3dAnK === 1 && sp._eatPulseTime > 0 && anK(sp, sp._lm3dAnT) < 0.4 && anK(sp, sp._lm3dAnT + 130) > 0.8 && anK(sp, sp._lm3dAnT + 259) > 0.98 && anK(sp, sp._lm3dAnT + 261) === 0 && sp._lm3dAnK === 0;
+            const sl = anMk();
+            anStart(sl, 2, 0);
+            const splitOk = anK(sl, sl._lm3dAnT) < 0.9 && anK(sl, sl._lm3dAnT + 100) > 0.95 && anK(sl, sl._lm3dAnT + 321) === 0;
+            const mg = anMk();
+            anStart(mg, 3, 0.08);
+            let mx = 0, mn = 9;
+            for (let ms2 = 0; ms2 < 560; ms2 += 4) {
+                const v = anK(mg, mg._lm3dAnT + ms2);
+                if (v > mx)
+                    mx = v;
+                if (v < mn && v > 0)
+                    mn = v;
+            }
+            const mergeOk = mx > 1.04 && mx <= anMax + 1e-9 && mn < 0.995 && mn > 0.9 && anK(mg, mg._lm3dAnT + 561) === 0;
+            const gate = [];
+            anReady = false;
+            {
+                const c = anMk();
+                anStart(c, 1, 0);
+                gate.push(c._lm3dAnK === 0 && c._eatPulseTime === 0);
+            }
+            anReady = true;
+            anSettings['reducedMotion'] = true;
+            {
+                const c = anMk();
+                anStart(c, 3, 0.05);
+                gate.push(c._lm3dAnK === 0);
+            }
+            anSettings['reducedMotion'] = false;
+            anSettings['eatPulse'] = false;
+            {
+                const c = anMk();
+                anStart(c, 3, 0.05);
+                gate.push(c._lm3dAnK === 0);
+                const d2 = anMk();
+                anStart(d2, 1, 0);
+                gate.push(d2._lm3dAnK === 1);
+            }
+            anSettings['eatPulse'] = true;
+            {
+                const c = anMk();
+                c.isVirus = true;
+                anStart(c, 1, 0);
+                gate.push(c._lm3dAnK === 0);
+            }
+            const hookSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cell-pack.ts'), 'utf8');
+            const updSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'agar-world-updates.ts'), 'utf8');
+            const hooked = /cell\._lm3dAnK\) \{\s*var ak = this\._lm3dOnF && this\._lm3dOnF === this\._glSkinFrame \? _lm3dAnimK\(cell, now\) : 0;/.test(hookSrc) &&
+                /_lm3dAnimStart\(eaterID, 3,/.test(updSrc) && /_lm3dAnimStart\(cellUpdateCells, isOwnPlayerCell && this\.playerCells\.length > 1 \? 2 : 1, 0\)/.test(updSrc);
+            check('#252 section 6: spawn scales in, an own split piece launches, a merge swells and wobbles to rest (never above the pulse reach); only in a ready 3D arena, off with reduced motion, the merge with the Eat pulse; read in the pulse factor of the body (so its shadow follows) and started by real events', spawnOk && splitOk && mergeOk && gate.every(Boolean) && hooked, JSON.stringify({ spawnOk, splitOk, mergeOk, mx, mn, gate, hooked }));
+        }
     }
     ms['graphics3d'] = false;
 }

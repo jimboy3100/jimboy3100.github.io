@@ -1171,6 +1171,13 @@ ${add(`                    if (lm3dVir) {
         _lmEatPulseK(cell, now) {
             if (!cell._eatPulseTime || cell.isVirus)
                 return 1;
+            /* #252 section 6: a running 3D animation of a real event (spawn, split, merge) in a 3D frame */
+            if (cell._lm3dAnK) {
+                var ak = this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? _lm3dAnimK(cell, now) : 0;
+                if (ak > 0)
+                    return ak;
+                cell._lm3dAnK = 0;
+            }
             var el = now - cell._eatPulseTime;
             if (el >= 0 && el < _EAT_PULSE_DURATION) {
                 var t = 1 - el / _EAT_PULSE_DURATION;
