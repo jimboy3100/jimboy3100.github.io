@@ -4262,8 +4262,8 @@
          * - your own cell in Legend World: the server's exact LM.decayInfo.multiplier / 100;
          * - any other cell (agar.io, other players): its measured loss. A window of about 1 s of the drawn mass
          *   (size^2 / 100) per cell: the rate = loss / mean mass / window, over the learned normal rate of the
-         *   frame-by-frame cells that are not anti (st.ar = rate / the normal rate, _lm3dAnt.bl: an EMA of the rates below
-         *   1.6 times itself, from 0.2 percent a second). A frame with any gain, or a drop over 0.4 percent in one
+         *   frame-by-frame cells that are not anti (st.ar = rate / the normal rate, _lm3dAnt.bl: an EMA of the positive rates below
+         *   1.6 times itself, from 0.2 percent a second; a window with no change in the drawn mass, small cells and integer sizes, teaches nothing). A frame with any gain, or a drop over 0.4 percent in one
          *   frame (an eject, split, eat or pop), restarts the window and a gain also clears the ratio; a ratio is dropped
          *   after 4 s without a clean window. No other data is used, no server value is invented.
          * The level: _lm3dAntiMap(r) with hysteresis (on above 1.4, off below 1.2, at least 0.08 while on), then an EMA
@@ -4288,7 +4288,7 @@
                 else if (step > 0.004 * m) { st.am = m; st.at = now; }
                 else if (now - st.at! >= 1000) {
                     var w = (now - st.at!) / 1000, rate = (st.am! - m) / (0.5 * (st.am! + m) * w);
-                    if (rate < 1.6 * A.bl) { A.bl += 0.02 * (rate - A.bl); if (A.bl < 0.0005) A.bl = 0.0005; else if (A.bl > 0.01) A.bl = 0.01; }
+                    if (rate > 0 && rate < 1.6 * A.bl) { A.bl += 0.02 * (rate - A.bl); if (A.bl < 0.0005) A.bl = 0.0005; else if (A.bl > 0.01) A.bl = 0.01; }
                     ratio = st.ar = rate / A.bl;
                     st.am = m; st.at = now; st.aT = now;
                 } else if (now - st.aT! > 4000) ratio = st.ar = 0;

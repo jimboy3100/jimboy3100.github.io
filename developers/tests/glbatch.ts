@@ -8358,6 +8358,28 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
             let prev = -1, mono = true;
             for (let r = 0; r <= 12; r += 0.1) { const v = R._lm3dAntiMap(r); if (v < prev - 1e-9 || v < 0 || v > 1) mono = false; prev = v; }
             const hyst = R._lm3dAntiHold(0, 1.3) === 0 && R._lm3dAntiHold(0, 1.45) === 1 && R._lm3dAntiHold(1, 1.3) === 1 && R._lm3dAntiHold(1, 1.1) === 0;
+            // #252 false positive: cells whose drawn mass does not change over a window (small cells, integer sizes) must not pull the
+            // learned normal rate to its floor, or every large, normally decaying cell reads about 4 times normal and cracks
+            {
+                R._lm3dAnt = undefined;
+                const smalls: L3Cell[] = [], bigs: L3Cell[] = [], quant: L3Cell[] = [];
+                for (let i = 0; i < 12; i++) smalls.push(mk(190300 + i, 30));
+                for (let i = 0; i < 4; i++) quant.push(mk(190320 + i, 150));
+                for (let i = 0; i < 3; i++) bigs.push(mk(190340 + i, 390));
+                const bigSize = bigs.map(b => b.size);
+                const anti = mk(190360, 200), antiSize = { v: 200 };
+                for (let f = 0; f < 60 * 40; f++) {
+                    frame();
+                    for (const s of smalls) R._lm3dRoll(s);
+                    for (const qc of quant) { qc.size = Math.round(150 * (1 - 0.001 * f / 60)); R._lm3dRoll(qc); }
+                    bigs.forEach((b, i) => { bigSize[i]! *= 1 - 0.5 * 0.002 / 60; b.size = bigSize[i]!; R._lm3dRoll(b); });
+                    antiSize.v *= 1 - 0.5 * 0.012 / 60; anti.size = Math.round(antiSize.v * 10) / 10; R._lm3dRoll(anti);
+                }
+                const bigMax = Math.max(...bigs.map(b => b._lm3d!.ak || 0));
+                check('#252 anti cracks: small constant cells and integer-quantised cells do not drag the normal rate to its floor, so large normally decaying cells stay uncracked while a 6 times decaying cell still cracks',
+                    bigMax === 0 && (anti._lm3d!.ak || 0) > 0.3 && R._lm3dAnt!.bl > 0.001, JSON.stringify({ bigMax, anti: anti._lm3d!.ak, bl: R._lm3dAnt!.bl }));
+                R._lm3dAnt = undefined;
+            }
             lmx['gameMode'] = ':teams';
             const team = mk(190204, 200);
             const teamK = run(team, 0.012, 8);
