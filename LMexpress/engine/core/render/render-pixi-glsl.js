@@ -758,6 +758,45 @@
                     vec3 lit = lin*(0.29+0.78*wrapped+bounce)*(1.0-0.18*fr) + vec3(1.5*spec+fr*env);
                     return sqrt(clamp(lit,0.0,1.0));
                 }
+                // #252 section 7: anti cracks in body space (p, the material point on the unit sphere), so they roll with the ball.
+                // A 3D Voronoi edge network (F2 - F1) whose edges each have a fixed random rank: a higher amount lets more
+                // edges in (the same pattern spreads, nothing reshuffles) and widens them. Hairlines at low amount; from
+                // about 0.65 the deepest part of each fissure glows faintly. The surface also dries (less colour) as it
+                // cracks. seed: a per-cell offset of the pattern; px: the ball radius in device pixels (a crack stays at
+                // least about a pixel wide, and is not drawn on a ball too small to show it).
+                vec3 lm3dCrackHash(vec3 c) {
+                    c = fract(c * vec3(0.1031, 0.1030, 0.0973));
+                    c += dot(c, c.yxz + 33.33);
+                    return fract((c.xxy + c.yxx) * c.zyx);
+                }
+                vec3 lm3dCracks(vec3 rgb, vec3 p, float amount, vec3 seed, float px) {
+                    if (amount <= 0.0 || px < 6.0) return rgb;
+                    vec3 q = p * 2.4 + seed * 17.0;
+                    q += 0.16 * sin(q.yzx * 4.7 + vec3(0.6, 1.9, 3.1));
+                    vec3 g = floor(q), f = fract(q);
+                    float d1 = 9.0, d2 = 9.0, h1 = 1.0, h2 = 1.0;
+                    for (int k = 0; k < 27; k++) {
+                        vec3 o = vec3(float(k - (k / 3) * 3) - 1.0, float((k / 3) - ((k / 3) / 3) * 3) - 1.0, float(k / 9) - 1.0);
+                        vec3 h = lm3dCrackHash(g + o);
+                        vec3 r = o + h - f;
+                        float d = dot(r, r);
+                        if (d < d1) { d2 = d1; h2 = h1; d1 = d; h1 = h.x; }
+                        else if (d < d2) { d2 = d; h2 = h.x; }
+                    }
+                    float edge = sqrt(d2) - sqrt(d1);
+                    float rank = max(h1, h2);
+                    float reach = clamp(amount * 1.2, 0.0, 1.0);
+                    float shown = smoothstep(rank, rank + 0.12, reach);
+                    float wide = (mix(0.9, 4.2, amount) / px) * 2.4;
+                    float line = (1.0 - smoothstep(wide * 0.3, wide, edge)) * shown;
+                    float core = (1.0 - smoothstep(0.0, wide * 0.35, edge)) * shown * smoothstep(0.62, 0.95, amount);
+                    float fade = smoothstep(0.0, 0.06, amount);
+                    float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+                    rgb = mix(rgb, vec3(luma * 0.92), 0.28 * smoothstep(0.3, 0.75, amount) * fade);
+                    rgb *= 1.0 - 0.82 * line * fade;
+                    rgb += vec3(0.95, 0.42, 0.08) * 0.38 * core * fade;
+                    return clamp(rgb, 0.0, 1.0);
+                }
                 vec3 lm3dShade(vec3 albedo, vec3 n) {
                     const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
                     const vec3 H = vec3(-0.2032, -0.2780, -0.9388);
@@ -2268,6 +2307,9 @@ ${add(`                    if (v_orient.w > 0.5) {
                         if (v_skinLayer < 0.0) outRgb = lm3dPlainMaterial(outRgb, lm3dMat, v_orient.xyz, lm3dN, v_radius * lm3dPxW);
                         else outRgb = lm3dShade(outRgb, lm3dN);
                     }
+                    /* #252 section 7: w 1 + 0.4 * the anti level of the ball (0 .. 1); 0 draws exactly as before */
+                    if (v_orient.w > 1.0005 && v_orient.w < 1.5)
+                        outRgb = lm3dCracks(outRgb, lm3dMat, clamp((v_orient.w - 1.0) * 2.5, 0.0, 1.0), v_color.rgb, v_radius * lm3dPxW);
 `)}                    fragColor =
                         vec4(
                             outRgb,

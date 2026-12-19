@@ -1160,6 +1160,8 @@ interface LmRoll3d {
     /* L3D-R07: the radius of the disc inside the jelly outline (_lm3dJellyPut) and the frame it was
      * measured in (-1: never), and whether the nick was printed on the ball last time (np) */
     jr: number; jf: number; np: boolean; mp?: boolean; bp?: boolean;
+    /* #252 section 7 (_lm3dAnti): the anti level 0 .. 1 (ak), its hysteresis (ah), the measured ratio (ar), the window's mass and time (am, at), the previous frame's mass (pm), the last clean window (aT) and the last sample (ap) */
+    ak?: number; ah?: number; ar?: number; am?: number; at?: number; pm?: number; aT?: number; ap?: number;
 }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     /* #222: the 3D Graphics variants and the body mesh's orientation stream */
@@ -2164,6 +2166,10 @@ interface DrawRender {
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;
     _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void;
+    _lm3dAnti(cell: LmCell, st: LmRoll3d, now: number, dt: number, rk: number, fresh: boolean): void;
+    _lm3dAntiMap(r: number): number;
+    _lm3dAntiHold(on: number, r: number): number;
+    _lm3dAnt?: { bl: number } | undefined;
     _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number, virusContour?: LmJellyPacked | null): void;
     /* the nick printed on its ball (render-pixi-text.js) */
     _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number, mass?: boolean): boolean;

@@ -3,7 +3,7 @@
 (function () {
     var drawRender = window.drawRender;
     /* #222 Legend 3D: the fastest turn (rad/s) and the longest frame gap rolled over (s): _lm3dRoll */
-    var LM3D_SPIN = 30, LM3D_GAP = 0.25;
+    var LM3D_SPIN = 30, LM3D_GAP = 0.25, LM3D_CRACK_W = 0.4;
     window._lmMergeDescriptors(drawRender, {
         _lmPixiLargeSpecialName(name) {
             return name === 'iconSpecialSkinEffectsHero1' ||
@@ -5191,6 +5191,7 @@
              * starting turn, as a new life: the turn shown at a seek point is the same whatever was
              * played before (another history, speed or frame rate); from there it rolls with the drawn
              * moves. (Not a reconstruction of the roll the recorded game had up to that point.) */
+            var fresh = st.id !== cell.id || st.ep !== ep || st.wk !== wk;
             if (st.id !== cell.id || st.ep !== ep || st.wk !== wk) {
                 st.qx = st.qy = st.qz = 0;
                 st.qw = 1;
@@ -5244,7 +5245,101 @@
             st.rk = rk;
             if (!cell.isVirus)
                 this._lm3dShow(st);
+            this._lm3dAnti(cell, st, now, dt, rk, fresh);
             return st;
+        },
+        /* #252 section 7: the anti level of a ball, 0 .. 1 in st.ak, which the 3D cell program draws as cracks
+         * (w 1 + 0.4 * ak; the shader's body-space Voronoi network). FFA and Experimental only; viruses, ejected mass
+         * and every other mode stay at 0. Source of the ratio r of the cell's decay to its normal decay:
+         * - your own cell in Legend World: the server's exact LM.decayInfo.multiplier / 100;
+         * - any other cell (agar.io, other players): its measured loss. A window of about 1 s of the drawn mass
+         *   (size^2 / 100) per cell: the rate = loss / mean mass / window, over the learned normal rate of the
+         *   frame-by-frame cells that are not anti (st.ar = rate / the normal rate, _lm3dAnt.bl: an EMA of the rates below
+         *   1.6 times itself, from 0.2 percent a second). A frame with any gain, or a drop over 0.4 percent in one
+         *   frame (an eject, split, eat or pop), restarts the window and a gain also clears the ratio; a ratio is dropped
+         *   after 4 s without a clean window. No other data is used, no server value is invented.
+         * The level: _lm3dAntiMap(r) with hysteresis (on above 1.4, off below 1.2, at least 0.08 while on), then an EMA
+         * (about 0.8 s up, 0.9 s down: the cracks close in about 2.5 s). A new life, replay seek, speed change or a gap
+         * of over 0.5 s restarts the state. One pass per cell per frame, no allocation. */
+        _lm3dAnti(cell, st, now, dt, rk, fresh) {
+            var LM = window.legendmod, mode = LM ? LM.gameMode : '';
+            if (cell.isVirus || cell.isEjected || (mode !== ':ffa' && mode !== ':experimental')) {
+                if (st.ak)
+                    st.ak = 0;
+                st.am = 0;
+                return;
+            }
+            var m = cell.size * cell.size / 100, A = this._lm3dAnt || (this._lm3dAnt = { bl: 0.002 });
+            var gap = now - (st.ap || 0);
+            if (fresh || rk !== 1 || gap > 500 || !(st.am > 0) || !(m > 0)) {
+                st.ak = 0;
+                st.ah = 0;
+                st.ar = 0;
+                st.am = m;
+                st.at = now;
+                st.pm = m;
+                st.aT = now;
+                st.ap = now;
+                return;
+            }
+            var di = LM.decayInfo, ratio = st.ar || 0;
+            if (cell.isPlayerCell && LM.isLegendWorld && di && di.active && (di.multiplier || 0) > 0) {
+                ratio = (di.multiplier || 0) / 100;
+                st.aT = now;
+            }
+            else {
+                var step = st.pm - m;
+                if (step < -0.0003 * m) {
+                    st.am = m;
+                    st.at = now;
+                    ratio = st.ar = 0;
+                    st.aT = now;
+                }
+                else if (step > 0.004 * m) {
+                    st.am = m;
+                    st.at = now;
+                }
+                else if (now - st.at >= 1000) {
+                    var w = (now - st.at) / 1000, rate = (st.am - m) / (0.5 * (st.am + m) * w);
+                    if (rate < 1.6 * A.bl) {
+                        A.bl += 0.02 * (rate - A.bl);
+                        if (A.bl < 0.0005)
+                            A.bl = 0.0005;
+                        else if (A.bl > 0.01)
+                            A.bl = 0.01;
+                    }
+                    ratio = st.ar = rate / A.bl;
+                    st.am = m;
+                    st.at = now;
+                    st.aT = now;
+                }
+                else if (now - st.aT > 4000)
+                    ratio = st.ar = 0;
+            }
+            st.pm = m;
+            var h = this._lm3dAntiHold(st.ah || 0, ratio);
+            st.ah = h;
+            var target = h ? Math.max(0.08, this._lm3dAntiMap(ratio)) : 0, ak = st.ak || 0;
+            var dtf = dt < 0 ? 0 : dt > 0.25 ? 0.25 : dt;
+            ak += (target - ak) * (1 - Math.exp(-dtf / (target > ak ? 0.8 : 0.9)));
+            st.ak = ak < 0.004 && target === 0 ? 0 : ak > 1 ? 1 : ak;
+            st.ap = now;
+        },
+        /* the anti level of a decay ratio r (monotonic, continuous): 0 up to 1.3 times normal, 0.3 at 2, 0.65 at 4, 1 from 8 */
+        _lm3dAntiMap(r) {
+            if (!(r > 1.3))
+                return 0;
+            if (r < 2)
+                return 0.3 * (r - 1.3) / 0.7;
+            if (r < 4)
+                return 0.3 + 0.35 * (r - 2) / 2;
+            if (r < 8)
+                return 0.65 + 0.35 * (r - 4) / 4;
+            return 1;
+        },
+        /* the hysteresis of the level: on above 1.4 times normal, off below 1.2 (1 on, 0 off) */
+        _lm3dAntiHold(on, r) {
+            return on ? (r < 1.2 ? 0 : 1) : (r > 1.4 ? 1 : 0);
         },
         /* #252 3D-01: the starting turn of a life (st.a*) from its cell id and its world: three uniform
          * numbers of an integer hash (lowbias32) of the id XOR the world key (_lm3dWorld, L3D-R11),
@@ -5391,7 +5486,7 @@
             return o;
         },
         /* one body instance's orientation at o[k..k+3] (the cell rolled first): w 1 for a ball (its shown
-         * turn, _lm3dShow), 2 for a virus (spike phase in x);
+         * turn, _lm3dShow; 1 + 0.4 * the anti level, _lm3dAnti), 2 for a virus (spike phase in x);
          * still: an animated skin (GIF, video, camera). #252 L3D-R12: it shows its varied, stable turn
          * and rolls like any skin (the requested default); only its nick stays upright on it (st.s,
          * render-pixi-text.js), so the name stays readable */
@@ -5413,7 +5508,7 @@
             o[k] = st.px;
             o[k + 1] = st.py;
             o[k + 2] = st.pz;
-            o[k + 3] = 1;
+            o[k + 3] = 1 + LM3D_CRACK_W * (st.ak || 0);
         },
         /* a jelly body's vertices v0 .. v1 - 1: those before fill (its contour ring) unlit (0), the fill's
          * (the centre at fill, then the outline) with the cell's turn (_lm3dPut4) and w

@@ -8503,6 +8503,60 @@ function legend3dChecks(check) {
         R._lm3dPut4(o, 0, c, true, false);
         check('#252 plain cells roll: the written orientation changes every frame the cell moves, is still when it is still, and w is 1 (a ball)', t0 !== t1 && t1 !== t2 && t2 === t3 && o[3] === 1 && at().split(',').slice(0, 3).every(v => Number.isFinite(+v)), [t0, t1, t2, t3].join(' | '));
     }
+    {
+        // #252 section 7: anti cracks. The level of a ball (0 .. 1) travels in w (1 + 0.4 * level) and the sphere program draws
+        // cracks in body space from it; zero draws as before; the level is monotonic, with hysteresis, smoothed and heals.
+        const lmx = LM, oldMode = lmx['gameMode'], oldAnt = R._lm3dAnt;
+        lmx['gameMode'] = ':ffa';
+        R._lm3dAnt = undefined;
+        try {
+            const run = (c, lossPerSec, secs) => {
+                for (let i = 0; i < secs * 60; i++) {
+                    frame();
+                    c.size *= 1 - 0.5 * lossPerSec / 60;
+                    R._lm3dRoll(c);
+                }
+                return c._lm3d.ak || 0;
+            };
+            const o = new Float32Array(4);
+            const calm = mk(190201, 200);
+            const calmK = run(calm, 0.002, 6);
+            R._lm3dPut4(o, 0, calm, true, false);
+            const calmW = o[3];
+            const hard = mk(190202, 200);
+            const hardK = run(hard, 0.012, 8);
+            R._lm3dPut4(o, 0, hard, true, false);
+            const hardW = o[3];
+            const healed = run(hard, 0.002, 1.5);
+            const stillK = run(hard, 0, 5);
+            const mid = mk(190203, 200);
+            const midK = run(mid, 0.005, 8);
+            let prev = -1, mono = true;
+            for (let r = 0; r <= 12; r += 0.1) {
+                const v = R._lm3dAntiMap(r);
+                if (v < prev - 1e-9 || v < 0 || v > 1)
+                    mono = false;
+                prev = v;
+            }
+            const hyst = R._lm3dAntiHold(0, 1.3) === 0 && R._lm3dAntiHold(0, 1.45) === 1 && R._lm3dAntiHold(1, 1.3) === 1 && R._lm3dAntiHold(1, 1.1) === 0;
+            lmx['gameMode'] = ':teams';
+            const team = mk(190204, 200);
+            const teamK = run(team, 0.012, 8);
+            const rendS = String(R['_lm3dAnti']);
+            const glsl = R._lmGlslCell(true).fs, plain = R._lmGlslCell(false).fs;
+            const fn = /vec3 lm3dCracks\(vec3 rgb, vec3 p, float amount, vec3 seed, float px\) \{[\s\S]*?\n                \}\n/.exec(R._lmGlslCell(true).fs.length ? String(R._lmGlsl3d()) : '');
+            check('#252 anti cracks: the level is 0 without anti and in other modes, grows with the loss, is monotonic with hysteresis, and w stays 1 at zero', calmK === 0 && calmW === 1 && teamK === 0 && hardK > 0.4 && hardW > 1.15 && hardW <= 1.4 + 1e-6 && midK > 0.02 && midK < hardK && mono && hyst, JSON.stringify({ calmK, hardK, midK, teamK, hardW }));
+            check('#252 anti cracks heal smoothly when the decay stops, and need no data beyond the drawn mass, the server multiplier and the mode', healed < hardK && healed > 0 && stillK === 0 && !/camX|camY|\.scale\b|cursor|mouse|Math\.random|new Array|\[\]|\{\s*\w+\s*:/.test(rendS.replace(/\{ bl: 0\.002 \}/, '')), JSON.stringify({ hardK, healed, stillK }));
+            check('#252 anti cracks are body space only and the zero path is the old output: the crack function sees the material point, a seed and the ball size and nothing of the screen; the call is guarded, in the sphere program only', !!fn && !/v_localWorld|gl_FragCoord|fwidth|dFd|u_view|lm3dN\b/.test(fn[0]) && /lm3dCracks\(outRgb, lm3dMat,/.test(glsl) && /if \(v_orient\.w > 1\.0005 && v_orient\.w < 1\.5\)/.test(glsl) && !/lm3dCracks\(outRgb/.test(plain));
+        }
+        finally {
+            if (oldMode === undefined)
+                delete lmx['gameMode'];
+            else
+                lmx['gameMode'] = oldMode;
+            R._lm3dAnt = oldAnt;
+        }
+    }
     // A real live fan writes the same material quaternion as a circular body.
     // The removed painter must retain that turn, not reuse its obsolete polygon.
     {
