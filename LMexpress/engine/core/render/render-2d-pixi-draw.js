@@ -63,7 +63,15 @@
                 u.u_virusSpikesEnabled = ms.virusSpikes ? 1 : 0;
                 u.u_virusSpikesRatio = Math.max(0.001, +ds.virusSpikesRatio || 0.46) / k;
                 u.u_virusPhase = cell._lm3d?.virusPhase || 0;
-                u.u_virusSpikesSize = Math.max(0, +ds.virusSpikesSize || 0) * k;
+                /* #252 section 8: a virus eaten by a cell folds its spikes in over its eat glide (the real eat time,
+                 * _lmEatenT, and the glide's length): the spike height eases to 0 while the virus slides into the eater */
+                var fold = 1;
+                if (cell._lmEaten && cell._lmEatenT !== undefined && !ms.reducedMotion) {
+                    var foldT = (window.legendmod.time - cell._lmEatenT) / (ms.animation || 120);
+                    if (foldT > 0)
+                        fold = foldT >= 1 ? 0 : 1 - foldT * foldT * (3 - 2 * foldT);
+                }
+                u.u_virusSpikesSize = Math.max(0, +ds.virusSpikesSize || 0) * k * fold;
                 var px = (R.scale || 1) * (((P.canvas && P.canvas.width) || R.canvasWidth || 1) / (R.canvasWidth || 1));
                 if (!stroke) {
                     u.u_fill[0] = c[0];

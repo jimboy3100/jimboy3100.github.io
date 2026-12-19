@@ -135,6 +135,7 @@
                     // One continuous annulus in the existing batch.
                     const c = [rgba[0], rgba[1], rgba[2], rgba[3]];
                     px._lmWaveStroke(cx, cy, radius + lip + depth / 2, depth, -1, -1, c, c);
+                    this._lmArena3dBevel(ctx, l, t, r, b, lip, depth, rgba, true, alpha * rgba[3]);
                     return;
                 }
                 ctx.globalAlpha = alpha * rgba[3];
@@ -190,9 +191,70 @@
                         ctx.fill();
                     }
                 }
+                this._lmArena3dBevel(ctx, l, t, r, b, lip, depth, rgba, round, alpha * rgba[3]);
             }
             finally {
                 ctx.restore();
+            }
+        },
+        /* #252 section 8: the bevel highlight along the wall's top edge (where the inner bevel meets the cap): a thin
+         * light line of the wall's own colour lifted toward white, strongest where the wall faces the shared light
+         * (from the upper left, the same direction as the band shading and the contact shadow) and a faint rim
+         * elsewhere. One fill colour, the strength in globalAlpha, no allocation: four mitered quads, or a ring of
+         * 48 short quads. Drawn after the slab, inside the exterior band like the slab itself. */
+        _lmArena3dBevel(ctx, l, t, r, b, lip, depth, rgba, round, alpha) {
+            if (!(alpha > 0))
+                return;
+            const w = Math.max(depth * 0.08, 1 / this.scale), inner = lip + depth * 0.22 - w * 0.3, outer = inner + w;
+            const ch = (v) => Math.round(255 * (v * 0.35 + 0.65));
+            ctx.fillStyle = 'rgb(' + ch(rgba[0]) + ',' + ch(rgba[1]) + ',' + ch(rgba[2]) + ')';
+            const m = Math.hypot(0.3815, 0.5220), lx = -0.3815 / m, ly = -0.5220 / m;
+            const strength = (light) => Math.min(1, alpha * (0.14 + 0.62 * (light > 0 ? light : 0)));
+            if (round) {
+                const cx = (l + r) / 2, cy = (t + b) / 2, radius = (r - l) / 2, n = 48, ri = radius + inner, ro = radius + outer;
+                for (let i = 0; i < n; i++) {
+                    const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, am = (a0 + a1) / 2;
+                    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+                    ctx.globalAlpha = strength(Math.cos(am) * lx + Math.sin(am) * ly);
+                    ctx.beginPath();
+                    ctx.moveTo(cx + c0 * ri, cy + s0 * ri);
+                    ctx.lineTo(cx + c1 * ri, cy + s1 * ri);
+                    ctx.lineTo(cx + c1 * ro, cy + s1 * ro);
+                    ctx.lineTo(cx + c0 * ro, cy + s0 * ro);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                return;
+            }
+            for (let side = 0; side < 4; side++) {
+                ctx.globalAlpha = strength((side === 0 ? 0.5220 : side === 1 ? -0.3815 : side === 2 ? -0.5220 : 0.3815) / m);
+                ctx.beginPath();
+                if (side === 0) {
+                    ctx.moveTo(l - inner, t - inner);
+                    ctx.lineTo(r + inner, t - inner);
+                    ctx.lineTo(r + outer, t - outer);
+                    ctx.lineTo(l - outer, t - outer);
+                }
+                else if (side === 1) {
+                    ctx.moveTo(r + inner, t - inner);
+                    ctx.lineTo(r + inner, b + inner);
+                    ctx.lineTo(r + outer, b + outer);
+                    ctx.lineTo(r + outer, t - outer);
+                }
+                else if (side === 2) {
+                    ctx.moveTo(r + inner, b + inner);
+                    ctx.lineTo(l - inner, b + inner);
+                    ctx.lineTo(l - outer, b + outer);
+                    ctx.lineTo(r + outer, b + outer);
+                }
+                else {
+                    ctx.moveTo(l - inner, b + inner);
+                    ctx.lineTo(l - inner, t - inner);
+                    ctx.lineTo(l - outer, t - outer);
+                    ctx.lineTo(l - outer, b + outer);
+                }
+                ctx.closePath();
+                ctx.fill();
             }
         },
         /* #252 section 8: where the wall meets the floor. A soft dark contact line (ambient occlusion) on the arena floor

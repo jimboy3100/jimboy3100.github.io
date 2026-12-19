@@ -939,7 +939,24 @@ function _spawnVirusPopBurst(wx: number, wy: number, eaterSize: number, eaterCol
             duration: _VIRUS_POP_DURATION
         });
     }
+    /* the floor shock ring: one quick expanding, fading ring under the popped cell (a pool entry with a final
+     * radius; _drawVirusPopRing draws it, nothing else of it moves) */
+    _deathParticles.push({ x: wx, y: wy, vx: 0, vy: 0, r: eaterSize * 0.9, ring: eaterSize * 2.1, color: col, born: now, duration: _VIRUS_POP_DURATION });
     if (_deathParticles.length > 300) _deathParticles.splice(0, _deathParticles.length - 300);
+}
+/* #252 section 8: the shock ring of a virus pop on the floor plane, one annulus of the existing batch (the wave's
+ * gradient ring: clear on the inside, bright on the leading edge). Shared scratch colours, no allocation; false
+ * when the stand-in context cannot draw it or 3D is not ready (the ring is then not drawn at all). */
+var _VP_RING_C0 = [1, 1, 1, 0];
+var _VP_RING_C1 = [1, 1, 1, 0];
+function _drawVirusPopRing(ctx: CanvasRenderingContext2D, x: number, y: number, p: LmDeathParticle, t: number): boolean {
+    var px = ctx as LmPixiCtx2D;
+    if (typeof px._lmWaveStroke !== 'function' || !p.ring || typeof drawRender === 'undefined' || !drawRender ||
+        typeof drawRender._lmArena3dReady !== 'function' || !drawRender._lmArena3dReady()) return false;
+    var e = 1 - (1 - t) * (1 - t), rr = p.r + (p.ring - p.r) * e, w = Math.max(3, p.r * 0.2) * (1 - 0.5 * t);
+    _VP_RING_C1[3] = 0.42 * (1 - t) * (1 - t);
+    px._lmWaveStroke(x, y, rr, w, rr - w * 0.5, rr + w * 0.5, _VP_RING_C0, _VP_RING_C1);
+    return true;
 }
 /** Cancels any active Expanding Land death cinematic, screen shake, overlay frame and UI lock (#186 MB-R05). */
 function lmClearElDeathEffects(): void {

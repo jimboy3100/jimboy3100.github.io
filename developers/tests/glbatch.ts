@@ -7011,6 +7011,26 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
             wave.log.join() === 'wave' && w.length === 6 && w[4]! < w[5]! && w[5]! >= 1000 && w[5]! - w[4]! > 20 &&
             flat.log.includes('rad') && flat.log.filter((x) => x === 'fill').length === 1 && none.log.length === 0,
             JSON.stringify({ rect: rect.log.length, wave: wave.log, w, flat: flat.log, none: none.log }));
+        {
+            // wall bevel highlight (#252 section 8): the real _lmArena3dBevel on a recording context
+            const bevel = (R as unknown as { _lmArena3dBevel: (c: object, l: number, t: number, r: number, b: number, lip: number, d: number, round: boolean, rgba: number[], a: number) => void })._lmArena3dBevel;
+            const fills: Array<{ a: number; s: unknown }> = [];
+            let ga = 1, fs: unknown = '';
+            const c: Record<string, unknown> = { beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() { fills.push({ a: ga, s: fs }); } };
+            Object.defineProperty(c, 'globalAlpha', { get: () => ga, set: (v: number) => { ga = v; } });
+            Object.defineProperty(c, 'fillStyle', { get: () => fs, set: (v: unknown) => { fs = v; } });
+            const callB = (round: boolean, a: number, rgba = [0.2, 0.4, 0.8, 1]) => { fills.length = 0; (bevel as unknown as (...x: unknown[]) => void).call(R, c, -1000, -1000, 1000, 1000, 10, 30, rgba, round, a); return fills.slice(); };
+            const rf = callB(false, 1), cf = callB(true, 1), zf = callB(false, 0);
+            const lit = (arr: Array<{ a: number }>) => arr.map((f) => f.a);
+            const ra = lit(rf);
+            const ca = lit(cf);
+            const maxI = ca.indexOf(Math.max(...ca)), minI = ca.indexOf(Math.min(...ca));
+            check('#252 wall bevel highlight: four lifted-colour quads on a rectangular wall, the top (then left) brightest and right and bottom a faint rim; a round wall a ring of 48 quads brightest toward the upper-left light; one fill colour, nothing at zero alpha',
+                rf.length === 4 && ra[0]! > ra[3]! && ra[3]! > ra[1]! && ra[1]! === ra[2]! && ra[1]! > 0 && ra[1]! < 0.2 && ra[0]! <= 1 &&
+                cf.length === 48 && new Set(cf.map((f) => f.s)).size === 1 && typeof cf[0]!.s === 'string' && (cf[0]!.s as string).startsWith('rgb(') &&
+                maxI >= 29 && maxI <= 33 && ca[7] === Math.min(...ca) && Math.max(...ca) > Math.min(...ca) * 3 && zf.length === 0,
+                JSON.stringify({ ra, maxI, minI, n: cf.length, zf: zf.length, s: rf[0] && rf[0].s }));
+        }
     }
     {
         // Virus pop blow-up (#252 section 8): the real _spawnVirusPopBurst of render-pixi-deathfx.js, run in its own script scope.
@@ -7023,7 +7043,8 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
         const parts = fxCtx['_deathParticles'] as Array<{ x: number; y: number; vx: number; vy: number; r: number; color: string; duration: number }>;
         const pop = fxCtx['_spawnVirusPopBurst'] as (x: number, y: number, size: number, color: string, seed: number) => void;
         const run = (f: () => void): typeof parts => { parts.length = 0; f(); return parts.slice(); };
-        const on = run(() => pop(100, 200, 150, '#ff3030', 7));
+        const all = run(() => pop(100, 200, 150, '#ff3030', 7)) as Array<{ x: number; y: number; vx: number; vy: number; r: number; color: string; duration: number; ring?: number }>;
+        const on = all.filter((p) => !p.ring), rings = all.filter((p) => p.ring);
         ready3d = false; const flat = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
         ready3d = true; fxMs['reducedMotion'] = true; const still = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
         fxMs['reducedMotion'] = false; fxMs['deathParticles'] = false; const noFx = run(() => pop(100, 200, 150, '#ff3030', 7)).length;
@@ -7032,9 +7053,25 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
         const outward = on.every((p) => (p.x - 100) * p.vx + (p.y - 200) * p.vy > 0 && p.color === '#ff3030' && p.duration <= 500);
         const vol = on.reduce((a, p) => a + p.r * p.r * p.r, 0) / (150 * 150 * 150);
         const dirs = new Set(on.map((p) => Math.round(Math.atan2(p.vy, p.vx) * 100))).size;
-        check('#252 virus pop blow-up: 8 droplets of the cell colour leave along distinct split directions from the surface, short-lived, under 2% of the sphere volume; none in Classic 3D-off, reduced motion, death particles off, tiny cells; pool capped at 300',
-            on.length === 8 && outward && vol < 0.02 && dirs === 8 && flat === 0 && still === 0 && noFx === 0 && tinyPop === 0 && capped === 300,
+        check('#252 virus pop blow-up: 8 droplets of the cell colour leave along distinct split directions from the surface and one floor shock ring grows under the cell, short-lived, under 2% of the sphere volume; none in Classic 3D-off, reduced motion, death particles off, tiny cells; pool capped at 300',
+            on.length === 8 && rings.length === 1 && rings[0]!.x === 100 && rings[0]!.y === 200 && rings[0]!.ring! > rings[0]!.r && rings[0]!.duration <= 500 && outward && vol < 0.02 && dirs === 8 && flat === 0 && still === 0 && noFx === 0 && tinyPop === 0 && capped === 300,
             JSON.stringify({ n: on.length, outward, vol, dirs, flat, still, noFx, tinyPop, capped }));
+        {
+            // the shock ring draw: one annulus of the existing batch, growing and fading, shared colours, none when 3D is not ready
+            const drawRing = fxCtx['_drawVirusPopRing'] as (c: object, x: number, y: number, p: object, t: number) => boolean;
+            const calls: number[][] = [];
+            const ctxR = { _lmWaveStroke: (...a: unknown[]) => { calls.push(a.filter((v): v is number => typeof v === 'number')); } };
+            const ringP = rings[0]!;
+            ready3d = true;
+            const d1 = drawRing(ctxR, 100, 200, ringP, 0.1), d2 = drawRing(ctxR, 100, 200, ringP, 0.8);
+            ready3d = false; const gone = drawRing(ctxR, 100, 200, ringP, 0.5); ready3d = true;
+            const plain = drawRing({}, 100, 200, ringP, 0.5);
+            const a = calls[0] || [], b = calls[1] || [];
+            check('#252 virus pop shock ring: one wave-annulus per frame, radius grows from the cell edge toward the final radius while it fades, no allocation (shared colours), nothing when 3D is not ready or the context has no wave',
+                d1 && d2 && !gone && !plain && calls.length === 2 && a[2]! >= ringP.r && b[2]! > a[2]! && b[2]! <= ringP.ring! && a[3]! > 0 && a[4]! < a[5]! &&
+                fxCtx['_VP_RING_C1'] !== undefined && (fxCtx['_VP_RING_C1'] as number[])[3] < 0.05,
+                JSON.stringify({ d1, d2, gone, plain, calls }));
+        }
     }
     {
         // End-to-end planner -> painter volumetric removed virus (L3D-R23/R24/R25/R26):
@@ -7283,6 +7320,27 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
         const u2c = l2c?.virusVolumetric?.u.uniforms;
         const glowNoShadowShift = !!p2c && u2c!['u_virusGlowEnabled'] === 1 &&
             (u2c!['u_glowShift'] as Float32Array)[0] === 0 && (u2c!['u_glowShift'] as Float32Array)[1] === 0 && pState['fxMiss'] === 0;
+        {
+            // #252 section 8: an eaten virus folds its spikes in over its eat glide (the real eat time), 3D removed-virus path only.
+            const full = u2c!['u_virusSpikesSize'] as number;
+            const spike = (eaten: boolean, ago: number, reduced = false): number => {
+                resetFrame();
+                const lmT = lm as unknown as Record<string, unknown>;
+                lmT['time'] = 100000; mp['reducedMotion'] = reduced; mp['animation'] = 120;
+                const v = shrinkV as unknown as Record<string, unknown>;
+                v['_lmEaten'] = eaten; v['_lmEatenT'] = eaten ? 100000 - ago : undefined;
+                const pf = vr._lmPixiRemovedCtx([shrinkV]) as (RmCtx & Record<string, unknown>) | null;
+                const lf = pf?._removedLooks?.get(shrinkV) as typeof l1;
+                paintVirus(pf!, shrinkV, 0.8, 0.8);
+                const o = lf?.virusVolumetric?.u.uniforms['u_virusSpikesSize'] as number;
+                v['_lmEaten'] = false; v['_lmEatenT'] = undefined; mp['reducedMotion'] = false;
+                return o;
+            };
+            const s0 = spike(true, 0), s60 = spike(true, 60), s120 = spike(true, 120), sNo = spike(false, 60), sRm = spike(true, 60, true);
+            check('#252 virus swallow: an eaten virus folds its spikes in over the eat glide (full at the eat, eased down, none at the end of the glide); a virus not eaten and reduced motion keep them',
+                full > 0 && Math.abs(s0 - full) < 1e-6 && s60 > 0 && s60 < full * 0.9 && s120 === 0 && sNo === full && sRm === full,
+                JSON.stringify({ full, s0, s60, s120, sNo, sRm }));
+        }
 
         // 3. L3D-R23 / L3D-R24 real planner-driven fallbacks (never dual-injecting virusVolumetric + virusStroke).
         mp['showCellShadows'] = true;

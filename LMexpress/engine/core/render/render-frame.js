@@ -2324,7 +2324,9 @@
                     try {
                         _dpCtx.globalAlpha *= _dpAlpha;
                         var _dpNative = _dpCtx;
-                        if (!(_pxO && typeof _dpNative._lmDeathParticle3d === 'function' &&
+                        if (_dp.ring)
+                            _drawVirusPopRing(_dpCtx, _dpX, _dpY, _dp, _dpT);
+                        else if (!(_pxO && typeof _dpNative._lmDeathParticle3d === 'function' &&
                             _dpNative._lmDeathParticle3d(_dpX, _dpY, _dpR, _dp.color))) {
                             var _blob = _getParticleBlob(_dp.color);
                             _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
