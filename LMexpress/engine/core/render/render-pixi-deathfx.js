@@ -659,11 +659,12 @@ function _spawnVirusPopBurst(wx, wy, eaterSize, eaterColor, seed) {
         _deathParticles.splice(0, _deathParticles.length - 300);
 }
 /* #252 section 8: how much of its spikes an eaten virus still has (1 full, 0 folded in): they ease in over its eat glide,
- * from the real eat time (_lmEatenT) for the glide's length. 1 for a virus not eaten, and with reduced motion. */
+ * from the real eat time (_lmEatenT) in 120 ms (the default glide). 1 for a virus not eaten, and with reduced motion. */
+var _VIRUS_FOLD_MS = 120;
 function _virusSwallowFold(cell) {
     if (!cell._lmEaten || cell._lmEatenT === undefined || defaultmapsettings.reducedMotion)
         return 1;
-    var t = (window.legendmod.time - cell._lmEatenT) / (defaultmapsettings.animation || 120);
+    var t = (window.legendmod.time - cell._lmEatenT) / _VIRUS_FOLD_MS;
     return !(t > 0) ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);
 }
 /* #252 section 8: the shock ring of a virus pop on the floor plane, one annulus of the existing batch (the wave's

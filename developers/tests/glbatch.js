@@ -7665,7 +7665,6 @@ function removedBodyChecks(check) {
                 const lmT = lm;
                 lmT['time'] = 100000;
                 mp['reducedMotion'] = reduced;
-                mp['animation'] = 120;
                 const v = shrinkV;
                 v['_lmEaten'] = eaten;
                 v['_lmEatenT'] = eaten ? 100000 - ago : undefined;
@@ -7679,7 +7678,7 @@ function removedBodyChecks(check) {
                 return o;
             };
             const s0 = spike(true, 0), s60 = spike(true, 60), s120 = spike(true, 120), sNo = spike(false, 60), sRm = spike(true, 60, true);
-            check('#252 virus swallow: an eaten virus folds its spikes in over the eat glide (full at the eat, eased down, none at the end of the glide); a virus not eaten and reduced motion keep them', full > 0 && Math.abs(s0 - full) < 1e-6 && s60 > 0 && s60 < full * 0.9 && s120 === 0 && sNo === full && sRm === full, JSON.stringify({ full, s0, s60, s120, sNo, sRm }));
+            check('#252 virus swallow: an eaten virus folds its spikes in in 120 ms from the eat (full at the eat, eased down, none at the end); a virus not eaten and reduced motion keep them', full > 0 && Math.abs(s0 - full) < 1e-6 && s60 > 0 && s60 < full * 0.9 && s120 === 0 && sNo === full && sRm === full, JSON.stringify({ full, s0, s60, s120, sNo, sRm }));
         }
         // 3. L3D-R23 / L3D-R24 real planner-driven fallbacks (never dual-injecting virusVolumetric + virusStroke).
         mp['showCellShadows'] = true;
