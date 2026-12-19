@@ -3260,9 +3260,13 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fz.leaveScope(hApply);
             window._advance = 1140;
             fz.leaveScope(hPkt);
+            fz.noteSlowStep(2, 5, 1100);
+            fz.noteSlowStep(3, 120, 1130);
+            fz.noteSlowStep(0, 30, 1135);
             fzApi.frame(120);
             window._advance = 1260;
             fzApi.rafOut(1140, false);
+            window._netNone = fz.summarizeInterval(1200, 1260);
             return fz.summarizeInterval(1000, 1260);
         })()`, (() => {
             Object.defineProperty(fzCtx, '_advance', { set(v) { fzClock = v; } });
@@ -3564,7 +3568,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             g2Ok: (g2Ok.asyncOriginFrames?.[0] || '').indexOf('ws-client.js:625:18') >= 0,
             g2Isolated: !g2BadEp.asyncOriginFrames && !g2BadGen.asyncOriginFrames,
             t3: t3CallsAfter6 === 4 && t3CallsAfter10k === 4 && t3SampleCount === 3,
-            fz: fzSummary.stallMs === 260 && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1 &&
+            fz: fzSummary.stallMs === 260 && fzSummary.slowStep?.name === 'net-tick:unit3' && fzSummary.slowStep.ms === 120 && !vm.runInContext('window._netNone', fzCtx)?.slowStep && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1 &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:background' && sc.exclusiveMs === 45) &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:sectors' && sc.exclusiveMs === 50) &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:borders' && sc.exclusiveMs === 70) &&
@@ -4430,7 +4434,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const invSum = cp.freeze.summarizeInterval(460000, 460210);
         const invDb = new DatabaseSync(':memory:');
         const invSrv = mod.createDiagnostics(invDb, { adminKey: 'k', now: () => 500000 });
-        const invFreeze = invSum ? { ...invSum, measuredMs: 210, unattributedMs: 0, contributors: { ...(invSum.contributors || {}), 'browser.longtask': 210 } } : null;
+        const invFreeze = invSum ? { ...invSum, measuredMs: 210, unattributedMs: 0, slowStep: { name: 'net-tick:unit3', ms: 187.5 }, contributors: { ...(invSum.contributors || {}), 'browser.longtask': 210 } } : null;
         const invPost = invSrv.handle({
             method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c1',
             body: JSON.stringify({
@@ -4460,6 +4464,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             })
         });
         const invView = invSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-500ms', text: '' }));
+        check('freeze slowStep (#326): the server keeps the slowest net-tick entry of a freeze report', invView?.freezeSummary?.slowStep?.name === 'net-tick:unit3' && invView.freezeSummary.slowStep.ms === 187.5, { invSlow: invView?.freezeSummary?.slowStep });
         check('LoAF sanitized invoker preserves DOM target/event without IDs/attrs and surfaces in lead', invSum?.loafScripts?.[0]?.invoker === 'HTMLButtonElement.onclick' &&
             invPost.status === 202 && invBadPost.status === 400 &&
             invView?.freezeSummary?.loafScripts?.[0]?.invoker === 'HTMLButtonElement.onclick' &&

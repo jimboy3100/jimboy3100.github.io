@@ -1986,7 +1986,7 @@ function cleanStackSample(raw, maxFrames) {
     return out;
 }
 function cleanFreezeSummary(raw) {
-    if (!(0, moderation_1.isRecord)(raw) || !onlyFields(raw, ['stallMs', 'measuredMs', 'unattributedMs', 'confidence', 'contributors', 'topScopes', 'loafScripts', 'cpuProfiler']))
+    if (!(0, moderation_1.isRecord)(raw) || !onlyFields(raw, ['stallMs', 'measuredMs', 'unattributedMs', 'confidence', 'contributors', 'topScopes', 'loafScripts', 'cpuProfiler', 'slowStep']))
         return null;
     const numOk = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 300000;
     if (!numOk(raw['stallMs']) || !numOk(raw['measuredMs']) || !numOk(raw['unattributedMs']))
@@ -2093,6 +2093,12 @@ function cleanFreezeSummary(raw) {
         if (raw['cpuProfiler'] !== 'sampled' && raw['cpuProfiler'] !== 'unavailable')
             return null;
         out.cpuProfiler = raw['cpuProfiler'];
+    }
+    if (raw['slowStep'] !== undefined) {
+        const ss = raw['slowStep'];
+        if (!(0, moderation_1.isRecord)(ss) || !onlyFields(ss, ['name', 'ms']) || typeof ss['name'] !== 'string' || !/^net-tick:[a-z0-9]{1,16}$/.test(ss['name']) || !numOk(ss['ms']))
+            return null;
+        out.slowStep = { name: ss['name'], ms: ss['ms'] };
     }
     return out;
 }
@@ -3535,7 +3541,7 @@ function createDiagnostics(db, opts) {
             ...(snapshotDiffers ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + ' revision ' + codeSafe(v.metaRevision || 'unavailable') + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?') + ' [first sample map: ' + codeSafe(v.sourceMapping || 'unverified') + ', snapshot map: ' + codeSafe(v.metaSourceMapping || 'unverified') + ']')] : []),
             ...(v.errType || (stackS && stackS.exceptionType) ? [field('Exception class / cause chain', codeSafe((stackS && stackS.exceptionType) || v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : '') + metaTag)] : []),
             ...(stackS ? [field('Stack origin classification', codeSafe(stackS.kind) + (stackS.unavailableReason ? ' (' + codeSafe(stackS.unavailableReason) + ')' : '') + metaTag)] : []),
-            ...(freezeS ? [field('Freeze attribution (' + freezeS.confidence + ')', codeSafe('stall=' + Math.round(freezeS.stallMs) + ' ms, measured=' + Math.round(freezeS.measuredMs) + ' ms, unattributed=' + Math.round(freezeS.unattributedMs) + ' ms' + (freezeS.cpuProfiler ? ', profiler=' + freezeS.cpuProfiler : '') + (freezeS.topScopes && freezeS.topScopes.length ? '; topScopes: ' + freezeS.topScopes.map(sc => sc.stage + '(' + Math.round(sc.exclusiveMs) + 'ms/' + sc.role + ')').join(', ') : '')) + metaTag)] : []),
+            ...(freezeS ? [field('Freeze attribution (' + freezeS.confidence + ')', codeSafe('stall=' + Math.round(freezeS.stallMs) + ' ms, measured=' + Math.round(freezeS.measuredMs) + ' ms, unattributed=' + Math.round(freezeS.unattributedMs) + ' ms' + (freezeS.cpuProfiler ? ', profiler=' + freezeS.cpuProfiler : '') + (freezeS.slowStep ? ', slowStep=' + freezeS.slowStep.name + ' ' + Math.round(freezeS.slowStep.ms) + ' ms' : '') + (freezeS.topScopes && freezeS.topScopes.length ? '; topScopes: ' + freezeS.topScopes.map(sc => sc.stage + '(' + Math.round(sc.exclusiveMs) + 'ms/' + sc.role + ')').join(', ') : '')) + metaTag)] : []),
             ...(v.ops && v.ops.length ? [field('Causal operation chain (ephemeral local ops)', codeSafe(v.ops.join(' -> ')) + metaTag)] : []),
             ...(v.decision ? [field('Blocking decision / setting gate', codeSafe(String(v.decision['owner'] || '') + '.' + String(v.decision['gate'] || '') + ' => ' + String(v.decision['result'] || '') + ' (' + String(v.decision['reason'] || '') + ')' + (v.decision['ageB'] ? ' [' + String(v.decision['ageB']) + ' ms ago]' : '') + (v.decision['settingKey'] ? '; setting ' + String(v.decision['settingKey']) + ' saved=' + String(v.decision['saved']) + ' effective=' + String(v.decision['effective']) + (v.decision['override'] ? ' override=' + String(v.decision['override']) : '') : '')) + metaTag)] : []),
             ...(v.stateDto ? [field('Failure-time state DTO (allowlisted enums/buckets)', codeSafe(Object.keys(v.stateDto).map(k => k + '=' + v.stateDto[k]).join(', ')) + metaTag)] : []),

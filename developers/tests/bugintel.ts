@@ -4528,7 +4528,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const invSum = cp.freeze.summarizeInterval(460000, 460210);
         const invDb = new DatabaseSync(':memory:');
         const invSrv = mod.createDiagnostics(invDb, { adminKey: 'k', now: () => 500000 });
-        const invFreeze = invSum ? { ...invSum, measuredMs: 210, unattributedMs: 0, contributors: { ...(invSum.contributors || {}), 'browser.longtask': 210 } } : null;
+        const invFreeze = invSum ? { ...invSum, measuredMs: 210, unattributedMs: 0, slowStep: { name: 'net-tick:unit3', ms: 187.5 }, contributors: { ...(invSum.contributors || {}), 'browser.longtask': 210 } } : null;
         const invPost = invSrv.handle({
             method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c1',
             body: JSON.stringify({
@@ -4551,8 +4551,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                     freezeSummary: {
                         stallMs: 210, measuredMs: 210, unattributedMs: 0, confidence: 'none',
                         contributors: { 'browser.longtask': 210 },
-                        loafScripts: [{ src: 'LMexpress/engine/bundle/core-10.js', hostClass: 'first-party', invokerType: 'event-listener', invoker: 'HTMLButtonElement#leak', ms: 195 }],
-                        slowStep: { name: 'net-tick:unit3', ms: 187.5 }
+                        loafScripts: [{ src: 'LMexpress/engine/bundle/core-10.js', hostClass: 'first-party', invokerType: 'event-listener', invoker: 'HTMLButtonElement#leak', ms: 195 }]
                     },
                     n: 1
                 }]
