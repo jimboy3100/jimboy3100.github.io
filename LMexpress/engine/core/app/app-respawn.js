@@ -690,6 +690,9 @@
                 catch (e) { }
                 if ($('#skipStats').prop('checked'))
                     $('#skipStats').click();
+                /* no #skipStats on the page (agar.io dropped it): nothing to click, so the note is cleared here */
+                else if (!$('#skipStats').length)
+                    this.skipStats = false;
             }
         },
         /* agar.io's own stats panel (#stats) after a death: it lists the same game stats as the

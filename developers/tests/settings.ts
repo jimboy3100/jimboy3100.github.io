@@ -11553,6 +11553,38 @@ if (groups.on()) {
     };
     check('#217 Modified only is removed: no toggle, reset, state or listener in the menu, no lmSettingIsModified / _lmOptionKey / prefRow helper, no texts; the search keeps its empty note',
         Object.values(gone).every(Boolean), J(gone));
+    /* agar.io's page has no #skipStats now: the Extras row (label + vanilla box) is made only when the box exists, and
+     * auto-respawn clears its skip-stats note on turning off when there is no box to untick (the real code, cut) */
+    {
+        const rowSrc = /\/\* agar\.io's page no longer has #skipStats[\s\S]*?\n            \}\n/.exec(mb);
+        const respSrc = /setAutoResp\(\) \{[\s\S]*?\n        \},\n/.exec(rd('LMexpress/engine/core/app/app-respawn.ts'));
+        const build = (present: boolean) => {
+            const labels: string[] = [];
+            let clicks = 0;
+            const $ = (sel: string) => ({ length: present && sel === '#skipStats' ? 1 : 0, addClass() { return this; }, prop: () => (present ? false : undefined),
+                click() { if (present) clicks++; }, after: (h: string) => { labels.push(h); }, appendTo() { return this; } });
+            return { labels, clicks: () => clicks, $ };
+        };
+        let rows: number[] = [-1, -1], respawn = false;
+        if (rowSrc && respSrc) {
+            [false, true].forEach((present, i) => {
+                const b = build(present);
+                new Function('$', 'textLanguage', 'self', 'return (function () { ' + rowSrc[0] + ' }).call(self)')(b.$, { skipStats: 'Skip' }, { escapeHTML: (s: string) => s });
+                rows[i] = b.labels.length;
+            });
+            const b = build(false);
+            const app = new Function('$', 'defaultmapsettings', 'window', 'return ({ ' + respSrc[0] + ' })')(b.$, { autoResp: true }, { lmStore: { getItem: () => null, setItem() { }, removeItem() { } } }) as
+                { skipStats?: boolean; setAutoResp(): void };
+            const dms = { autoResp: true };
+            const app2 = new Function('$', 'defaultmapsettings', 'window', 'return ({ ' + respSrc[0] + ' })')(b.$, dms, { lmStore: { getItem: () => null, setItem() { }, removeItem() { } } }) as typeof app;
+            app2.setAutoResp();
+            const on = app2.skipStats === true;
+            dms.autoResp = false;
+            app2.setAutoResp();
+            respawn = on && app2.skipStats === false && app.skipStats === undefined;
+        }
+        check('#skipStats missing: no Extras label (dead row); present: one label; auto-respawn on then off leaves skipStats false', rows[0] === 0 && rows[1] === 1 && respawn, J({ rows, respawn }));
+    }
     /* the one list search (application._lmListSearch, the real member) filters Theme rows (own text, not a dropdown's
      * choices; a part's name shows the part) and Hotkeys rows (name and bound key); clearing restores every row */
     {

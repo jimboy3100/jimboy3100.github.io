@@ -792,9 +792,12 @@
              * class js-switch): they already get a Switchery from the js-switch loop.
              * Adding js-switch-vanilla to them caused a SECOND Switchery (duplicate toggle).
              * Only skipStats is a true agar.io vanilla checkbox here. */
-            $("#skipStats").addClass("js-switch-vanilla");
-            $(".extrasGroup h5").after('<label class="skipStats">' + this.escapeHTML(textLanguage['skipStats']) + " </label>");
-            $("#skipStats").appendTo($(".skipStats"));
+            /* agar.io's page no longer has #skipStats: no label for it then (a dead row), wired again if it returns */
+            if ($("#skipStats").length) {
+                $("#skipStats").addClass("js-switch-vanilla");
+                $(".extrasGroup h5").after('<label class="skipStats">' + this.escapeHTML(textLanguage['skipStats']) + " </label>");
+                $("#skipStats").appendTo($(".skipStats"));
+            }
             $("#options").remove();
             $("#settingsChoice").appendTo($(".extrasGroup")).addClass("select-wrapper");
             this.addSliderBox(".animationGroup", "animation");
