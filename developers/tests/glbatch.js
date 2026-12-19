@@ -7289,6 +7289,55 @@ function removedBodyChecks(check) {
                 cf.length === 48 && new Set(cf.map((f) => f.s)).size === 1 && typeof cf[0].s === 'string' && cf[0].s.startsWith('rgb(') &&
                 maxI >= 29 && maxI <= 33 && ca[7] === Math.min(...ca) && Math.max(...ca) > Math.min(...ca) * 3 && zf.length === 0, JSON.stringify({ ra, maxI, minI, n: cf.length, zf: zf.length, s: rf[0] && rf[0].s }));
         }
+        {
+            // wall glow strip and wear (#252 section 8), and the wall following the map as Expanding Land grows it
+            const R2 = R;
+            const rec2 = (withWave) => {
+                const pts = [], waves = [], fills = [];
+                let ga = 1, fsty = '', cur = [];
+                const c = { beginPath() { cur = []; }, moveTo(x, y) { pts.push([x, y]); }, lineTo(x, y) { pts.push([x, y]); }, closePath() { },
+                    fill() { fills.push(ga); void cur; } };
+                Object.defineProperty(c, 'globalAlpha', { get: () => ga, set: (v) => { ga = v; } });
+                Object.defineProperty(c, 'fillStyle', { get: () => fsty, set: (v) => { fsty = v; } });
+                if (withWave)
+                    c['_lmWaveStroke'] = (...a) => { waves.push(a.map((v) => typeof v === 'number' ? v : -99)); };
+                return { c, pts, waves, fills };
+            };
+            const bounds = [[-1000, -1000, 1000, 1000], [-2500, -2500, 2500, 2500]];
+            const outside = (pts, l, t, r, b) => pts.every((p) => p[0] < l || p[0] > r || p[1] < t || p[1] > b);
+            const saveScale = R2.scale;
+            R2.scale = 1;
+            const res = {};
+            let allOk = true;
+            for (const [l, t, r, b] of bounds) {
+                const rg = rec2(false);
+                R2['_lmArena3dGlow'].call(R, rg.c, l, t, r, b, 10, 30, [0.2, 0.4, 0.8, 1], false, 1);
+                const rw = rec2(false);
+                R2['_lmArena3dWear'].call(R, rw.c, l, t, r, b, 10, 30, false, 1);
+                const cw = rec2(false);
+                R2['_lmArena3dWear'].call(R, cw.c, l, t, r, b, 10, 30, true, 1);
+                const wv = rec2(true);
+                R2['_lmArena3dGlow'].call(R, wv.c, l, t, r, b, 10, 30, [0.2, 0.4, 0.8, 1], true, 1);
+                const cx = (l + r) / 2, cy = (t + b) / 2, rad = (r - l) / 2;
+                const roundOut = cw.pts.every((p) => Math.hypot(p[0] - cx, p[1] - cy) > rad);
+                const wvOk = wv.waves.length === 2 && wv.waves.every((w) => w[2] > rad && w[3] > 0 && w[4] === -1) && wv.waves[0][3] > wv.waves[1][3];
+                const ok = rg.pts.length === 32 && rg.fills.length === 2 && outside(rg.pts, l, t, r, b) && rg.fills[0] < rg.fills[1] && rg.fills[1] < 0.5 &&
+                    rw.pts.length > 0 && rw.pts.length % 4 === 0 && rw.fills.length === 1 && rw.fills[0] < 0.2 && outside(rw.pts, l, t, r, b) &&
+                    cw.pts.length > 0 && cw.fills.length === 1 && roundOut && wvOk;
+                const again = rec2(false);
+                R2['_lmArena3dWear'].call(R, again.c, l, t, r, b, 10, 30, false, 1);
+                const same = JSON.stringify(again.pts) === JSON.stringify(rw.pts);
+                allOk = allOk && ok && same;
+                res[String(r)] = { ok, same, g: rg.pts.length, w: rw.pts.length, cw: cw.pts.length, roundOut, wvOk };
+            }
+            const zero = rec2(false);
+            R2['_lmArena3dGlow'].call(R, zero.c, -1000, -1000, 1000, 1000, 10, 30, [1, 1, 1, 1], false, 0);
+            R2['_lmArena3dWear'].call(R, zero.c, -1000, -1000, 1000, 1000, 10, 30, false, 0);
+            const small = rec2(false);
+            R2['_lmArena3dWear'].call(R, small.c, -20, -20, 20, 20, 10, 30, false, 1);
+            R2.scale = saveScale;
+            check('#252 wall glow strip and wear: the glow is two strips (wide faint, narrow brighter) or two annuli of the batch, the wear is fixed scuffs in one path with one faint fill, all strictly outside the playable edge, the same at the same bounds and following the bounds as the map grows (Expanding Land); nothing at zero alpha or on a tiny wall', allOk && zero.pts.length === 0 && zero.fills.length === 0 && small.pts.length === 0, JSON.stringify({ res, zero: zero.pts.length, small: small.pts.length }));
+        }
     }
     {
         // Virus pop blow-up (#252 section 8): the real _spawnVirusPopBurst of render-pixi-deathfx.js, run in its own script scope.
@@ -7319,6 +7368,27 @@ function removedBodyChecks(check) {
         const vol = on.reduce((a, p) => a + p.r * p.r * p.r, 0) / (150 * 150 * 150);
         const dirs = new Set(on.map((p) => Math.round(Math.atan2(p.vy, p.vx) * 100))).size;
         check('#252 virus pop blow-up: 8 droplets of the cell colour leave along distinct split directions from the surface and one floor shock ring grows under the cell, short-lived, under 2% of the sphere volume; none in Classic 3D-off, reduced motion, death particles off, tiny cells; pool capped at 300', on.length === 8 && rings.length === 1 && rings[0].x === 100 && rings[0].y === 200 && rings[0].ring > rings[0].r && rings[0].duration <= 500 && outward && vol < 0.02 && dirs === 8 && flat === 0 && still === 0 && noFx === 0 && tinyPop === 0 && capped === 300, JSON.stringify({ n: on.length, outward, vol, dirs, flat, still, noFx, tinyPop, capped }));
+        {
+            // droplet landing splash: the droplet's own pool entry becomes a floor ring where it came down (no new entry, so the cap holds)
+            const splash = fxCtx['_virusPopSplash'];
+            const d = on[0];
+            const x0 = d['x'], y0 = d['y'], vx = d['vx'], vy = d['vy'], dur = d['duration'], r0 = d['r'];
+            const copy = () => ({ ...d });
+            const lands = copy();
+            ready3d = true;
+            const s1 = splash(lands, 5000);
+            const flatD = copy();
+            ready3d = false;
+            const s2 = splash(flatD, 5000);
+            ready3d = true;
+            fxMs['reducedMotion'] = true;
+            const s3 = splash(copy(), 5000);
+            fxMs['reducedMotion'] = false;
+            const s4 = splash(rings[0], 5000);
+            const before = fxCtx['_deathParticles'].length;
+            check('#252 virus pop droplet landing: the droplet becomes a short floor splash ring where it came down, in its own pool entry (no growth, the 300 cap holds); none in Classic, with reduced motion, or for a ring; one splash only', s1 && !s2 && !s3 && !s4 && Math.abs(lands['x'] - (x0 + vx * dur / 1000)) < 1e-9 && Math.abs(lands['y'] - (y0 + vy * dur / 1000)) < 1e-9 &&
+                lands['ring'] > lands['r'] && lands['r'] < r0 && lands['born'] === 5000 && lands['duration'] < dur && lands['vx'] === 0 && !lands['drop'] && !splash(lands, 5001) && before === capped, JSON.stringify({ s1, s2, s3, s4, lands, before }));
+        }
         {
             // the shock ring draw: one annulus of the existing batch, growing and fading, shared colours, none when 3D is not ready
             const drawRing = fxCtx['_drawVirusPopRing'];

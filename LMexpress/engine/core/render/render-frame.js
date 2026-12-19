@@ -2300,7 +2300,10 @@
                      * after now (the wall clock set back since) ends too: it stayed on screen until
                      * the clock caught up */
                     var _pAge = _dpNow - (_p.born);
-                    if (!(_pAge >= 0) || _pAge >= _p.duration)
+                    if (!(_pAge >= 0))
+                        continue;
+                    /* a virus-pop droplet that has landed becomes its splash ring (#252), in the same entry */
+                    if (_pAge >= _p.duration && !(_p.drop && _virusPopSplash(_p, _dpNow)))
                         continue;
                     _deathParticles[_dpAlive++] = _p;
                 }

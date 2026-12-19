@@ -140,6 +140,8 @@
                     const c = [rgba[0], rgba[1], rgba[2], rgba[3]];
                     px._lmWaveStroke(cx, cy, radius + lip + depth / 2, depth, -1, -1, c, c);
                     this._lmArena3dBevel(ctx, l, t, r, b, lip, depth, rgba, true, alpha * rgba[3]);
+                    this._lmArena3dGlow(ctx, l, t, r, b, lip, depth, rgba, true, alpha * rgba[3]);
+                    this._lmArena3dWear(ctx, l, t, r, b, lip, depth, true, alpha * rgba[3]);
                     return;
                 }
                 ctx.globalAlpha = alpha * rgba[3];
@@ -196,6 +198,8 @@
                     }
                 }
                 this._lmArena3dBevel(ctx, l, t, r, b, lip, depth, rgba, round, alpha * rgba[3]);
+                this._lmArena3dGlow(ctx, l, t, r, b, lip, depth, rgba, round, alpha * rgba[3]);
+                this._lmArena3dWear(ctx, l, t, r, b, lip, depth, round, alpha * rgba[3]);
             }
             finally {
                 ctx.restore();
@@ -260,6 +264,133 @@
                 ctx.closePath();
                 ctx.fill();
             }
+        },
+        /* #252 section 8: the emissive glow strip along the wall's top (the middle of the cap band): the theme border colour
+         * lifted toward white, a wide faint strip under a narrow brighter one, the same all round (it is a light of its own, not
+         * lit by the shared one). A round wall is two annuli of the existing batch, a rectangular one two sets of four mitered
+         * quads; one fill colour, the strength in globalAlpha, shared scratch colours, no allocation per frame. */
+        _lmArena3dGlow(ctx, l, t, r, b, lip, depth, rgba, round, alpha) {
+            if (!(alpha > 0))
+                return;
+            const mid = lip + depth * 0.43, w = Math.max(depth * 0.16, 1.5 / this.scale);
+            const ch = (v) => Math.round(255 * (v * 0.4 + 0.6));
+            const px = ctx;
+            /* one shared colour, made on first use (no allocation per frame) */
+            const gc = (this._lmArenaGlowC || (this._lmArenaGlowC = [1, 1, 1, 0]));
+            for (let pass = 0; pass < 2; pass++) {
+                const ww = pass === 0 ? w * 2.6 : w, a = Math.min(1, alpha * (pass === 0 ? 0.1 : 0.3));
+                if (round && typeof px._lmWaveStroke === 'function') {
+                    gc[0] = ch(rgba[0]) / 255;
+                    gc[1] = ch(rgba[1]) / 255;
+                    gc[2] = ch(rgba[2]) / 255;
+                    gc[3] = a;
+                    ctx.globalAlpha = 1;
+                    px._lmWaveStroke((l + r) / 2, (t + b) / 2, (r - l) / 2 + mid, ww, -1, -1, gc, gc);
+                    continue;
+                }
+                ctx.fillStyle = 'rgb(' + ch(rgba[0]) + ',' + ch(rgba[1]) + ',' + ch(rgba[2]) + ')';
+                ctx.globalAlpha = a;
+                this._lmArena3dBand(ctx, l, t, r, b, mid - ww / 2, mid + ww / 2, round);
+            }
+        },
+        /* the exterior ring between two offsets from the playable edge as one filled path: four mitered quads, or (a round wall without
+         * the batch's annulus) a 48-gon ring. No allocation. */
+        _lmArena3dBand(ctx, l, t, r, b, inner, outer, round) {
+            ctx.beginPath();
+            if (round) {
+                const cx = (l + r) / 2, cy = (t + b) / 2, radius = (r - l) / 2, n = 48;
+                for (let i = 0; i < n; i++) {
+                    const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2;
+                    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+                    ctx.moveTo(cx + c0 * (radius + inner), cy + s0 * (radius + inner));
+                    ctx.lineTo(cx + c1 * (radius + inner), cy + s1 * (radius + inner));
+                    ctx.lineTo(cx + c1 * (radius + outer), cy + s1 * (radius + outer));
+                    ctx.lineTo(cx + c0 * (radius + outer), cy + s0 * (radius + outer));
+                    ctx.closePath();
+                }
+            }
+            else {
+                ctx.moveTo(l - inner, t - inner);
+                ctx.lineTo(r + inner, t - inner);
+                ctx.lineTo(r + outer, t - outer);
+                ctx.lineTo(l - outer, t - outer);
+                ctx.closePath();
+                ctx.moveTo(r + inner, t - inner);
+                ctx.lineTo(r + inner, b + inner);
+                ctx.lineTo(r + outer, b + outer);
+                ctx.lineTo(r + outer, t - outer);
+                ctx.closePath();
+                ctx.moveTo(r + inner, b + inner);
+                ctx.lineTo(l - inner, b + inner);
+                ctx.lineTo(l - outer, b + outer);
+                ctx.lineTo(r + outer, b + outer);
+                ctx.closePath();
+                ctx.moveTo(l - inner, b + inner);
+                ctx.lineTo(l - inner, t - inner);
+                ctx.lineTo(l - outer, t - outer);
+                ctx.lineTo(l - outer, b + outer);
+                ctx.closePath();
+            }
+            ctx.fill();
+        },
+        /* #252 section 8: light procedural wear on the wall slab: up to 96 short dark scuffs across the cap band, at fixed places
+         * (a golden-ratio sequence along the perimeter, so they never move or flicker with the camera, and the same for the
+         * same map), each a slanted quad. All in one path with one fill colour and a faint alpha. No allocation. */
+        _lmArena3dWear(ctx, l, t, r, b, lip, depth, round, alpha) {
+            if (!(alpha > 0) || depth * this.scale < 4)
+                return;
+            const w = r - l, h = b - t, perim = round ? Math.PI * w : 2 * (w + h);
+            const n = Math.min(96, Math.floor(perim / (depth * 6)));
+            if (n < 1)
+                return;
+            const len = depth * 1.6, d0 = lip + depth * 0.25, d1 = lip + depth * 0.62;
+            ctx.fillStyle = 'rgb(0,0,0)';
+            ctx.globalAlpha = Math.min(1, alpha * 0.16);
+            ctx.beginPath();
+            for (let i = 0; i < n; i++) {
+                const u = (i * 0.6180339887 + 0.137) % 1, k = 0.6 + 0.8 * ((i * 0.7548776662 + 0.31) % 1), e = len * k;
+                if (round) {
+                    const cx = (l + r) / 2, cy = (t + b) / 2, radius = w / 2, a0 = u * Math.PI * 2, a1 = a0 + e / (radius + d0) * 0.6;
+                    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+                    ctx.moveTo(cx + c0 * (radius + d0), cy + s0 * (radius + d0));
+                    ctx.lineTo(cx + c1 * (radius + d0 + (d1 - d0) * 0.3), cy + s1 * (radius + d0 + (d1 - d0) * 0.3));
+                    ctx.lineTo(cx + c1 * (radius + d1), cy + s1 * (radius + d1));
+                    ctx.lineTo(cx + c0 * (radius + d0 + (d1 - d0) * 0.7), cy + s0 * (radius + d0 + (d1 - d0) * 0.7));
+                    ctx.closePath();
+                    continue;
+                }
+                let s = u * perim;
+                const side = s < w ? 0 : s < w + h ? 1 : s < 2 * w + h ? 2 : 3;
+                if (side === 0) {
+                    ctx.moveTo(l + s, t - d0);
+                    ctx.lineTo(l + s + e, t - d0 - (d1 - d0) * 0.3);
+                    ctx.lineTo(l + s + e * 0.7, t - d1);
+                    ctx.lineTo(l + s - e * 0.3, t - d0 - (d1 - d0) * 0.7);
+                }
+                else if (side === 1) {
+                    s -= w;
+                    ctx.moveTo(r + d0, t + s);
+                    ctx.lineTo(r + d0 + (d1 - d0) * 0.3, t + s + e);
+                    ctx.lineTo(r + d1, t + s + e * 0.7);
+                    ctx.lineTo(r + d0 + (d1 - d0) * 0.7, t + s - e * 0.3);
+                }
+                else if (side === 2) {
+                    s -= w + h;
+                    ctx.moveTo(r - s, b + d0);
+                    ctx.lineTo(r - s - e, b + d0 + (d1 - d0) * 0.3);
+                    ctx.lineTo(r - s - e * 0.7, b + d1);
+                    ctx.lineTo(r - s + e * 0.3, b + d0 + (d1 - d0) * 0.7);
+                }
+                else {
+                    s -= 2 * w + h;
+                    ctx.moveTo(l - d0, b - s);
+                    ctx.lineTo(l - d0 - (d1 - d0) * 0.3, b - s - e);
+                    ctx.lineTo(l - d1, b - s - e * 0.7);
+                    ctx.lineTo(l - d0 - (d1 - d0) * 0.7, b - s + e * 0.3);
+                }
+                ctx.closePath();
+            }
+            ctx.fill();
         },
         /* #252 section 8: where the wall meets the floor. A soft dark contact line (ambient occlusion) on the arena floor
          * just inside the playable edge, wider on the walls the shared light (from the upper left) shades the floor behind

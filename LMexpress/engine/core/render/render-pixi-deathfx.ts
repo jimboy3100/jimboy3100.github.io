@@ -936,13 +936,33 @@ function _spawnVirusPopBurst(wx: number, wy: number, eaterSize: number, eaterCol
             r: eaterSize * 0.1 * k,
             color: col,
             born: now,
-            duration: _VIRUS_POP_DURATION
+            duration: _VIRUS_POP_DURATION,
+            drop: 1
         });
     }
     /* the floor shock ring: one quick expanding, fading ring under the popped cell (a pool entry with a final
      * radius; _drawVirusPopRing draws it, nothing else of it moves) */
     _deathParticles.push({ x: wx, y: wy, vx: 0, vy: 0, r: eaterSize * 0.9, ring: eaterSize * 2.1, color: col, born: now, duration: _VIRUS_POP_DURATION });
     if (_deathParticles.length > 300) _deathParticles.splice(0, _deathParticles.length - 300);
+}
+/* #252 section 8: a virus-pop droplet lands. When its life ends the same pool entry becomes a small splash ring on the floor
+ * where it came down (no new entry, so the 300 cap holds and nothing is allocated); the frame loop keeps it for the splash's
+ * own short life. False (the droplet just ends) when 3D is not ready, with reduced motion or with death particles off. */
+var _VIRUS_SPLASH_MS = 240;
+function _virusPopSplash(p: LmDeathParticle, now: number): boolean {
+    if (!p.drop || defaultmapsettings.reducedMotion || !defaultmapsettings.deathParticles ||
+        typeof drawRender === 'undefined' || !drawRender || typeof drawRender._lmArena3dReady !== 'function' || !drawRender._lmArena3dReady()) return false;
+    var s = p.duration / 1000;
+    p.x += p.vx * s;
+    p.y += p.vy * s;
+    p.vx = 0;
+    p.vy = 0;
+    p.ring = p.r * 3;
+    p.r = p.r * 0.5;
+    p.drop = 0;
+    p.born = now;
+    p.duration = _VIRUS_SPLASH_MS;
+    return true;
 }
 /* #252 section 6: the 3D body animations of real events, all as the eat pulse's radius factor (_lmEatPulseK, so the body, its ground
  * shadow, ring and label follow alike; never above 1 + _EAT_PULSE_MAGNITUDE, the reach every culling bound already holds):
