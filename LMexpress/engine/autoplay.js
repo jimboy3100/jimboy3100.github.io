@@ -327,15 +327,12 @@ function lmApUnitTick(u) {
  * _apWinAsk the slots that asked in it, _apWinRing those of the last one, _apWinFrom where its turn
  * starts, _apWinK its K, _apUnitCost the average (ms). */
 var _AP_UNIT_BUDGET_MS = 8, _AP_UNIT_WIN_MS = 40, _AP_UNIT_FRESH_MS = 2 * _AP_UNIT_BUDGET_MS;
-var _apCoolUntil = -Infinity;
 var _apWin = 0, _apWinAt = -Infinity, _apWinSpent = 0, _apWinAsk = [], _apWinRing = [], _apWinFrom = 0, _apWinK = Infinity, _apUnitCost = 0;
 /** @param {number} slot the unit's slot @param {LmApState} st its state @param {boolean} fresh a new
  * socket or life @returns {boolean} this unit decides now */
 function _apUnitTurn(slot, st, fresh) {
     var now = performance.now();
     if (now - _apWinAt >= _AP_UNIT_WIN_MS || now < _apWinAt) {
-        if (now < _apWinAt)
-            _apCoolUntil = -Infinity;
         _apWin++;
         _apWinAt = now;
         _apWinSpent = 0;
@@ -348,12 +345,6 @@ function _apUnitTurn(slot, st, fresh) {
     }
     if (_apWinAsk.indexOf(slot) < 0)
         _apWinAsk.push(slot);
-    /* a decision that overran the whole window's budget (a dense view, :party) is never followed at once by
-     * another: the first decision of a window is otherwise always admitted, so the tick could be held for
-     * the length of a slow decision every window. The units wait out three times its length (a quarter of
-     * the time at most); a view that fits the budget never meets this */
-    if (now < _apCoolUntil)
-        return false;
     /* AP249-F08: a new socket or life decides at once only while the window has spent less than _AP_UNIT_FRESH_MS
      * (twice the budget): a burst of new lives (many units spawning or reconnecting together) comes in over the next
      * windows, in slot order, at least one a window (each is fresh until it decided once) */
@@ -377,8 +368,6 @@ function _apUnitSpent(ms) {
     if (!Number.isFinite(ms) || ms < 0)
         return;
     _apWinSpent += ms;
-    if (ms > _AP_UNIT_BUDGET_MS)
-        _apCoolUntil = performance.now() + 3 * ms;
     _apUnitCost = _apUnitCost ? _apUnitCost * 0.8 + ms * 0.2 : ms;
 }
 /* a unit autoplay may drive: playing, open, not a free spectator, its place verified (its transform

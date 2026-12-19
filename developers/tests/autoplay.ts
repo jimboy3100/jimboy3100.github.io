@@ -1558,25 +1558,6 @@ function perms<T>(a: T[]): T[][] {
         }
 
     }
-    /* a decision that overran the budget (a dense view) is not followed at once by another: the first decision of
-     * a window is always admitted, so without the cool-down a 30 ms decision would hold every window. Deterministic
-     * clock: 3 units, every decision 30 ms, 20 rounds of 40 ms; the time spent deciding stays a quarter of the span */
-    {
-        const run = (budget: string): { spent: number; span: number; n: number } => {
-            const a = arena(':party', [0, 1, 2].map((i) => ({ x: -600 + i * 600, y: 0, m: 300 })), { food: 100 });
-            let n = 0;
-            a.w.ctx['_tCost'] = (): void => { a.w.clock.t += 30; n++; };
-            a.w.run('var _apDecide0 = _apDecide; _apDecide = function (u, st, m, g, l, f, c) { _apDecide0(u, st, m, g, l, f, c); _tCost(); };');
-            a.w.run('_AP_UNIT_BUDGET_MS = ' + budget + ';');
-            a.observe();
-            const t0 = a.w.clock.t;
-            for (let r = 0; r < 20; r++) { a.units.forEach((u) => { u._lmWorldAt++; a.unitTick(u); }); a.w.clock.t += 40; }
-            return { spent: n * 30, span: a.w.clock.t - t0, n };
-        };
-        const on = run('8'), off = run('Infinity');
-        check('a slow decision (30 ms, over the 8 ms budget) is followed by a wait: decisions take at most a third of the time (budget off: they take all of it)',
-            on.spent / on.span <= 1 / 3 && on.n >= 3 && off.n === 20 && off.spent / off.span > 0.4, JSON.stringify({ on, off }));
-    }
     /* AP249-F05: offline aggregate measurement (printed, not a pass mark: wall clock on a shared machine).
      * P2-P(n+1) units in :party, 4 pieces each, every unit sees the others, 150 pellets; every unit's
      * entry in slot order as one net tick runs them. Without the bound (the budget off): the time of one

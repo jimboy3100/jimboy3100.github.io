@@ -3194,6 +3194,7 @@
   "lmx.ui.brPlaced": { "en": "You placed" },
   "lmx.ui.brWinner": { "en": "Winner:" },
   "lmx.ui.brPlayersAlive": { "en": "Players Alive:" },
+  "lmx.ui.potionFull": { "en": "Potion slots are full" },
   "lmx.ui.brReason": { "en": "Match ended because" },
   "lmx.ui.brReasonInactive": { "en": "Disconnected for inactivity" },
   "lmx.ui.brReasonLeft": { "en": "Left match" },

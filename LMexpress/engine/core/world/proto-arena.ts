@@ -274,6 +274,7 @@
 
             /* Only apply persistent account mutations (stats, XP, level, challenges, products, potions)
              * when the account context at receipt still matches the active account (LM-B27). */
+            this._lmGoPotion = '';
             if (accountOk !== false) {
                 /* Only a game over that carries userStats replaces them (official setUserStats);
                  * an empty one used to reset the stats panel to zeros. */
@@ -332,6 +333,8 @@
                 if (u.potionInfo && u.potionInfo.newUserPotion) {
                     this.newPotion(u.potionInfo.newUserPotion);
                 }
+                /* #322: the game over card's potion line (official: won a potion, or every slot is full) */
+                this._lmGoPotion = u.potionInfo && u.potionInfo.newUserPotion ? 'won' : u.potionInfo && u.potionInfo.wouldHaveWonPotion ? 'full' : '';
             }
 
             /*

@@ -119,10 +119,6 @@ function MultiTokenReady(spector, fromLogin) {
     else if (master.context === "google" && master.accessTokenFB) {
         lmMbTokenSend(spector, master.accessTokenFB, false);
     }
-    /* no token went out (P1 logged out or changed provider while the popup answered, or the send was
-     * refused): the wait is over, so this socket plays as a guest instead of staying unspawned */
-    if (!spector.accessTokenSent)
-        spector._lmSpawn('hello');
 }
 /** @param {Spect} unit @param {string} token @param {boolean} google */
 /* MultiTokenReady's send of the other provider's token: as every send of a saved account (lmMbAccLogin,

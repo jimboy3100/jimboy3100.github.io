@@ -9494,6 +9494,14 @@ if (groups.on()) {
     check('#322: no Spectate when one player is left, stale results are not shown, other modes have no BR block',
         !brAlone.markup.includes('lm-go-br-spec') && !brStale.markup.includes('Ann&lt;b&gt;') && !brStale.markup.includes('lm-go-br-list') &&
         !goRun({ selectedProfile: 0 }, ':ffa', 3, 'agario', undefined, undefined, false, brState(3, 5)).markup.includes('id="lm-go-br"'));
+    /* #322: the potion line of a game over card (won a potion, or every slot is full), main connection only */
+    const potWon = goRun({ selectedProfile: 0 }, ':ffa', 3, 'agario', undefined, undefined, false, { _lmGoPotion: 'won' });
+    const potFull = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, undefined, false, { ...brState(3, 5), _lmGoPotion: 'full' });
+    const potNone = goRun({ selectedProfile: 0 }, ':ffa', 3, 'agario', undefined, undefined, false, { _lmGoPotion: '' });
+    check('#322: game over card shows the won potion or the full-slots line, nothing without a potion result',
+        potWon.markup.includes('id="lm-go-potion"') && potWon.markup.includes('data-i18n="game2.newPotion"') &&
+        potFull.markup.includes('data-i18n="lmx.ui.potionFull"') && !potNone.markup.includes('lm-go-potion') &&
+        !goRun({ selectedProfile: 0 }, ':ffa', 3).markup.includes('lm-go-potion'));
     /* #311: the actual protobuf runtime distinguishes omitted defaults from wire zeroes. */
     const brProto: Record<string, unknown> = { console };
     brProto['window'] = brProto;
@@ -10820,17 +10828,6 @@ if (groups.on()) {
         s.fn<Fn<[PaccUnit], void>>('MultiTokenReady')(u4);
         const dNotKept = u4.sent.join() === 'jwt.d' && !(byId('g:d') || {}).unit;
         const okR14 = cNotSent && dNotKept;
-        /* B10: the popup's answer comes after P1 logged out (no main provider to match) or its token was not sent:
-         * the unit that waited plays as a guest (its wait is over), it is not left connected with no spawn */
-        const sOut = scene([acc('a', 1)], null, { context: '', accessTokenGPlus: 'jwt.z', accessTokenGPlusAt: Date.now() });
-        const uOut = sOut.unit(3, -1);
-        sOut.fn<Fn<[PaccUnit], void>>('MultiTokenReady')(uOut);
-        const sNo = scene([acc('a', 1)], null, { context: 'google', accessToken: 'jwt.main', accessTokenFB: 'fb.t', accessTokenFBAt: Date.now() });
-        const uNo = sNo.unit(3, -1);
-        uNo.sendFbToken = function () { /* the socket refused it: nothing sent */ };
-        sNo.fn<Fn<[PaccUnit], void>>('MultiTokenReady')(uNo);
-        check('B10 MultiTokenReady: an answer with no token to send (P1 logged out meanwhile, or the send refused) ends as a guest spawn, never a connected unit with no spawn',
-            uOut.sent.length === 0 && uOut.spawned.join() === 'hello' && uNo.sent.length === 0 && uNo.spawned.join() === 'hello', JSON.stringify({ out: uOut.spawned, no: uNo.spawned }));
         /* R15: P6's Automatic refresh of E runs; the profile is given Guest meanwhile: E is not sent, the socket
          * decides again; P7's popup answer arrives after its profile was given an account: decided again, nothing sent */
         let gis: ((t: string | null) => void) | null = null;
