@@ -1568,7 +1568,7 @@
             if (this._lmFbRenewAsked || !t)
                 return;
             this._lmFbRenewAsked = true;
-            t.warning(_lmMTag('server') + _lmMT("misc.login.fbRenew", "Your Facebook login could not be renewed. Click here to log in again."), "", { timeOut: 0, extendedTimeOut: 0, onclick: function () { self.facebookLogin(); } });
+            this._lmFbRenewToast = t.warning(_lmMTag('server') + _lmMT("misc.login.fbRenew", "Your Facebook login could not be renewed. Click here to log in again."), "", { timeOut: 0, extendedTimeOut: 0, onclick: function () { self.facebookLogin(); } });
         },
         doLoginWithGPlus(value, deferLogin) {
             var prevContext = this._lmBeginSocialLogin("google", value, deferLogin);
@@ -1798,6 +1798,11 @@
                 this._tokenRefreshTimer = null;
             }
             this._lmFbScheduleRefresh(0);
+            /* the "log in again" toast never times out: it belongs to the session that ends here */
+            if (this._lmFbRenewToast && window.toastr && typeof window.toastr.clear === "function")
+                window.toastr.clear(this._lmFbRenewToast);
+            this._lmFbRenewToast = null;
+            this._lmFbRenewAsked = false;
             this._tokenTime = 0;
             /* Preserve active direct-server identity (?sip=/token join) across logout
              * so reconnect(true, 'logout') returns to that joined arena instead of a

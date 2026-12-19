@@ -66,7 +66,7 @@ function nth(list, i, what) {
  * opts.stored: the saved login (storeObjectInfo) of a returning player; opts.host: the page's host */
 function page(opts) {
     let now = 1e6, tid = 0;
-    const timers = [], toasts = [], logs = [], attrs = {}, sent = [];
+    const timers = [], toasts = [], cleared = [], logs = [], attrs = {}, sent = [];
     const storage = new Map(), scripts = [], els = {};
     const docListeners = {};
     const el = (id) => ({ id, style: {}, parentNode: { insertBefore() { } }, nextSibling: null, addEventListener() { } });
@@ -75,7 +75,7 @@ function page(opts) {
             return attrs[sel + ':' + k]; attrs[sel + ':' + k] = String(v); return this; },
         val() { return this; }, text() { return this; }, html() { return this; }, width() { return this; }, on() { return this; }, toggle() { return this; }
     });
-    const toast = (kind) => (msg, _title, o) => { toasts.push({ kind, msg, ...(o ? { opts: o } : {}) }); };
+    const toast = (kind) => (msg, _title, o) => { const t = { kind, msg, ...(o ? { opts: o } : {}) }; toasts.push(t); return t; };
     if (opts.stored)
         storage.set('storeObjectInfo', JSON.stringify(opts.stored));
     if (opts.pacc)
@@ -104,7 +104,8 @@ function page(opts) {
         setInterval: () => 0, clearInterval() { },
         alert: (m) => { toasts.push({ kind: 'alert', msg: m }); },
         $, jQuery: $,
-        toastr: { info: toast('info'), warning: toast('warning'), error: toast('error') },
+        toastr: { info: toast('info'), warning: toast('warning'), error: toast('error'), clear: (t) => { if (t)
+                cleared.push(t); } },
         consoleMsgLMMaster: '[Master]',
         _lmMT: (k, en) => k + ':' + en,
         _lmMTag: () => '',
@@ -151,7 +152,7 @@ function page(opts) {
     return {
         s, fb,
         m: () => { const m = s['master']; if (!isMaster(m))
-            throw new Error('window.master was not created'); return m; }, toasts, logs, attrs, storage, scripts, timers, sent, advance,
+            throw new Error('window.master was not created'); return m; }, toasts, cleared, logs, attrs, storage, scripts, timers, sent, advance,
         docEvent: (type, target) => (docListeners[type] || []).forEach((fn) => fn({ target, type })),
         stored: () => { const v = JSON.parse(storage.get('storeObjectInfo') || '{}'); return isRecord(v) ? v : {}; }
     };
@@ -767,6 +768,18 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const qToasts = q.toasts.length;
     nth(q.fb.statuses, 0, 'FB.getLoginStatus').cb({ status: 'unknown', authResponse: null });
     check('    ... a logout while the refresh waited: its failed answer shows no "log in again" toast', typeof logout === 'function' && !q.m().accessToken && !q.toasts.slice(qToasts).some((t) => /fbRenew/.test(t.msg)), JSON.stringify(q.toasts.slice(qToasts)));
+    /* a logout while the "log in again" toast is up (it never times out): the toast goes with the session, and the
+     * next Facebook login may offer it again */
+    const r = page({ fb: 'before' });
+    call(r, 'facebookLogin');
+    nth(r.fb.logins, 0, 'FB.login').cb(ok('tok-1', 3600));
+    r.advance(3540 * 1000);
+    nth(r.fb.statuses, 0, 'FB.getLoginStatus').cb({ status: 'unknown', authResponse: null });
+    const rToast = r.toasts.filter((t) => /fbRenew/.test(t.msg));
+    const rm = r.s['master'], rLogout = isRecord(rm) ? rm['logout'] : null;
+    if (typeof rLogout === 'function')
+        Reflect.apply(rLogout, rm, []);
+    check('    ... a logout with that toast showing: the toast is taken away with the session (not left for the next account)', typeof rLogout === 'function' && rToast.length === 1 && r.cleared.length === 1 && r.cleared[0] === rToast[0], JSON.stringify({ toasts: rToast.length, cleared: r.cleared.length }));
 }
 /* 6. Multibox: while a unit waits for its login (window.MultiPending, up to 60 s), the main Facebook button
  * logs in the MAIN player; the unit's Facebook wait is let go with a short notice. Only the unit's own flow

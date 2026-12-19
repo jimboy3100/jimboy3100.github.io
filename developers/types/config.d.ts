@@ -505,6 +505,8 @@ interface LmMaster {
     _lmFbRefreshTimer?: number | null;
     _lmFbExpiresAt?: number;
     _lmFbRenewAsked?: boolean;
+    /* that toast (logout takes it away) */
+    _lmFbRenewToast?: object | null;
     /* the main Facebook account's user id (doLoginWithFB, refreshSocialToken): the saved multibox
      * accounts never give it to a unit (spect/mb-login.js) */
     _lmFbUserId?: string;
