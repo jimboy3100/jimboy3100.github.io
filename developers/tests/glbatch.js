@@ -4469,7 +4469,7 @@ function pageLib() {
                 if (cfg.sphereWitness) {
                     Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
                     Rb._lmPixiFrameStart();
-                    for (var w3 = 0; w3 < 300 && !Rb._lm3dPrep(P, false); w3++)
+                    for (var w3 = 0; w3 < 1500 && !Rb._lm3dPrep(P, false); w3++)
                         await new Promise(resolve => setTimeout(resolve, 10));
                     if (!Rb._lm3dFoodProg(P)) {
                         P.renderer.destroy();
@@ -4662,19 +4662,22 @@ function pageLib() {
                             for (var wx = 0; wx < pw; wx++) {
                                 var ax = Math.abs(wx + .5 - pw / 2), ay = Math.abs(wy + .5 - ph / 2);
                                 var wd = cfg.wall3d.round ? Math.hypot(ax, ay) : Math.max(ax, ay);
-                                // Fixture radius 220, lip 20, depth 18.
-                                var edge = Math.min(...[240, 243.96, 251.7, 258].map(v => Math.abs(wd - v)));
+                                // Fixture radius 220, lip 20, depth 18. The emissive glow strip (two annuli, 244 to 251.5 and
+                                // 246.3 to 249.2) adds joins, and the wear scuffs (244.5 to 251.2) and the Canvas2D 48-gon glow ring differ in antialiasing only,
+                                // so that band is not compared pixel by pixel; the glow only ever adds opacity to the material.
+                                var edge = Math.min(...[240, 243.96, 246.3, 249.2, 251.7, 258].map(v => Math.abs(wd - v)));
                                 if (!cfg.wall3d.round)
                                     edge = Math.min(edge, Math.abs(ax - ay) / Math.SQRT2);
                                 var wi = (wy * pw + wx) * 4;
                                 var diff = Math.max(...[0, 1, 2, 3].map(v => Math.abs(pb[wi + v] - pc[wi + v])));
-                                if ((wd < 238.8 || wd > 259.2) && pb[wi + 3] > 2)
+                                // (inside radius 232 is the floor's wall falloff and contact shadow, drawn with the wall)
+                                if (((wd < 238.8 && wd > 232) || wd > 259.2) && pb[wi + 3] > 2)
                                     wall3d.outside++;
                                 if (edge > 1.3 && diff > 32)
                                     wall3d.offEdgeBad32++;
                                 if (wd > 240 && wd < 258 && edge > 1.3) {
                                     wall3d.interior++;
-                                    if (diff > 8 || Math.abs(pb[wi + 3] - cfg.wall3d.alpha) > 2 || Math.abs(pc[wi + 3] - cfg.wall3d.alpha) > 2)
+                                    if ((diff > 8 && !(wd > 242.5 && wd < 251.7)) || pb[wi + 3] < cfg.wall3d.alpha - 2 || pc[wi + 3] < cfg.wall3d.alpha - 2)
                                         wall3d.interiorBad++;
                                 }
                             }

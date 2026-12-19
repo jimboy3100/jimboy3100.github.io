@@ -312,6 +312,7 @@
                             else if (sh || lin) this._sdisc(s.circ[0], s.circ[1], s.circ[2], c, a, sh, lin);
                             else this._disc(s.circ[0], s.circ[1], s.circ[2], c, a);
                         } else if (!lin && !rad && ((s.e - s.s) >> 1) >= 3) this._fan(s, c, a);
+                        else if (lin && !rad && ((s.e - s.s) >> 1) >= 3) this._fan(s, c, a, true);
                         else if (lin || rad) this._miss('gradient shape');
                     }
                 } finally {
@@ -431,17 +432,24 @@
                 }
                 b.n++;
             };
-            /* a polygon fill: a fan (the shapes these callers fill are convex) */
-            LP._fan = function (this: LmFxDrawContext, s: LmFxSubpath, c: number[], a: number): void {
+            /* a polygon fill: a fan (the shapes these callers fill are convex). With a linear gradient (_gradColor: one colour,
+             * the alpha linear along the gradient) the alpha is set per vertex, exact for a gradient that spans the shape */
+            LP._fan = function (this: LmFxDrawContext, s: LmFxSubpath, c: number[], a: number, grad?: boolean): void {
                 this._lmArcPoints(s);
                 var p = this._p, n = (s.e - s.s) >> 1;
                 var b = this._b('tri', 0), d = this._room(b, (n - 2) * 3), o = b.n * 6;
-                var x0 = p[s.s], y0 = p[s.s + 1];
+                var ga = this.globalAlpha, a0 = this._gradA0 * ga, a1 = this._gradA1 * ga;
+                var al = function (self: LmFxDrawContext, k: number): number {
+                    if (!grad) return a;
+                    var t = (p[k] - self._gradX) * self._gradGX + (p[k + 1] - self._gradY) * self._gradGY;
+                    return a0 + (a1 - a0) * (t < 0 ? 0 : t > 1 ? 1 : t);
+                };
+                var s0 = s.s;
                 for (var i = 1; i < n - 1; i++) {
                     var i1 = s.s + i * 2, i2 = i1 + 2;
-                    d[o] = x0; d[o + 1] = y0; d[o + 2] = c[0]; d[o + 3] = c[1]; d[o + 4] = c[2]; d[o + 5] = a;
-                    d[o + 6] = p[i1]; d[o + 7] = p[i1 + 1]; d[o + 8] = c[0]; d[o + 9] = c[1]; d[o + 10] = c[2]; d[o + 11] = a;
-                    d[o + 12] = p[i2]; d[o + 13] = p[i2 + 1]; d[o + 14] = c[0]; d[o + 15] = c[1]; d[o + 16] = c[2]; d[o + 17] = a;
+                    d[o] = p[s0]; d[o + 1] = p[s0 + 1]; d[o + 2] = c[0]; d[o + 3] = c[1]; d[o + 4] = c[2]; d[o + 5] = al(this, s0);
+                    d[o + 6] = p[i1]; d[o + 7] = p[i1 + 1]; d[o + 8] = c[0]; d[o + 9] = c[1]; d[o + 10] = c[2]; d[o + 11] = al(this, i1);
+                    d[o + 12] = p[i2]; d[o + 13] = p[i2 + 1]; d[o + 14] = c[0]; d[o + 15] = c[1]; d[o + 16] = c[2]; d[o + 17] = al(this, i2);
                     o += 18;
                 }
                 b.n += (n - 2) * 3;

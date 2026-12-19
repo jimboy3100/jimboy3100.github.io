@@ -172,7 +172,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     _disc(x: number, y: number, r: number, c: number[], a: number, sphere?: boolean): void;
     _sdisc(x: number, y: number, r: number, c: number[], a: number, blur: number, lin: LmFxGradient | null): void;
     _lmDeathParticle3d(x: number, y: number, r: number, color: string, spawnFlash?: boolean): boolean;
-    _fan(s: LmFxSubpath, c: number[], a: number): void;
+    _fan(s: LmFxSubpath, c: number[], a: number, grad?: boolean): void;
     _rectPaint(x: number, y: number, w: number, h: number, stroke: boolean): void;
     fillRect(x: number, y: number, w: number, h: number): void;
     strokeRect(x: number, y: number, w: number, h: number): void;
