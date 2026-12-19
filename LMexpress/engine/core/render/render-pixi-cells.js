@@ -5311,10 +5311,10 @@
         },
         /* #252 mother virus: in a 3D frame of Experimental a virus of the mother class (_lmMotherVirus, #275) has a beat
          * (_lm3dMotherBeat in st.mb; st.mz is set while it is one) and keeps its eat pulse time set, so every reader of the
-         * body radius (_lmEatPulseK) follows it. A jelly body keeps its own oscillator and takes none of it. */
+         * body radius (_lmEatPulseK) follows it; a jelly virus takes the beat in its perimeter, its spike height and its surface. */
         _lm3dMother(cell, st, now, dt) {
-            var LM = window.legendmod, ms = defaultmapsettings;
-            if (cell._lmMotherVirus === true && LM && LM.gameMode === ':experimental' && !ms.jellyPhisycs && ms.cellPhysicsMode !== 'liquid') {
+            var LM = window.legendmod;
+            if (cell._lmMotherVirus === true && LM && LM.gameMode === ':experimental') {
                 st.mb = _lm3dMotherBeat(st, +cell.id || 0, cell.size, now, dt);
                 cell._eatPulseTime = Date.now();
             }
@@ -5633,12 +5633,16 @@
                  * detail level of _lmGlsl3dVirus); negative w is -(1 + original membrane
                  * fraction) for the projected fan, -1 at the centre */
                 var ds = defaultSettings, rr = cell.size > 0 ? cell.size : 1;
-                qx = defaultmapsettings.virusSpikes ? Math.max(0, +ds.virusSpikesSize || 0) / rr : 0;
+                qx = defaultmapsettings.virusSpikes ? Math.max(0, +ds.virusSpikesSize || 0) / rr * this._lm3dJellyBeatK(cell) : 0;
                 qy = Math.floor(Math.max(rr - 2, 0) * Math.max(0.001, +ds.virusSpikesRatio || 0.46));
                 // Store phase in the fractional part of the integer count. Leave
                 // rounding headroom. The shader clamps counts above 28 anyway.
                 qy = Math.min(qy, 1024) + o[fill * 4] / (8 * Math.PI);
                 qz = rr * this._lmJellyGlowPx();
+                /* a mother virus (Experimental): z is -(floor(px) + 0.01 + 0.98 * its beat), the program's own surface and beat */
+                var mst = cell._lm3d;
+                if (mst && mst.mz !== undefined && mst.f === (this._jellyFrameId || 0))
+                    qz = -(Math.floor(qz) + 0.01 + 0.98 * Math.min(1, mst.mb || 0));
             }
             /* (the outline's points in skin radii from the centre; the edge from the last to the first closes it) */
             var lk = (v1 - 1) * stride, lx = 2 * (d[lk + 2] - 0.5), ly = 2 * (d[lk + 3] - 0.5), m2 = Infinity;
@@ -5670,6 +5674,13 @@
             o[k + 2] = qz;
             o[k + 3] = lit ? 1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1) : -1;
             var st = lit ? cell._lm3d : null;
+            /* #252 section 7: the anti level of a lit ball, 1 .. 31 steps of 32 above w (the vertex stage unpacks it:
+             * w - 1 is below 21 with the s floor, so the shape is unchanged; no step for 0) */
+            var al = st && st.f === (this._jellyFrameId || 0) ? Math.round(Math.min(1, st.ak || 0) * 31) : 0;
+            if (al > 0 && v1 > fill + 1) {
+                for (v = fill; v < v1; v++)
+                    o[v * 4 + 3] += 32 * al;
+            }
             if (st) {
                 var jr = Math.sqrt(m2) * tr;
                 st.jr = v1 > fill + 2 && jr > 0 && Number.isFinite(jr) ? jr : 0;

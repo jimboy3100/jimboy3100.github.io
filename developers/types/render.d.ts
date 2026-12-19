@@ -2799,7 +2799,10 @@ interface DrawRender {
     _lmPackLook(): LmPackLook;
     _lmJellyScratchXY: Float64Array;
     _lm3dJellyVirusXY?: Float64Array;
+    _lm3dJellyPulseXY?: Float64Array;
     _lm3dJellyVirusContour(cell: LmCell, points: LmJellyPacked): Float64Array | null;
+    _lm3dJellyPulse(cell: LmCell, points: LmJellyPacked, k: number): Float64Array;
+    _lm3dJellyBeatK(cell: LmCell): number;
     /* the Simple fill ring disc of a jelly virus (#276 A2-GFX-02): its perimeter packed as _lmJellyPacked */
     _lmJellyDiscXY: Float64Array;
     glJellyDrawBands: Int32Array;

@@ -175,6 +175,7 @@
                 in float a_z;${add(`
                 in vec4 a_orient;
                 flat out vec4 v_orient;
+                flat out float v_anti;
                 out float v_shape;
                 out float v_membraneRho;`)}${depth(`
                 in vec2 a_physicalBody;
@@ -206,7 +207,10 @@
                         a_skinAlpha;${add(`
                     v_orient = a_orient;
                     // (#252: a virus's fill carries -w: _lm3dJellyPut)
-                    v_shape = abs(a_orient.w);
+                    // #252 section 7: a lit ball's anti level, in steps of 32 above w (_lm3dJellyPut)
+                    float lm3dAl = a_orient.w > 0.5 ? floor((a_orient.w - 1.0) / 32.0) : 0.0;
+                    v_anti = lm3dAl / 31.0;
+                    v_shape = abs(a_orient.w) - 32.0 * lm3dAl;
                     // #252: the existing fan has one centre UV and a perimeter. Its interpolated radial
                     // fraction reaches 1 on every outline edge, not merely on the outline vertices.
                     vec2 local = a_uv * 2.0 - 1.0;
@@ -225,6 +229,7 @@
                 uniform sampler2DArray u_skinArray2;
                 out vec4 fragColor;${add(`
                 flat in vec4 v_orient;
+                flat in float v_anti;
                 in float v_shape;
                 in float v_membraneRho;` + this._lmGlsl3d() + this._lmGlsl3dVirus(physicalDepth === true))}${depth(`
                 flat in vec2 v_physicalBody;
@@ -242,6 +247,9 @@
                     bool lm3dOn = abs(v_orient.w) > 0.5;
                     // #252: a jelly virus (w < 0): xyz its spike height, count and pixel radius
                     bool lm3dVir = v_orient.w < -0.5;
+                    // a mother virus (_lm3dJellyPut): z is -(its pixel radius + 0.01 + 0.98 * its beat); beat < 0: a normal virus
+                    float lm3dPxV = abs(v_orient.z);
+                    float lm3dMomJ = lm3dVir && v_orient.z < 0.0 ? fract(lm3dPxV) / 0.98 : -1.0;
                     vec2 lm3dLocal = v_uv * 2.0 - 1.0;
                     float lm3dLocalLen = length(lm3dLocal);
                     float lm3dRho = clamp(v_membraneRho, 0.0, 1.0);
@@ -351,13 +359,17 @@ ${add(`                    if (lm3dVir) {
                         lm3dVirusPhase = fract(v_orient.y) * 25.132741228718345;
                         float lm3dEdge;
                         vec4 lm3dV = lm3dVirusSurface(lm3dLocalLen > 0.000001 ? lm3dLocal * (lm3dRho / lm3dLocalLen) : vec2(0.0),
-                            v_orient.x, v_orient.y, v_orient.z, 0.0, true, lm3dEdge);
-                        rgb = lm3dVirusMaterial(rgb, lm3dV.xyz, lm3dN, lm3dVirusDetail(v_orient.x,v_orient.z));
+                            v_orient.x, v_orient.y, lm3dPxV, 0.0, true, lm3dEdge);
+                        rgb = lm3dVirusMaterial(rgb, lm3dV.xyz, lm3dN, lm3dVirusDetail(v_orient.x,lm3dPxV));
+                        if (lm3dMomJ >= 0.0) rgb = lm3dMotherSurface(rgb, lm3dN, clamp(lm3dMomJ, 0.0, 1.0), lm3dVirusPhase);
                     } else if (lm3dOn) {
                         if (v_skinLayer < 0.0) {
                             float radiusPx = 0.5 / max(max(length(uvGx), length(uvGy)), 0.000001);
                             rgb = lm3dPlainMaterial(rgb, lm3dMat, v_orient.xyz, lm3dLightN, radiusPx);
                         } else rgb = lm3dShade(rgb, lm3dLightN);
+                        // #252 section 7: anti cracks on the membrane, in body space, as the ball's (rolls and deforms with it)
+                        if (v_anti > 0.0)
+                            rgb = lm3dCracks(rgb, lm3dMat, v_anti, v_color.rgb, 0.5 / max(max(length(uvGx), length(uvGy)), 0.000001));
                     }
 `)}                    /*
                      * Do not allow completely transparent geometry to poison
@@ -381,7 +393,7 @@ ${add(`                    if (lm3dVir) {
                         // present, but keep the cap where polygon coverage has no hit.
                         // No second tracing loop or discard of the existing membrane.
                         if (lm3dVir && lm3dVirusNearest < 9.0) {
-                            cap = mix(cap, 2.0-lm3dVirusNearest, lm3dVirusDetail(v_orient.x,v_orient.z));
+                            cap = mix(cap, 2.0-lm3dVirusNearest, lm3dVirusDetail(v_orient.x,lm3dPxV));
                         }
                         float front = v_physicalBody.y * cap;
                         gl_FragDepth = clamp(0.5-(v_physicalBody.x+front)*u_physicalJellyInvSpan,0.0,1.0);
@@ -541,6 +553,26 @@ ${add(`                    if (lm3dVir) {
             }
             return s;
         },
+        /* #252 section 6: a 3D frame's body animation (spawn, split, merge, eat) of a jelly body: its perimeter points scaled by the
+         * pulse factor k about the centre, in one scratch array (point i at 3 * i as _lmJellyPacked; the third slot is kept).
+         * Render only: Cell.points, its packed cache and the physics are never touched, so the membrane stays as stable. */
+        _lm3dJellyPulse(cell: LmCell, points: LmJellyPacked, k: number): Float64Array {
+            var n = cell.points.length, out = this._lm3dJellyPulseXY;
+            if (!out || out.length < n * 3) out = this._lm3dJellyPulseXY = new Float64Array(Math.max(n * 3, 384));
+            var cx = cell.x, cy = cell.y;
+            for (var i = 0; i < n; i++) {
+                var j = i * 3;
+                out[j] = cx + (points[j]! - cx) * k;
+                out[j + 1] = cy + (points[j + 1]! - cy) * k;
+                out[j + 2] = points[j + 2]!;
+            }
+            return out;
+        },
+        /* #252 section 6: the spike height factor of a mother virus's beat on a jelly body (1 + 0.25 * beat as the cell program's; 1 for any other) */
+        _lm3dJellyBeatK(cell: LmCell): number {
+            var st = cell._lm3d;
+            return st && st.mz !== undefined && st.f === (this._jellyFrameId || 0) ? 1 + 0.25 * (st.mb || 0) : 1;
+        },
         /* #252: sample the same sphere/cone radial exterior as lm3dVirusConeRim at the
          * existing Jelly perimeter's directions. Use one scratch array (points followed by
          * at most ten ring descriptors); the third point slot stores its original radial
@@ -550,7 +582,7 @@ ${add(`                    if (lm3dVir) {
         _lm3dJellyVirusContour(cell: LmCell, points: LmJellyPacked): Float64Array | null {
             if (!cell.isVirus || !cell.points || cell.points.length < 3 || !defaultmapsettings.virusSpikes) return null;
             var rr = cell.size > 0 ? cell.size : 1, ds = defaultSettings;
-            var height = Math.max(0, +ds.virusSpikesSize || 0) / rr, px = rr * this._lmJellyGlowPx();
+            var height = Math.max(0, +ds.virusSpikesSize || 0) / rr * this._lm3dJellyBeatK(cell), px = rr * this._lmJellyGlowPx();
             if (!(height > 0) || !(px > 16) || !Number.isFinite(px) || !Number.isFinite(height)) return null;
             var a = Math.min(1, (px - 16) / 16), b = Math.max(0, Math.min(1, (height * px - 0.65) / 1.15));
             var detail = a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
@@ -2036,6 +2068,15 @@ ${add(`                    if (lm3dVir) {
                     }
                     var fillAlpha = dlVirusLayer >= 0 ? bodyAlpha * LM_DL_VIRUS_A : skinRes.alpha;
                     var packedSkinAlpha = nativeVideo ? -2 : Math.max(0, Math.min(1, fillAlpha));
+                    /* #252 section 6: the 3D pulse (spawn, split, merge, eat) swells the body and its skin together */
+                    if (_l3o && cell.isVirus && cell._lmMotherVirus === true) this._lm3dRoll(cell);
+                    if (_l3o && cell._eatPulseTime) {
+                        var _jPk = this._lmEatPulseK(cell, Date.now());
+                        if (_jPk !== 1 && _jPk > 0.05 && Number.isFinite(_jPk)) {
+                            points = this._lm3dJellyPulse(cell, points, _jPk);
+                            if (!nativeVideo) textureRadius *= _jPk;
+                        }
+                    }
                     // Only the active 3D variant projects this render-only perimeter. All subsequent
                     // virus bands consume the exact same points (including the shifted glow).
                     var virusContour = _l3o && cell.isVirus ? this._lm3dJellyVirusContour(cell, points) : null;

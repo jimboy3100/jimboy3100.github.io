@@ -7937,7 +7937,7 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
  * where it fits. */
 function legend3dChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     interface L3Roll { id: number; f: number; b: number; qx: number; qy: number; qz: number; qw: number; s: boolean; jr: number; jf: number; np: boolean; mp?: boolean; bp?: boolean; wk?: number;
-        ax: number; ay: number; az: number; aw: number; px: number; py: number; pz: number; ak?: number; sx?: number; sy?: number; sq?: number; mb?: number; mf?: number; mz?: number }
+        ax: number; ay: number; az: number; aw: number; px: number; py: number; pz: number; ak?: number; sx?: number; sy?: number; sq?: number; mb?: number; mf?: number; mz?: number | undefined }
     interface L3Cell { id: number; x: number; y: number; size: number; isVirus?: boolean; isEjected?: boolean; _eatPulseTime?: number; _lm3d?: L3Roll }
     interface L3Shader { id?: string; glProgram?: { vertex: string; fragment: string }; resources: Record<string, unknown> }
     interface L3Buf { data: Float32Array; ups: number[]; update(n: number): void }
@@ -7961,6 +7961,8 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         _lm3dPut4(o: Float32Array, k: number, c: L3Cell, lit: boolean, still: boolean, jelly?: boolean): void; _lm3dSqK(c: L3Cell): number;
         _lm3dAntiMap(r: number): number; _lm3dAntiHold(on: number, r: number): number; _lm3dAnt?: { bl: number } | undefined;
         _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, c: L3Cell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number, contour?: Float64Array | null): void;
+        _lm3dJellyPulse(c: L3Cell, points: Float64Array, k: number): Float64Array;
+        _lm3dJellyBeatK(c: L3Cell): number;
         _lm3dJellyVirusContour(c: L3Cell, points: Float64Array): Float64Array | null;
         _lm3dInherit(piece: L3Cell, parent: L3Cell): void; _lm3dFoodProg(P: object): object | null;
         _lmGlslFood(s?: boolean): { vs: string; fs: string };
@@ -8093,7 +8095,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         C3.fs.includes('float lm3dCount = floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));') &&
         /if \(lm3dDetail > 0\.001\) \{\s*lm3dV = lm3dVirusSurface\(v_localWorld \/ lm3dR, lm3dH, lm3dCount,\s*lm3dPx, lm3dReach, bodyCoverage > 0\.0 && u_glowPass < 0\.5, lm3dEdge\);\s*bodyCoverage \*= lm3dV\.w;/.test(C3.fs) &&
         /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dVirusMaterial\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz, lm3dN, v_skinLayer > -2\.75 \? lm3dDetail : 0\.0\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
-        /v_shape = abs\(a_orient\.w\);/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
+        /v_shape = abs\(a_orient\.w\) - 32\.0 \* lm3dAl;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
         /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
         /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
     /* #252 (Agent 7): the jelly fan's centre-to-edge fraction, its texture and lighting normals apart; the bands unchanged */
@@ -8300,6 +8302,85 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
                 JSON.stringify({ hardK, healed, stillK }));
             check('#252 anti cracks are body space only and the zero path is the old output: the crack function sees the material point, a seed and the ball size and nothing of the screen; the call is guarded, in the sphere program only',
                 !!fn && !/v_localWorld|gl_FragCoord|fwidth|dFd|u_view|lm3dN\b/.test(fn[0]) && /lm3dCracks\(outRgb, lm3dMat,/.test(glsl) && /if \(v_orient\.w > 1\.0005 && v_orient\.w < 1\.5\)/.test(glsl) && !/lm3dCracks\(outRgb/.test(plain));
+            // #252 section 7 on Jelly/Liquid: the level rides in steps of 32 above each vertex's w (w - 1 stays below 21), the vertex stage unpacks
+            // it, the same body-space cracks draw on the membrane; zero is the old w; a virus and an unlit vertex get none
+            {
+                const jd = new Float32Array(5 * 11);
+                [[.5, .5], [.9, .5], [.5, .95], [.1, .5], [.5, .15]].forEach((v, j) => { jd[j * 11 + 2] = v[0]!; jd[j * 11 + 3] = v[1]!; });
+                const jc = mk(190210, 100);
+                frame(); R._lm3dRoll(jc);
+                const o0 = new Float32Array(20), o1 = new Float32Array(20), o2 = new Float32Array(20);
+                R._lm3dJellyPut(o0, 0, 0, 5, jc, true, false, jd, 11, 100);
+                jc._lm3d!.ak = 0.6;
+                R._lm3dJellyPut(o1, 0, 0, 5, jc, true, false, jd, 11, 100);
+                jc._lm3d!.ak = 1;
+                R._lm3dJellyPut(o2, 0, 0, 5, jc, true, false, jd, 11, 100);
+                let same = true, lvl = true, hi = true;
+                for (let v = 0; v < 5; v++) {
+                    const w0 = o0[v * 4 + 3]!, w1 = o1[v * 4 + 3]!, w2 = o2[v * 4 + 3]!;
+                    const L1 = Math.floor((w1 - 1) / 32), L2 = Math.floor((w2 - 1) / 32);
+                    if (Math.abs(w1 - 32 * L1 - w0) > 1e-3 * w0 || Math.abs(w2 - 32 * L2 - w0) > 1e-3 * w0) same = false;
+                    if (L1 !== Math.round(0.6 * 31) || L2 !== 31) lvl = false;
+                    if (!(w0 > 1 && w0 < 22)) hi = false;
+                }
+                const jg = R._lmGlslJelly(true), jp = R._lmGlslJelly(false);
+                const jv = jg.fillVs, jf = jg.fillFs;
+                const jShader = jv.includes('float lm3dAl = a_orient.w > 0.5 ? floor((a_orient.w - 1.0) / 32.0) : 0.0;') && jv.includes('v_anti = lm3dAl / 31.0;') &&
+                    jv.includes('v_shape = abs(a_orient.w) - 32.0 * lm3dAl;') && jf.includes('rgb = lm3dCracks(rgb, lm3dMat, v_anti, v_color.rgb,') &&
+                    jp.fillVs.indexOf('v_anti') < 0 && jp.fillFs.indexOf('lm3dCracks(rgb') < 0;
+                check('#252 anti cracks on Jelly/Liquid membranes: the level packs in steps of 32 above w (the shape 1 + 1 / s is recovered unchanged, zero adds nothing), the vertex stage unpacks it and the fill draws the same body-space cracks; the Classic jelly program is unchanged',
+                    same && lvl && hi && jShader, JSON.stringify({ same, lvl, hi, jShader }));
+            }
+            // #252 section 6 on Jelly/Liquid: the pulse factor scales the packed perimeter about the centre in scratch (the cell points are never
+            // written), with the skin radius; only a 3D frame, so 3D off and 2D take the old points
+            {
+                const jr = mk(190211, 100) as L3Cell & { points: { x: number; y: number; rl: number }[] };
+                jr.points = [0, 1, 2, 3, 4, 5].map(i => ({ x: jr.x + 100 * Math.cos(i), y: jr.y + 100 * Math.sin(i), rl: 100 }));
+                const packed = new Float64Array(18);
+                jr.points.forEach((pt, i) => { packed[i * 3] = pt.x; packed[i * 3 + 1] = pt.y; packed[i * 3 + 2] = pt.rl; });
+                const copy = Array.from(packed);
+                const sc1 = R._lm3dJellyPulse(jr, packed, 1.08), sc2 = R._lm3dJellyPulse(jr, packed, 0.5);
+                let ok1 = true;
+                for (let i = 0; i < 6; i++) {
+                    const rr = Math.hypot(sc2[i * 3]! - jr.x, sc2[i * 3 + 1]! - jr.y);
+                    if (Math.abs(rr - 50) > 1e-6 || sc2[i * 3 + 2] !== 100) ok1 = false;
+                }
+                const untouched = copy.every((v, i) => packed[i] === v) && jr.points.every((pt, i) => pt.x === packed[i * 3]);
+                const src = String((R as unknown as Record<string, unknown>)['_lmJellyPack']);
+                const gate = /if \(_l3o && cell\._eatPulseTime\) \{\s*var _jPk = this\._lmEatPulseK\(cell, Date\.now\(\)\);/.test(src) && /points = this\._lm3dJellyPulse\(cell, points, _jPk\);\s*if \(!nativeVideo\)\s*\{?\s*textureRadius \*= _jPk;/.test(src);
+                check('#252 spawn, split, merge and eat pulse on Jelly/Liquid: the perimeter swells about the centre in a scratch array reused each frame (no allocation), cell.points and the physics untouched, the skin radius with it, only in a 3D frame',
+                    ok1 && sc1 === sc2 && untouched && gate, JSON.stringify({ ok1, same: sc1 === sc2, untouched, gate }));
+            }
+            // #252 section 6 on Jelly/Liquid viruses: a mother virus keeps its beat: z packs -(floor px + 0.01 + 0.98 beat), the program draws the
+            // mother surface from it, the spike height follows the beat; a normal virus keeps a positive z and a factor 1
+            {
+                const mv = mk(190212, 200) as L3Cell & { isVirus: boolean; _lmMotherVirus: boolean; points: { x: number; y: number; rl: number }[] };
+                mv.isVirus = true; mv._lmMotherVirus = true;
+                mv.points = [0, 1, 2, 3, 4].map(i => ({ x: mv.x + 200 * Math.cos(i), y: mv.y + 200 * Math.sin(i), rl: 200 }));
+                const vd = new Float32Array(5 * 11);
+                [[.5, .5], [.9, .5], [.5, .95], [.1, .5], [.5, .15]].forEach((v, j) => { vd[j * 11 + 2] = v[0]!; vd[j * 11 + 3] = v[1]!; });
+                const lmx2 = LM as unknown as Record<string, unknown>, old2 = lmx2['gameMode'];
+                lmx2['gameMode'] = ':experimental';
+                try {
+                    R._lm3dOnF = dr._glSkinFrame;
+                    mv.isVirus = false;
+                    frame(); R._lm3dRoll(mv);
+                    mv.isVirus = true;
+                    const st = mv._lm3d!;
+                    st.mz = 200; st.mb = 0.5;
+                    const om = new Float32Array(20); R._lm3dJellyPut(om, 0, 0, 5, mv, false, false, vd, 11, 200);
+                    const bk = R._lm3dJellyBeatK(mv);
+                    st.mz = undefined;
+                    const on = new Float32Array(20); R._lm3dJellyPut(on, 0, 0, 5, mv, false, false, vd, 11, 200);
+                    const nk = R._lm3dJellyBeatK(mv);
+                    const mother = om[2 + 4]! < 0 && Math.abs((-om[2 + 4]! % 1) - (0.01 + 0.98 * 0.5)) < 0.01 && Math.abs(bk - 1.125) < 1e-9 && on[2 + 4]! >= 0 && nk === 1 && om[7]! < -1 && on[7]! < -1;
+                    const jf = R._lmGlslJelly(true).fillFs, jp = R._lmGlslJelly(false).fillFs;
+                    const sh = jf.includes('float lm3dMomJ = lm3dVir && v_orient.z < 0.0 ? fract(lm3dPxV) / 0.98 : -1.0;') &&
+                        jf.includes('rgb = lm3dMotherSurface(rgb, lm3dN, clamp(lm3dMomJ, 0.0, 1.0), lm3dVirusPhase);') && jp.indexOf('lm3dMomJ') < 0;
+                    check('#252 mother virus on Jelly/Liquid (Experimental, 3D frame): its beat (st.mb) packs in z with a negative sign, the membrane takes the mother surface, its spikes breathe with the beat and its perimeter swells by the pulse factor; a normal virus and the Classic program are unchanged',
+                        mother && sh, JSON.stringify({ mother, sh, bk, z: om[6], zn: on[6] }));
+                } finally { lmx2['gameMode'] = old2; }
+            }
         } finally {
             if (oldMode === undefined) delete lmx['gameMode']; else lmx['gameMode'] = oldMode;
             R._lm3dAnt = oldAnt;
