@@ -2061,6 +2061,16 @@ groups.on() && (() => {
         h.m.onDisconnect();
         h.fbGetLoginCalls[h.fbGetLoginCalls.length - 1].cb({ status: 'unknown' });
         check('Reason 14 refresh failed: the provider no longer counts as logged in (context cleared), one warning', h.m.accessToken === null && h.m.context === '' && h.toasts.some((t) => t.kind === 'warning'), JSON.stringify(h.toasts));
+        /* FB.getLoginStatus answers with the token it holds until it expires: the dropped one again is no fresh token */
+        const sameTok = createMasterHarness();
+        sameTok.m.region = 'EU-London';
+        sameTok.m.serverIP = 'arena-14.agar.io:443';
+        sameTok.m.context = 'facebook';
+        sameTok.m.accessToken = 'dead-tok';
+        sameTok.s._lmLastDisconnect = { reason: 14, time: sameTok.now() };
+        sameTok.m.onDisconnect();
+        sameTok.fbGetLoginCalls[0].cb({ status: 'connected', authResponse: { accessToken: 'dead-tok' } });
+        check('Reason 14 refresh answering with the dropped token itself: it is never sent again (no token, context cleared, one warning)', sameTok.m.accessToken === null && sameTok.m.context === '' && !sameTok.s.loggedIn && sameTok.toasts.some((t) => t.kind === 'warning'), JSON.stringify({ tok: sameTok.m.accessToken, ctx: sameTok.m.context, li: sameTok.s.loggedIn, toasts: sameTok.toasts }));
     }
     /* 11a. Reason 14 refresh that never answers (FB.getLoginStatus never calls back): the dropped token stops
      * counting as the main account after the forced-refresh bound (15 s), so spect/mb-login.js lmMbAccMainId

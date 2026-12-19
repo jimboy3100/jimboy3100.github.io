@@ -1313,6 +1313,12 @@
                     if ((refreshMaster.authGeneration || 0) !== dropAuthGen) {
                         return;
                     }
+                    /* FB.getLoginStatus keeps the token it holds until it expires: the dropped one again is
+                     * no fresh token (as _lmRealmRefresh), never sent again */
+                    if (ok && refreshMaster.accessToken === droppedToken) {
+                        refreshMaster.accessToken = null;
+                        ok = false;
+                    }
                     if (ok) {
                         _lmSetLoggedIn(true, 'token refreshed');
                         if (window.legendmod)
