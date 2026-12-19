@@ -547,6 +547,14 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             routine === 'true,true,true,true,true,true,true,true,true,false,false' && health === '{"p":5,"i":4}', { routine, health });
     } catch (e) { check('diagnostics load: world-stall counting', false, String(e)); }
 
+    try {
+        const c = senderContext();
+        c.run('lmDiagSetEnabled(true); lmDiagHealth.visAt = 0; lmDiagHealth.visMs = 1500; lmDiagHealth.f50 = 1;');
+        const first = c.run('var d = lmDiagHealthDelta(); lmDiagHealth.sent = d.snap; lmDiagHealth.visMs += 600; var d2 = lmDiagHealthDelta(); JSON.stringify({a:d.wire.visSec, b:d2.wire.visSec})') as string;
+        /* a delivered batch settles only the whole seconds it carried: the sub-second remainder is never lost (1.5 s, then 2.1 s in all = 1 + 1) */
+        check('diagnostics health: the visible time sent never drops the sub-second remainder', first === '{"a":1,"b":1}', { first });
+    } catch (e) { check('diagnostics health: visible time remainder', false, String(e)); }
+
     /* retries: the same batch id, at most 3 retries with backoff, then dropped and never sent again; the server counts each batch once */
     const db = new DatabaseSync(':memory:');
     const store = mod.createDiagnostics(db, { adminKey: 'k', now: () => s.clock });

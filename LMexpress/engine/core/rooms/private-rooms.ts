@@ -3563,6 +3563,8 @@ function lmDiagHealthDelta(): { wire: Record<string, number>; snap: LmDiagHealth
     }
     var vis = Math.min(86400, Math.floor((snap.visMs - h.sent.visMs) / 1000));
     if (vis > 0) wire['visSec'] = vis;
+    /* only the whole seconds sent settle: the remainder rides with the next batch */
+    snap.visMs = h.sent.visMs + Math.max(0, vis) * 1000;
     return { wire: wire, snap: snap, counts: any };
 }
 function lmDiagRoutineCountOnly(why: string, code = 'perf.long-task'): boolean {
