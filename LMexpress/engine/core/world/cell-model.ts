@@ -156,6 +156,9 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lm3dAnK: number;
     _lm3dAnT: number;
     _lm3dAnA: number;
+    /* the direction (unit vector) of a merge's partner: the stretch of kind 3 */
+    _lm3dAnDx: number;
+    _lm3dAnDy: number;
     _webglRendered: boolean;
     _pixiBodyRendered: boolean;
     _skipCanvasSkin: boolean;

@@ -142,6 +142,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lm3dAnK = 0;
     this._lm3dAnT = 0;
     this._lm3dAnA = 0;
+    this._lm3dAnDx = 0;
+    this._lm3dAnDy = 0;
     this._webglRendered = false;
     this._pixiBodyRendered = false;
     this._skipCanvasSkin = false;

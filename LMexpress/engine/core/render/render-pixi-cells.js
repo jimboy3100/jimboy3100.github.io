@@ -730,7 +730,7 @@
                 sh = false;
             }
             else if (sh) {
-                var sAlpha = this._lmPixiShadowDisc(O, ci, jo, x, y, r, vir, sv);
+                var sAlpha = this._lmPixiShadowDisc(O, ci, jo, x, y, r * Math.sqrt(this._lm3dSqK(c)), vir, sv);
                 var sx = sv[0], sy = sv[1], se = sv[4];
                 if (!hit)
                     hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, sx - se, sy - se, sx + se, sy + se) ||
@@ -5244,6 +5244,7 @@
                 st.qx = st.qy = st.qz = 0;
                 st.qw = 1;
                 st.b = f;
+                st.sx = st.sy = 0;
                 if (cell.isVirus)
                     st.virusPhase = 0;
                 else
@@ -5264,6 +5265,16 @@
                         st.virusPhase = ((st.virusPhase || 0) + a) % (2 * Math.PI);
                     }
                     else {
+                        /* the travel axis (the launch stretch): a short average of the drawn directions */
+                        var ux = dx / d, uy = dy / d, mx = (st.sx || 0) * 0.6 + ux * 0.4, my = (st.sy || 0) * 0.6 + uy * 0.4, ml = Math.sqrt(mx * mx + my * my);
+                        if (ml > 0.05) {
+                            st.sx = mx / ml;
+                            st.sy = my / ml;
+                        }
+                        else {
+                            st.sx = ux;
+                            st.sy = uy;
+                        }
                         var h = a * 0.5, sn = Math.sin(h) / d, c = Math.cos(h), ax = dy * sn, ay = -dx * sn;
                         var qx = st.qx, qy = st.qy, qz = st.qz, qw = st.qw;
                         var nw = c * qw - ax * qx - ay * qy, nx = c * qx + ax * qw + ay * qz, ny = c * qy + ay * qw - ax * qz, nz = c * qz + ax * qy - ay * qx;
@@ -5293,8 +5304,25 @@
             st.rk = rk;
             if (!cell.isVirus)
                 this._lm3dShow(st);
+            else
+                this._lm3dMother(cell, st, now, dt);
             this._lm3dAnti(cell, st, now, dt, rk, fresh);
             return st;
+        },
+        /* #252 mother virus: in a 3D frame of Experimental a virus of the mother class (_lmMotherVirus, #275) has a beat
+         * (_lm3dMotherBeat in st.mb; st.mz is set while it is one) and keeps its eat pulse time set, so every reader of the
+         * body radius (_lmEatPulseK) follows it. A jelly body keeps its own oscillator and takes none of it. */
+        _lm3dMother(cell, st, now, dt) {
+            var LM = window.legendmod, ms = defaultmapsettings;
+            if (cell._lmMotherVirus === true && LM && LM.gameMode === ':experimental' && !ms.jellyPhisycs && ms.cellPhysicsMode !== 'liquid') {
+                st.mb = _lm3dMotherBeat(st, +cell.id || 0, cell.size, now, dt);
+                cell._eatPulseTime = Date.now();
+            }
+            else if (st.mz !== undefined) {
+                st.mz = undefined;
+                st.mb = st.mf = 0;
+                cell._eatPulseTime = 0;
+            }
         },
         /* #252 section 7: the anti level of a ball, 0 .. 1 in st.ak, which the 3D cell program draws as cracks
          * (w 1 + 0.4 * ak; the shader's body-space Voronoi network). FFA and Experimental only; viruses, ejected mass
@@ -5538,11 +5566,13 @@
          * still: an animated skin (GIF, video, camera). #252 L3D-R12: it shows its varied, stable turn
          * and rolls like any skin (the requested default); only its nick stays upright on it (st.s,
          * render-pixi-text.js), so the name stays readable */
-        _lm3dPut4(o, k, cell, lit, still) {
+        _lm3dPut4(o, k, cell, lit, still, jelly) {
             if (!lit) {
-                o[k] = this._lm3dRoll(cell).virusPhase || 0;
+                var vst = this._lm3dRoll(cell);
+                o[k] = vst.virusPhase || 0;
                 o[k + 1] = o[k + 2] = 0;
-                o[k + 3] = 2;
+                /* a mother virus (Experimental): w 2.25 + 0.5 * its beat (a normal virus: 2) */
+                o[k + 3] = vst.mz !== undefined && !jelly ? 2.25 + 0.5 * (vst.mb || 0) : 2;
                 return;
             }
             /* #252: ejected mass is an untextured lit ball: no art to roll, no turn and no state */
@@ -5556,7 +5586,29 @@
             o[k] = st.px;
             o[k + 1] = st.py;
             o[k + 2] = st.pz;
-            o[k + 3] = 1 + LM3D_CRACK_W * (st.ak || 0);
+            var w = 1 + LM3D_CRACK_W * (st.ak || 0), q = 0;
+            st.sq = 1;
+            /* #252 section 6: a launch or merge stretch (a body of the instance stream only), packed above the
+             * w of the ball: + 4 * (axis step * 16 + level 1 .. 15), the cell program's vertex stage unpacks it */
+            if (cell._lm3dAnK && !jelly)
+                q = _lm3dStretchQ(cell, Date.now());
+            if (q > 0.01) {
+                var ax = cell._lm3dAnK === 3 ? cell._lm3dAnDx : st.sx || 0, ay = cell._lm3dAnK === 3 ? cell._lm3dAnDy : st.sy || 0;
+                var lv = Math.round(q * 15);
+                if (lv > 0 && (ax !== 0 || ay !== 0)) {
+                    var ang = Math.atan2(ay, ax);
+                    if (ang < 0)
+                        ang += Math.PI;
+                    w += 4 * ((Math.round(ang / Math.PI * 128) & 127) * 16 + lv);
+                    st.sq = 1 - _LM3D_STRETCH_MAX * lv / 15;
+                }
+            }
+            o[k + 3] = w;
+        },
+        /* the cross-axis scale of the stretch a 3D body has this frame (1: none), for what is drawn around it */
+        _lm3dSqK(cell) {
+            var st = cell._lm3d;
+            return st && st.sq !== undefined && st.f === (this._jellyFrameId || 0) && this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? st.sq : 1;
         },
         /* a jelly body's vertices v0 .. v1 - 1: those before fill (its contour ring) unlit (0), the fill's
          * (the centre at fill, then the outline) with the cell's turn (_lm3dPut4) and w
@@ -5573,7 +5625,7 @@
                 o[v * 4] = o[v * 4 + 1] = o[v * 4 + 2] = o[v * 4 + 3] = 0;
             if (v1 <= fill)
                 return;
-            this._lm3dPut4(o, fill * 4, cell, lit, still);
+            this._lm3dPut4(o, fill * 4, cell, lit, still, true);
             var qx = o[fill * 4], qy = o[fill * 4 + 1], qz = o[fill * 4 + 2], sum = 0;
             if (!lit) {
                 /* #252: a virus: -w, and x, y, z its spike height in radii (the Virus spikes size, 0
@@ -6014,7 +6066,7 @@
                     /* a virus of the circle batch: its picture, after the loop (all or none) */
                     if (pics && vir)
                         vl[vn++] = c;
-                    else if (this._lmPixiShadowDisc(O, ci, jo, x, y, r, vir, sv)) {
+                    else if (this._lmPixiShadowDisc(O, ci, jo, x, y, r * Math.sqrt(this._lm3dSqK(c)), vir, sv)) {
                         var p = this._lmPixiShadowNext(S);
                         this._lmPixiShadowWrite(O, sv, S.data, p);
                         S.data[p + 13] = z + half;

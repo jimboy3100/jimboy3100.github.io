@@ -741,7 +741,7 @@
             }
             /* #252 3D: one of my cells took another of mine in: the sphere swells and wobbles to rest (more for the bigger piece taken in) */
             if (eaterID && _victimWasPlayer && eaterID.isPlayerCell && !victimID.isVirus && eaterID.size > 0) {
-                _lm3dAnimStart(eaterID, 3, 0.03 + 0.05 * Math.min(1, _victimStartSize * _victimStartSize / (eaterID.size * eaterID.size)));
+                _lm3dAnimStart(eaterID, 3, 0.03 + 0.05 * Math.min(1, _victimStartSize * _victimStartSize / (eaterID.size * eaterID.size)), victimID.x - eaterID.x, victimID.y - eaterID.y);
             }
 
 

@@ -664,7 +664,7 @@ function _spawnVirusPopBurst(wx, wy, eaterSize, eaterColor, seed) {
  * (one of my cells ate another of mine) swells and wobbles to rest like a liquid sphere that has taken in the other. Only while
  * 3D is ready, off with reduced motion; the merge also follows the Eat pulse setting. A frame that is not 3D reads none of it. */
 var _LM3D_AN_MS = [0, 260, 320, 560];
-function _lm3dAnimStart(cell, kind, amp) {
+function _lm3dAnimStart(cell, kind, amp, dx, dy) {
     if (defaultmapsettings.reducedMotion || cell.isVirus || cell.isFood || cell.isEjected)
         return;
     if (kind === 3 && !defaultmapsettings.eatPulse)
@@ -675,6 +675,10 @@ function _lm3dAnimStart(cell, kind, amp) {
     cell._lm3dAnK = kind;
     cell._lm3dAnT = now;
     cell._lm3dAnA = amp;
+    /* a merge: the unit direction to the partner taken in (no direction: no stretch) */
+    var dl = dx !== undefined && dy !== undefined ? Math.sqrt(dx * dx + dy * dy) : 0;
+    cell._lm3dAnDx = dl > 0.001 ? dx / dl : 0;
+    cell._lm3dAnDy = dl > 0.001 ? dy / dl : 0;
     cell._eatPulseTime = now;
 }
 /* the factor of a cell's running 3D animation at now; 0 when it is over (or not wanted now): the caller takes the eat pulse */
@@ -690,6 +694,43 @@ function _lm3dAnimK(cell, now) {
     if (kind === 2)
         return 1 - 0.12 * u * u + 0.05 * Math.sin(Math.PI * t) * u;
     return 1 + cell._lm3dAnA * Math.exp(-3.5 * t) * Math.sin(Math.PI * 5 * t);
+}
+/* #252 section 6: the directional stretch of those same events, 0 .. 1 (the body keeps its length along the axis and narrows across
+ * it, so it never leaves the radius the pulse reach holds): an own split piece launches stretched along its travel (the axis
+ * is read from the body's own motion by the caller), a merge's survivor reaches toward the partner it took in (_lm3dAnDx / Dy,
+ * the partner's direction at the event) before settling. 0 for any other body, with reduced motion and when the event is over. */
+var _LM3D_STRETCH_MAX = 0.3;
+function _lm3dStretchQ(cell, now) {
+    var kind = cell._lm3dAnK;
+    if ((kind !== 2 && kind !== 3) || defaultmapsettings.reducedMotion)
+        return 0;
+    var el = now - cell._lm3dAnT;
+    if (!(el >= 0 && el < _LM3D_AN_MS[kind]))
+        return 0;
+    var u = 1 - el / _LM3D_AN_MS[kind];
+    return kind === 2 ? u * u : (cell._lm3dAnDx !== 0 || cell._lm3dAnDy !== 0 ? 0.85 * u * u * u : 0);
+}
+/* #252 mother virus (a 3D frame in Experimental): its beat, 0 .. 1, from a slow idle pulse of its own (about 0.6 a second, a
+ * phase per cell) plus a pulse when its size grows (it was fed), held in st.mf and decaying in 0.5 s; 0 with reduced motion.
+ * The body radius follows it by at most 3.5 percent (_lmEatPulseK), the spikes and the surface by the beat (a_orient.w). */
+var _LM3D_MOTHER_K = 0.035;
+function _lm3dMotherBeat(st, id, size, now, dt) {
+    if (defaultmapsettings.reducedMotion) {
+        st.mz = size;
+        st.mf = 0;
+        return 0;
+    }
+    if (st.mz !== undefined && size > st.mz * 1.004)
+        st.mf = 1;
+    st.mz = size;
+    var f = st.mf || 0;
+    if (f > 0) {
+        f -= dt > 0 ? dt / 0.5 : 0;
+        st.mf = f > 0.001 ? f : 0;
+    }
+    var s = 0.5 + 0.5 * Math.sin(6.2831853 * (now * 0.0006 + (id % 97) * 0.0103));
+    var b = 0.65 * s * s * (3 - 2 * s) + 0.6 * (st.mf || 0);
+    return b > 1 ? 1 : b;
 }
 /* #252 section 8: how much of its spikes an eaten virus still has (1 full, 0 folded in): they ease in over its eat glide,
  * from the real eat time (_lmEatenT) in 120 ms (the default glide). 1 for a virus not eaten, and with reduced motion. */

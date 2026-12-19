@@ -1274,12 +1274,17 @@ ${add(`                    if (lm3dVir) {
         },
         /* The eat pulse of a body (Expanding Land, setting eatPulse): its drawn radius is
          * cell.size times this, 1 + _EAT_PULSE_MAGNITUDE * t * t with t from 1 at the eat to 0
-         * _EAT_PULSE_DURATION ms later (cell._eatPulseTime). Viruses do not pulse; an expired
+         * _EAT_PULSE_DURATION ms later (cell._eatPulseTime). Viruses do not pulse (but a mother virus in 3D); an expired
          * pulse is cleared. Cell.draw (Canvas2D), the WebGL cell batch and the multibox rings
          * use it, so a ring follows the body it is drawn around. A jelly perimeter does not
          * pulse: its ring stays at cell.size. */
         _lmEatPulseK(cell, now) {
-            if (!cell._eatPulseTime || cell.isVirus) return 1;
+            /* #252 mother virus (_lm3dMother): a 3D frame's beat of at most _LM3D_MOTHER_K; any other virus does not pulse */
+            if (cell.isVirus) {
+                var mst = cell._lm3d;
+                return cell._eatPulseTime && mst && mst.mz !== undefined && this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? 1 + _LM3D_MOTHER_K * (mst.mb || 0) : 1;
+            }
+            if (!cell._eatPulseTime) return 1;
             /* #252 section 6: a running 3D animation of a real event (spawn, split, merge) in a 3D frame */
             if (cell._lm3dAnK) {
                 var ak = this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? _lm3dAnimK(cell, now) : 0;

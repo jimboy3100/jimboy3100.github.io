@@ -920,6 +920,20 @@
                     vec3 lit = lin*illumination + vec3(spec+fresnel*(0.018+0.04*large));
                     return mix(oldLit,sqrt(clamp(lit,0.0,1.0)),detail);
                 }
+                /* #252 a mother virus's own surface (Experimental): darker and heavier than a normal virus, a mottled body with
+                 * dark veins (a pattern of the view normal, turning with the spikes) that glow warm with its beat */
+                vec3 lm3dMotherSurface(vec3 rgb, vec3 n, float beat, float phase) {
+                    float c = cos(phase), s = sin(phase);
+                    vec3 q = vec3(c * n.x - s * n.y, s * n.x + c * n.y, n.z);
+                    float w1 = sin(q.x * 7.0 + sin(q.y * 5.0 + q.z * 4.0) * 1.6) * sin(q.y * 6.5 - q.z * 5.0 + sin(q.x * 4.5) * 1.4);
+                    float vein = 1.0 - smoothstep(0.0, 0.16, abs(w1));
+                    float mott = 0.5 + 0.5 * sin(q.x * 3.1 + q.y * 2.3 + sin(q.z * 3.7) * 2.0);
+                    float rim = 1.0 - clamp(-n.z, 0.0, 1.0);
+                    vec3 body = rgb * (0.62 + 0.18 * mott);
+                    body = mix(body, body * vec3(0.55, 0.7, 0.8), vein * 0.55);
+                    body += vec3(0.35, 0.08, 0.06) * beat * vein * 0.8 + rgb * 0.14 * beat * rim * rim;
+                    return clamp(body, 0.0, 1.0);
+                }
                 vec4 lm3dVirusSurface(vec2 p, float height, float count, float px, float reach, bool shade, out float edge) {
                     const float PI = 3.141592653589793;
                     vec3 baseNormal = lm3dNormal(p);
@@ -1437,12 +1451,25 @@
                     v_isVirus =
                         isVirus;${add(`
 
-                    v_orient = a_orient;`)}${depth(`
+                    /* #252 section 6: a stretch is packed above the ball's w (+ 4 * (axis step * 16 + level)),
+                     * the fragment stage reads the w alone (a body without one: the same bits as a_orient) */
+                    float lm3dSc = floor(a_orient.w * 0.25);
+                    v_orient = vec4(a_orient.xyz, a_orient.w - 4.0 * lm3dSc);`)}${depth(`
                     v_depthCenterY = a_cellPos.y - u_viewCenter.y;`)}
 
                     vec2 worldPos =
                         a_cellPos +
-                        v_localWorld;
+                        v_localWorld;${add(`
+                    /* the stretched body: it keeps its length along the axis (so the quad and every culling bound
+                     * hold) and narrows across it by up to 0.3 (_LM3D_STRETCH_MAX); the fragment stage still sees
+                     * the unit circle (v_localWorld), so the surface, light and edge follow the squeeze */
+                    if (lm3dSc > 0.5 && isVirus < 0.5) {
+                        float lm3dLv = lm3dSc - 16.0 * floor(lm3dSc / 16.0);
+                        float lm3dAn = floor(lm3dSc / 16.0) * 0.02454369;
+                        vec2 lm3dAx = vec2(cos(lm3dAn), sin(lm3dAn));
+                        float lm3dAl = dot(v_localWorld, lm3dAx);
+                        worldPos = a_cellPos + lm3dAx * lm3dAl + (v_localWorld - lm3dAx * lm3dAl) * (1.0 - 0.3 * lm3dLv / 15.0);
+                    }`)}
 
                     vec2 clipPos =
                         (
@@ -1646,6 +1673,9 @@ ${add(`
                         lm3dVirusPhase = v_orient.x;
                         float lm3dR = max(v_radius, 0.0001);
                         float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;
+                        /* a mother virus (w 2.25 + 0.5 * its beat): its spikes breathe with the beat */
+                        float lm3dMom = v_orient.w > 2.2 ? clamp((v_orient.w - 2.25) * 2.0, 0.0, 1.0) : -1.0;
+                        if (lm3dMom >= 0.0) lm3dH *= 1.0 + 0.25 * lm3dMom;
                         float lm3dCount = floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));
                         float lm3dPx = v_radius * lm3dPxW;
                         float lm3dDetail = v_orient.w > 1.5 ? lm3dVirusDetail(lm3dH, lm3dPx) : 0.0;
@@ -1925,6 +1955,10 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                             strokeRgb = mix(strokeRgb, lm3dShade(strokeRgb, lm3dN), 0.35);
                             // The optional inner fill is part of the same spiked material.
                             lm3dFillRgb = lm3dVirusMaterial(lm3dFillRgb, lm3dV.xyz, lm3dN, lm3dDetail);
+                            if (lm3dMom >= 0.0) {
+                                premultiplied = lm3dMotherSurface(premultiplied / max(outAlpha, 0.00001), lm3dN, lm3dMom, v_orient.x) * outAlpha;
+                                lm3dFillRgb = lm3dMotherSurface(lm3dFillRgb, lm3dN, lm3dMom, v_orient.x);
+                            }
                         }
 
 `)}                        /*

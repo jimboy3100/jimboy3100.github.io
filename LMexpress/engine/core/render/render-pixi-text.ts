@@ -350,6 +350,8 @@
             if (!st || cell.isVirus || st.f !== (this._jellyFrameId || 0) || !(hw > 0 && hh > 0) || !(r > 0)) return 0;
             r = st.jf === st.f ? st.jr : cell._eatPulseTime ? r * this._lmEatPulseK(cell, Date.now()) : r;
             if (!(r > 0)) return 0;
+            /* a stretched body (section 6): the print stays inside its narrower side */
+            r *= this._lm3dSqK(cell);
             if (this._lmPxOrdOn) { this._lm3dOn(st, kind, false); return 0; }
             var extentY = hh + Math.abs(offY), extent = Math.sqrt(hw * hw + extentY * extentY);
             var k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh, 0.94 * r / extent);

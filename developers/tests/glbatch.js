@@ -8513,7 +8513,7 @@ function legend3dChecks(check) {
             const hits = [];
             let pictures = 0;
             const receiver = { _lmPixi: { cellData: d }, _lmPxO: o, _lmCellU: { virusExtraRadius: 10, contour: [0, 0] },
-                _lm3dOnF: on, _glSkinFrame: 3, _lmPixiShadowDisc: disc, _lmPixiShadowWrite: sWrite, _lmPixiShadowContactWrite: cWrite,
+                _lm3dOnF: on, _glSkinFrame: 3, _lm3dSqK: dr._lm3dSqK, _lmPixiShadowDisc: disc, _lmPixiShadowWrite: sWrite, _lmPixiShadowContactWrite: cWrite,
                 _lmPxBoxHit: (_b, _n, _u, ...rect) => { hits.push(rect); return false; },
                 _lmPxBoxPut: (b) => b, _lmPixiVirusGlowShift: () => { },
                 _lmPixiVirusShadowPic: () => { pictures++; return null; },
@@ -9898,6 +9898,119 @@ function legend3dChecks(check) {
             const hooked = /cell\._lm3dAnK\) \{\s*var ak = this\._lm3dOnF && this\._lm3dOnF === this\._glSkinFrame \? _lm3dAnimK\(cell, now\) : 0;/.test(hookSrc) &&
                 /_lm3dAnimStart\(eaterID, 3,/.test(updSrc) && /_lm3dAnimStart\(cellUpdateCells, isOwnPlayerCell && this\.playerCells\.length > 1 \? 2 : 1, 0\)/.test(updSrc);
             check('#252 section 6: spawn scales in, an own split piece launches, a merge swells and wobbles to rest (never above the pulse reach); only in a ready 3D arena, off with reduced motion, the merge with the Eat pulse; read in the pulse factor of the body (so its shadow follows) and started by real events', spawnOk && splitOk && mergeOk && gate.every(Boolean) && hooked, JSON.stringify({ spawnOk, splitOk, mergeOk, mx, mn, gate, hooked }));
+            // #252 section 6 (continued): the directional stretch and the mother virus, the real death FX functions and the real packer
+            {
+                const stQ = anCtx['_lm3dStretchQ'];
+                const stMax = anCtx['_LM3D_STRETCH_MAX'], momK = anCtx['_LM3D_MOTHER_K'];
+                const stMk = () => ({ _eatPulseTime: 0, _lm3dAnK: 0, _lm3dAnT: 0, _lm3dAnA: 0, _lm3dAnDx: 0, _lm3dAnDy: 0 });
+                const aStart = anStart;
+                const sp2 = stMk();
+                aStart(sp2, 2, 0);
+                const mg2 = stMk();
+                aStart(mg2, 3, 0.05, 3, 4);
+                const mg0 = stMk();
+                aStart(mg0, 3, 0.05);
+                const sn = stMk();
+                aStart(sn, 1, 0);
+                const q0 = stQ(sp2, sp2._lm3dAnT), qm = stQ(sp2, sp2._lm3dAnT + 160), qe = stQ(sp2, sp2._lm3dAnT + 321);
+                const mq = stQ(mg2, mg2._lm3dAnT), mqe = stQ(mg2, mg2._lm3dAnT + 561);
+                const stretchQ = q0 === 1 && qm > 0.2 && qm < 0.3 && qe === 0 && mq > 0.8 && mq < 1 && mqe === 0 && stQ(mg0, mg0._lm3dAnT) === 0 && stQ(sn, sn._lm3dAnT) === 0 &&
+                    Math.abs(mg2._lm3dAnDx - 0.6) < 1e-9 && Math.abs(mg2._lm3dAnDy - 0.8) < 1e-9;
+                anSettings['reducedMotion'] = true;
+                const stRm = stQ(sp2, sp2._lm3dAnT) === 0;
+                anSettings['reducedMotion'] = false;
+                // the packed instance: the real packer, decoded as the vertex stage does
+                sb['_lm3dStretchQ'] = anCtx['_lm3dStretchQ'];
+                sb['_LM3D_STRETCH_MAX'] = stMax;
+                sb['_lm3dMotherBeat'] = anCtx['_lm3dMotherBeat'];
+                sb['_LM3D_MOTHER_K'] = momK;
+                const dec = (w) => { const sc = Math.floor(w * 0.25); return { base: w - 4 * sc, lv: sc % 16, idx: Math.floor(sc / 16) }; };
+                R._lm3dOnF = dr._glSkinFrame;
+                const pk = (c, jelly) => { dr._jellyFrameId++; const o = new Float32Array(4); R._lm3dPut4(o, 0, c, true, false, jelly); return { w: o[3], o }; };
+                const pc = mk(8801, 60);
+                const plain = pk(pc);
+                pc._lm3dAnK = 2;
+                pc._lm3dAnT = Date.now();
+                pc._lm3dAnDx = pc._lm3dAnDy = 0;
+                dr._jellyFrameId++;
+                R._lm3dRoll(pc);
+                pc._lm3d.sx = 1;
+                pc._lm3d.sy = 0;
+                const o1 = new Float32Array(4);
+                R._lm3dPut4(o1, 0, pc, true, false);
+                const d1 = dec(o1[3]), sq1 = pc._lm3d.sq, k1 = R._lm3dSqK(pc);
+                pc._lm3dAnK = 3;
+                pc._lm3dAnT = Date.now();
+                pc._lm3dAnDx = 0;
+                pc._lm3dAnDy = 1;
+                const o2 = new Float32Array(4);
+                R._lm3dPut4(o2, 0, pc, true, false);
+                const d2 = dec(o2[3]);
+                const oj = new Float32Array(4);
+                R._lm3dPut4(oj, 0, pc, true, false, true);
+                pc._lm3dAnK = 0;
+                const o3 = new Float32Array(4);
+                R._lm3dPut4(o3, 0, pc, true, false);
+                R._lm3dOnF = 0;
+                const kOff = R._lm3dSqK(pc);
+                R._lm3dOnF = dr._glSkinFrame;
+                const packed = plain.w === 1 && Math.abs(d1.base - 1) < 0.01 && d1.idx === 0 && d1.lv >= 13 && d1.lv <= 15 && Math.abs(sq1 - (1 - stMax * d1.lv / 15)) < 1e-9 && sq1 >= 1 - stMax - 1e-9 && k1 === sq1 &&
+                    Math.abs(d2.base - 1) < 0.01 && d2.idx === 64 && d2.lv >= 11 && oj[3] === 1 && o3[3] === 1 && pc._lm3d.sq === 1 && kOff === 1;
+                const vs3 = R._lmGlslCell(true).vs, vs0 = R._lmGlslCell().vs;
+                const shader = vs3.includes('float lm3dSc = floor(a_orient.w * 0.25);') && vs3.includes('v_orient = vec4(a_orient.xyz, a_orient.w - 4.0 * lm3dSc);') &&
+                    vs3.includes('if (lm3dSc > 0.5 && isVirus < 0.5) {') && vs3.includes('lm3dAn = floor(lm3dSc / 16.0) * 0.02454369;') && Math.abs(0.02454369 - Math.PI / 128) < 1e-8 &&
+                    vs3.includes('* (1.0 - ' + stMax + ' * lm3dLv / 15.0);') && vs0.indexOf('lm3dSc') < 0 && 1 + 0.08 >= 1;
+                check('#252 section 6: directional stretch: a launch (own split piece) along its travel and a merge toward its partner, packed above the ball w (axis step, level), unpacked in the vertex stage; the body keeps its length along the axis and narrows across it by at most 0.3 (inside the quad and every culling bound), the nick and the ground shadow follow the narrower side; none for reduced motion, jelly, no event or 3D off; Classic vertex stage unchanged', stretchQ && stRm && packed && shader, JSON.stringify({ stretchQ, stRm, packed, shader, plain: plain.w, d1, sq1, d2, jelly: oj[3] }));
+                // the mother virus
+                const lmx = LM, oldMode = lmx['gameMode'];
+                const mom = mk(8802, 300);
+                mom.isVirus = true;
+                mom._lmMotherVirus = true;
+                mom._eatPulseTime = 0;
+                const nrm = mk(8803, 120);
+                nrm.isVirus = true;
+                nrm._lmMotherVirus = false;
+                nrm._eatPulseTime = 0;
+                const vw = (c, jelly) => { dr._jellyFrameId++; lmx['_lmMoveT'] = lmx['_lmMoveT'] + 16; const o = new Float32Array(4); R._lm3dPut4(o, 0, c, false, false, jelly); return o[3]; };
+                const kOf = (c) => R._lmEatPulseK(c, Date.now());
+                lmx['gameMode'] = ':ffa';
+                const ffaW = vw(mom), ffaK = kOf(mom), ffaT = mom._eatPulseTime;
+                lmx['gameMode'] = ':experimental';
+                const w0 = vw(mom), k0 = kOf(mom), t0 = mom._eatPulseTime;
+                let wMax = 0, wMin = 9, kMax = 0;
+                for (let i = 0; i < 400; i++) {
+                    lmx['_lmMoveT'] = lmx['_lmMoveT'] + 40;
+                    const w = vw(mom);
+                    const k = kOf(mom);
+                    if (w > wMax)
+                        wMax = w;
+                    if (w < wMin)
+                        wMin = w;
+                    if (k > kMax)
+                        kMax = k;
+                }
+                mom.size = 330;
+                const fedW = vw(mom), fedMf = mom._lm3d.mf;
+                const normW = vw(nrm), normK = kOf(nrm);
+                const jW = vw(mom, true);
+                anSettings['reducedMotion'] = true;
+                vw(mom);
+                const rmW = vw(mom);
+                anSettings['reducedMotion'] = false;
+                R._lm3dOnF = 0;
+                const offK = kOf(mom);
+                R._lm3dOnF = dr._glSkinFrame;
+                lmx['gameMode'] = ':ffa';
+                const backW = vw(mom), backT = mom._eatPulseTime;
+                lmx['gameMode'] = oldMode;
+                const C3 = R._lmGlslCell(true), C0 = R._lmGlslCell();
+                const momSrc = ffaW === 2 && ffaK === 1 && ffaT === 0 && w0 >= 2.25 && w0 <= 2.75 && t0 > 0 && k0 >= 1 && k0 <= 1 + momK + 1e-9 &&
+                    wMax > 2.5 && wMin < 2.4 && kMax > 1.02 && kMax <= 1 + momK + 1e-9 && 1 + momK < anMax && fedMf > 0.9 && fedW > 2.25 &&
+                    normW === 2 && normK === 1 && jW === 2 && rmW === 2.25 && offK === 1 && backW === 2 && backT === 0;
+                const momGl = C3.fs.includes('vec3 lm3dMotherSurface(vec3 rgb, vec3 n, float beat, float phase)') && C3.fs.includes('float lm3dMom = v_orient.w > 2.2 ? clamp((v_orient.w - 2.25) * 2.0, 0.0, 1.0) : -1.0;') &&
+                    C3.fs.includes('lm3dFillRgb = lm3dMotherSurface(lm3dFillRgb, lm3dN, lm3dMom, v_orient.x);') && C0.fs.indexOf('lm3dMother') < 0 && C0.fs.indexOf('lm3dMom') < 0;
+                check('#252 mother virus (Experimental, 3D frame, not jelly): w 2.25 + 0.5 * a heavy idle beat plus a pulse when fed, the body radius by the beat at most ' + momK + ' (inside the 1.08 reach), its own surface (veins and mottling, warm glow on the beat) and breathing spikes in the cell program; a normal virus, other modes, jelly, reduced motion (w 2.25 still) and 3D off draw as before', momSrc && momGl, JSON.stringify({ ffaW, ffaK, ffaT, w0, k0, t0, wMax, wMin, kMax, fedMf, fedW, normW, normK, jW, rmW, offK, backW, backT, momGl }));
+            }
         }
     }
     ms['graphics3d'] = false;

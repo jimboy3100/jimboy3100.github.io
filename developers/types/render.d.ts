@@ -1162,6 +1162,10 @@ interface LmRoll3d {
     jr: number; jf: number; np: boolean; mp?: boolean; bp?: boolean;
     /* #252 section 7 (_lm3dAnti): the anti level 0 .. 1 (ak), its hysteresis (ah), the measured ratio (ar), the window's mass and time (am, at), the previous frame's mass (pm), the last clean window (aT) and the last sample (ap) */
     ak?: number; ah?: number; ar?: number; am?: number; at?: number; pm?: number; aT?: number; ap?: number;
+    /* #252 section 6: the travel direction of the body (unit vector sx, sy; the launch stretch), the cross-axis scale of its current stretch (sq, 1 none, this frame) */
+    sx?: number; sy?: number; sq?: number;
+    /* #252 mother virus (_lm3dMother): the beat 0 .. 1 (mb), the feed pulse (mf) and the last size it saw (mz) */
+    mb?: number; mf?: number; mz?: number | undefined;
 }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     /* #222: the 3D Graphics variants and the body mesh's orientation stream */
@@ -2165,7 +2169,9 @@ interface DrawRender {
     _lm3dInherit(piece: LmCell, parent: LmCell): void;
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;
-    _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void;
+    _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean, jelly?: boolean): void;
+    _lm3dSqK(cell: LmCell): number;
+    _lm3dMother(cell: LmCell, st: LmRoll3d, now: number, dt: number): void;
     _lm3dAnti(cell: LmCell, st: LmRoll3d, now: number, dt: number, rk: number, fresh: boolean): void;
     _lm3dAntiMap(r: number): number;
     _lm3dAntiHold(on: number, r: number): number;

@@ -467,6 +467,8 @@
             r = st.jf === st.f ? st.jr : cell._eatPulseTime ? r * this._lmEatPulseK(cell, Date.now()) : r;
             if (!(r > 0))
                 return 0;
+            /* a stretched body (section 6): the print stays inside its narrower side */
+            r *= this._lm3dSqK(cell);
             if (this._lmPxOrdOn) {
                 this._lm3dOn(st, kind, false);
                 return 0;
