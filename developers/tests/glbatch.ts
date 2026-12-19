@@ -993,6 +993,10 @@ function rendererFactory(src: string): RendererBundle {
             'function lmMultiboxControlledPlayer() { return env.activeSlot || 1; }\n' +
             'function lmIsReplayConn(lm) { return !!(lm && (lm._lmConnState === "replay" || (typeof lm.ws === "string" && /^(?:wss?:\\/\\/)?imsolo\\.pro\\.replay(?:[:/?#]|$)/i.test(lm.ws)))); }\n' +
             'var _lmInTextBegin = false;\n' +
+            /* the map-bounds scratch render-pixi-land-pack and render-el-map keep in their own closures (the source cut leaves it behind) */
+            'var _lmMb = {};\n' +
+            /* the coordinate converter the land material reads the map border through (spect/coords.js) */
+            testHelpers.coordSpacesSource() + '\n' +
             parts.join('\n') + '\n' +
             'function lmMassTexDue(entry, text, style) { return entry && entry.txt === text && entry.style === style ? 0 : 1; }\n' +
             'if (typeof lmSkinUnpremulLut === \'function\') env.lmSkinUnpremulLut = lmSkinUnpremulLut;\n' +
