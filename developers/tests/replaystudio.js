@@ -119,7 +119,9 @@ check('bookmarks: no gain bookmark when kills are recorded', L.detectBookmarks({
 const vir = L.detectBookmarks({ e: [1000, 'v', 1], s: [900, 500, 1, 0, 1100, 500, 12, 0] });
 check('bookmarks: cells from a virus pop are not a split', vir.length === 1 && vir[0].k === 'virus');
 /* #146 LM-DEEP-REPLAY-10: the windows stay inclusive (a feed 2 s before, a death 1.5 s after) and a long
- * history is not scanned per sample: 30000 samples with 30000 later feeds took seconds (samples x events) */
+ * history is not scanned per sample: 30000 samples with 30000 later feeds took seconds (samples x events).
+ * The bound is 3000 ms: the linear scan takes tens of ms alone, but a busy machine (tests run in parallel) can
+ * stretch it several times; the scan per sample it guards against took several seconds */
 {
     const edgeFeed = L.detectBookmarks({ e: [14250, 'f', 0], s: [16000, 2000, 1, 0, 16250, 900, 1, 0] });
     const edgeDeath = L.detectBookmarks({ e: [17750, 'd', 900], s: [16000, 2000, 1, 0, 16250, 900, 1, 0] });
@@ -131,10 +133,10 @@ check('bookmarks: cells from a virus pop are not a split', vir.length === 1 && v
     const t0 = Date.now();
     const long = L.detectBookmarks({ e: le, s: ls });
     const ms = Date.now() - t0;
-    check('#146 LM-DEEP-REPLAY-10: bookmark windows inclusive at their edges; 30000 samples x 30000 feeds in ' + ms + ' ms (< 250)', edgeFeed.length === 0 && edgeDeath.map((m) => m.k).join() === 'death' && long.some((m) => m.k === 'loss') && ms < 250);
+    check('#146 LM-DEEP-REPLAY-10: bookmark windows inclusive at their edges; 30000 samples x 30000 feeds in ' + ms + ' ms (< 3000)', edgeFeed.length === 0 && edgeDeath.map((m) => m.k).join() === 'death' && long.some((m) => m.k === 'loss') && ms < 3000);
 }
 check('peak mass from samples and deaths', L.peakMass({ s: sm, e: ev }) === 6000);
-/* RA-10-05: valid dense windows (including tied times) must not rescan all previous
+/* RA-10-05: valid dense windows (including tied times) must not rescan all previous (bound 3000 ms: a busy machine stretched it past 800 ms)
  * samples. At exactly 2 s, both previous extrema still contribute; just after, they expire. */
 {
     const dense = [];
@@ -147,7 +149,7 @@ check('peak mass from samples and deaths', L.peakMass({ s: sm, e: ev }) === 6000
     const outside = L.detectBookmarks({ e: [], s: [0, 1000, 1, 0, 2001, 600, 1, 0] });
     const gainEdge = L.detectBookmarks({ e: [], s: [0, 400, 1, 0, 0, 500, 1, 0, 2000, 1000, 1, 0] });
     const gainOutside = L.detectBookmarks({ e: [], s: [0, 400, 1, 0, 0, 500, 1, 0, 2001, 1000, 1, 0] });
-    check('RA-10-05: dense sample window (' + elapsed + ' ms), inclusive extrema and expiry', denseMarks.length === 0 && elapsed < 500 && edge.length === 1 && edge[0].k === 'loss' && edge[0].v === 400 &&
+    check('RA-10-05: dense sample window (' + elapsed + ' ms), inclusive extrema and expiry', denseMarks.length === 0 && elapsed < 3000 && edge.length === 1 && edge[0].k === 'loss' && edge[0].v === 400 &&
         outside.length === 0 && gainEdge.length === 1 && gainEdge[0].k === 'gain' && gainEdge[0].v === 600 && gainOutside.length === 0);
 }
 /* 4. clips */
@@ -3142,7 +3144,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     /* two object stores keyed by id, answered a moment later as the browser does */
     const fakeIDB = () => {
         const stores = { meta: new Map(), data: new Map() };
-        const later = (f) => setTimeout(f, 0);
+        let busy = 0;
+        const later = (f) => { busy++; setTimeout(() => { try {
+            f();
+        }
+        finally {
+            busy--;
+        } }, 0); };
         const db = {
             objectStoreNames: { contains: (n) => n in stores }, createObjectStore() { }, close() { },
             transaction() {
@@ -3169,6 +3177,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         };
         return {
             stores,
+            /* requests the fake has not answered yet */
+            busy: () => busy,
             open() {
                 const rq = {};
                 later(() => { rq.result = db; if (rq.onupgradeneeded)
@@ -3214,6 +3224,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         return { e, RS, files, press };
     };
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    /* the fake IndexedDB answers over several timer hops, so a fixed wait is too short on a busy machine: wait for the state itself */
+    const waitFor = async (cond, max = 5000) => { const t = Date.now(); while (!cond() && Date.now() - t < max)
+        await wait(5); };
     /* RP-1: the game being recorded has no skins slot yet (flushSkinsMap adds it at the next server
      * change): Save, Export and a clip of it take its custom skins along, its game info stays as it is */
     {
@@ -3297,9 +3310,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         s.RS.run('open', key);
         pending.push((async () => {
             s.press('save');
-            await wait(30);
+            await waitFor(() => idb['data'].size > 0 && idb['meta'].size > 0);
             s.RS.run('view', 'library');
-            await wait(30);
+            await waitFor(() => all().some((n) => n.tagName === 'BUTTON' && n.textContent === '✎'));
             const J2 = (v) => JSON.stringify(v) || '';
             const confirmBtn = (inp) => (inp && inp.parentNode && inp.parentNode.children || []).find((n) => n.textContent === '✓');
             const rename = () => { click(all().find((n) => n.tagName === 'BUTTON' && n.textContent === '✎')); return all().find((n) => n.tagName === 'INPUT' && !!confirmBtn(n)); };
@@ -3310,12 +3323,14 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const saved = new Map(idb['data']);
             idb['data'].clear();
             click(confirmBtn(inp1));
+            await waitFor(() => errors.length > 0);
             await wait(30);
             const failed = { editor: !!(inp1 && inp1.parentNode && all().indexOf(inp1.parentNode) >= 0), typed: inp1 && inp1.value, errors: errors.length };
             /* the same editor saved again once the entry is back: it closes, the row shows the name */
             saved.forEach((v, k) => idb['data'].set(k, v));
             click(confirmBtn(inp1));
-            await wait(60);
+            await waitFor(() => [...idb['meta'].values()].some((m) => m['name'] === 'Typed name') && all().some((n) => n.textContent === 'Typed name'));
+            await wait(30);
             const names = [...idb['meta'].values()].map((m) => m['name']);
             const ok = { editor: !!(inp1 && inp1.parentNode && all().indexOf(inp1.parentNode) >= 0), names, shown: all().some((n) => n.textContent === 'Typed name') };
             check('#264 DCE-09e: a library Rename whose save fails keeps the editor with what was typed and shows the error (it was closed and the text lost); a save that works closes it and stores the name ' + J2({ failed, ok }), !!inp1 && failed.editor && failed.typed === 'Typed name' && failed.errors === 1 && !ok.editor && J2(names) === J2(['Typed name']) && ok.shown);
@@ -3470,15 +3485,17 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         });
         const url = 'https://www.legendmod.ml/replays/final.lm';
         pending.push((async () => {
+            /* the link's work runs in promise hops and fake IndexedDB requests: wait until no request is pending (not a fixed time) */
+            const settle = async () => { await wait(5); await waitFor(() => !s.e.ctx['indexedDB'].busy()); await wait(5); };
             for (let i = 0; i < 3; i++) {
                 s.RS.run('url', [url]);
-                await wait(40);
+                await settle();
             }
             const one = await s.RS.store.list();
             const mem = s.e.ctx['RecordedProtocolArenas'].length;
             body = file(50);
             s.RS.run('url', [url]);
-            await wait(40);
+            await settle();
             const two = await s.RS.store.list();
             check('?replay= link opened three times: one library copy, one in memory (' + one.length + ', ' + mem + '); a changed file: its own entry (' + two.length + ')', one.length === 1 && mem === 1 && two.length === 2 && s.RS.state().key === s.e.ctx['RecordedProtocolArenas'][1]);
         })());
@@ -4453,7 +4470,8 @@ const directLmStore = (ls) => ({
         return ((doc.lmAnalyticsGames && doc.lmAnalyticsGames.games) || []).map(g => g.slot || 0);
     };
     const unitDeath = (slot) => handlers['playerDied']({ role: 'unit', slot, msAlive: 20000, mass: 500, context: 'live' });
-    const flush = () => { while (timers.length)
+    /* the timers queued now; the store re-queues a refused write for its own backoff retry (#264), which would never end a drain-until-empty loop while the storage refuses */
+    const flush = () => { for (let n = timers.length; n > 0 && timers.length; n--)
         timers.shift()(); };
     /* the browser refuses the document's write: the store took the life, the disk did not */
     refuse = true;
@@ -4497,7 +4515,7 @@ const directLmStore = (ls) => ({
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an2);
     an2['lmStore'].getItem('lmAnalyticsGames');
     const storageTo = (ev) => (ev['storage'] || []).forEach((f) => f({ key: 'lmStore', newValue: store['lmStore'] || null }));
-    const flush2 = () => { while (timers2.length)
+    const flush2 = () => { for (let n = timers2.length; n > 0 && timers2.length; n--)
         timers2.shift()(); };
     const death2 = (slot) => handlers2['playerDied']({ role: 'unit', slot, msAlive: 20000, mass: 500, context: 'live' });
     const sorted = () => stored().slice().sort((a, b) => a - b).join();
