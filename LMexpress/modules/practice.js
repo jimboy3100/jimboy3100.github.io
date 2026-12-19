@@ -207,13 +207,19 @@
             l.handleMessage(new DataView(buf));
         }
         catch (e) {
-            run.errors++;
-            if (run.errors === 1)
-                console.warn('[Practice] packet failed:', e);
-            if (run.errors > 20 && ses === run) {
-                toast('error', T('failed'));
-                stop(false);
-            }
+            runFailed(run, 'packet', e);
+        }
+    }
+    /* an error of run's own work (a packet, a sim step): counted, the first one logged, the run stopped
+     * after 20 of them instead of failing on every tick */
+    /** @param {PrSession} run @param {string} what @param {unknown} e */
+    function runFailed(run, what, e) {
+        run.errors++;
+        if (run.errors === 1)
+            console.warn('[Practice] ' + what + ' failed:', e);
+        if (run.errors > 20 && ses === run) {
+            toast('error', T('failed'));
+            stop(false);
         }
     }
     /* the stand-in socket: legendmod's send paths reach it as on a real connection */
@@ -262,6 +268,15 @@
      * between the packets of its frame (a listener inside handleMessage may restart or stop it) */
     /** @param {PrSession} run */
     function loop(run) {
+        try {
+            loopOnce(run);
+        }
+        catch (e) {
+            runFailed(run, 'step', e);
+        }
+    }
+    /** @param {PrSession} run */
+    function loopOnce(run) {
         if (ses !== run || !run.w || !run.view)
             return;
         var w = run.w, view = run.view;

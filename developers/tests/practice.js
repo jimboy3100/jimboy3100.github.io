@@ -1169,6 +1169,33 @@ S.SPLIT_MODES.forEach(mode => {
         }
         check('practice loop timing: 40 ms boundary, 4-step cap, 200 ms discard, hidden tab, idle frame while paused (' + [got.join(), quiet, fedQuiet, idle, fedIdle, err].join(' | ') + ')', !err && got.join() === '0,1,4,0,1,4,4,4' && quiet === 0 && fedQuiet === 0 && idle === 0 && fedIdle > 0);
     }
+    /* a sim step that always throws: the loop counts it and stops the run after 20 errors (as feed does for
+     * packets), teardown giving the connection back */
+    {
+        const A = mkArena();
+        let err = '', ticks = 0, onAt = -1, sockAfter = 'unset', playAfter = true;
+        const step0 = A.PS.step;
+        try {
+            A.P.start({}, { confirm: true });
+            const sockBefore = !!A.lm.socket;
+            A.PS.step = function () { throw new Error('boom'); };
+            for (; ticks < 40 && A.P.state().on; ticks++)
+                A.tick(40);
+            onAt = A.P.state().on ? 1 : 0;
+            sockAfter = A.lm.socket;
+            playAfter = A.lm.play;
+            check('practice loop: a sim step that always throws stops the run after 21 errors and teardown restores the connection (' + [sockBefore, ticks, onAt, err].join(' | ') + ')', sockBefore && ticks === 21 && onAt === 0 && sockAfter === null && !playAfter);
+        }
+        catch (e) {
+            err = String(e);
+            check('practice loop: throwing step (' + err + ')', false);
+        }
+        A.PS.step = step0;
+        try {
+            A.P.stop(false);
+        }
+        catch (e) { }
+    }
     /* an empty nick: the session's practice name is the connection's nick only while it runs; a nick
      * there was stays */
     {
