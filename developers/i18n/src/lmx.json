@@ -11881,6 +11881,15 @@
     "ja": "このサーバー",
     "it": "Questo server"
   },
+  "lmx.sync.choose.title": {
+    "en": "Settings differ from another site. Use:"
+  },
+  "lmx.sync.choose.local": {
+    "en": "This site"
+  },
+  "lmx.sync.choose.remote": {
+    "en": "Other site"
+  },
   "lmx.sync.pulled": {
     "en": "Settings synced from {origin}",
     "el": "Οι ρυθμίσεις συγχρονίστηκαν από {origin}",

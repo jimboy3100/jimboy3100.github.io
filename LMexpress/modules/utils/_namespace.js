@@ -116,6 +116,7 @@
         lmSettingsHistory: { kind: 'json' },
         _lmSyncMeta: { kind: 'json' },
         _lmSyncV2: { kind: 'json' },
+        _lmSyncChoice: { kind: 'json' },
         prefix: { kind: 'text' },
         lang: { kind: 'text' },
         lmClaimRemind: { kind: 'text' },

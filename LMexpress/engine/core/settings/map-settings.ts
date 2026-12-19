@@ -3093,8 +3093,26 @@ function lmSyncV2CommitWithPacc(snap: LmSyncStorageSnapshot, nextProfilesText: s
     }
     return { ok: ok };
 }
+/* #301: the player's one-time "Choose source" for registers both sites hold unversioned and different: the chosen
+ * side's value is stamped as one explicit edit of this replica (the other side adopts it as any later edit). */
+function lmSyncV2PlanLegacyChoice(snap: LmSyncStorageSnapshot, plan: LmSyncV2RemoteMergePlan, remoteMeta: LmSyncStorageMeta,
+    side: 'local' | 'remote'): LmSyncV2RemoteMergePlan | null {
+    try {
+        var policy = lmSyncV2CompositePolicy();
+        var remote = window.lmStoreRules.syncV2.read(remoteMeta.state, policy.fit);
+        if (!remote) return null;
+        var keys = plan.legacyConflicts, picks: Record<string, string | null> = Object.create(null);
+        for (var k of keys) picks[k] = (side === 'remote' ? remote : plan.state).rows[k]!.value;
+        var state = window.lmStoreRules.syncV2.edit(plan.state, plan.replica, picks, policy.fit, keys);
+        if (!state) return null;
+        var changed = plan.changed.concat(keys.filter(k => plan.state.rows[k]!.value !== picks[k]));
+        var updates = lmSyncV2MaterializeUpdates(snap, state, changed, lmSyncV2GameplayPolicy(),
+            typeof lmSyncV2ThemePolicy === 'function' ? lmSyncV2ThemePolicy() : undefined);
+        return updates ? { replica: plan.replica, state: state, updates: updates, changed: changed, legacyConflicts: keys, noop: false } : null;
+    } catch (e) { return null; }
+}
 /* #301 Stage 12a: atomically pull-commit merged remote state with foreign profile account cleanup. */
-function lmSyncV2CommitRemote(remoteMeta: unknown, remoteSections?: Readonly<Record<string, string>> | null):
+function lmSyncV2CommitRemote(remoteMeta: unknown, remoteSections?: Readonly<Record<string, string>> | null, resolve?: 'local' | 'remote'):
     { applied: boolean; changed: string[]; legacyConflicts: string[]; noop: boolean } | null {
     var store = window.lmStore, rules = window.lmStoreRules;
     if (!store || !rules) return null;
@@ -3102,6 +3120,10 @@ function lmSyncV2CommitRemote(remoteMeta: unknown, remoteSections?: Readonly<Rec
     if (!snap) return null;
     var plan = lmSyncV2PlanRemoteMerge(snap, remoteMeta, remoteSections);
     if (!plan) return null;
+    if (resolve && plan.legacyConflicts.length) {
+        plan = lmSyncV2PlanLegacyChoice(snap, plan, remoteMeta as LmSyncStorageMeta, resolve);
+        if (!plan) return null;
+    }
     if (plan.noop) return { applied: true, changed: [], legacyConflicts: plan.legacyConflicts, noop: true };
     var hasProfiles = Object.prototype.hasOwnProperty.call(plan.updates, 'ogarioPlayerProfiles');
     var res = lmSyncV2CommitWithPacc(snap, plan.updates['ogarioPlayerProfiles'], hasProfiles, function () {

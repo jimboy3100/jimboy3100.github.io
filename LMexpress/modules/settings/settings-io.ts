@@ -1678,7 +1678,78 @@
         return out;
     }
 
-    function applyPulledSyncV2(remoteMeta: unknown, remoteSections: Record<string, string> | null, remoteAt: number, srcOrigin: string): boolean {
+    /* #301 the one-time "Choose source": a pull that finds settings both sites hold unversioned and different keeps this
+     * site's values and offers a row in the settings menu; the answer is stored once (_lmSyncChoice, inside lmStore) and
+     * the row is never shown again. The conflict stays in memory (the other site sends it again at every exchange). */
+    class SyncSourceChoice {
+        private _pending: { meta: unknown; origin: string } | null = null;
+        private _row: HTMLElement | null = null;
+        private static readonly KEY = '_lmSyncChoice';
+
+        /** true: the answer is already stored (or unreadable: then no row is offered either) */
+        private decided(): boolean {
+            try {
+                var raw = (window.lmStore || window.localStorage).getItem(SyncSourceChoice.KEY);
+                if (!raw) return false;
+                var o = JSON.parse(raw) as { source?: unknown } | null;
+                return !!o && (o.source === 'local' || o.source === 'remote');
+            } catch (e) { return true; }
+        }
+        private store(side: 'local' | 'remote'): void {
+            try { (window.lmStore || window.localStorage).setItem(SyncSourceChoice.KEY, JSON.stringify({ source: side, at: Date.now() })); } catch (e) { }
+        }
+        private text(key: string, fallback: string): string {
+            var t = typeof window._lmxT === 'function' ? window._lmxT(key) : key;
+            return t && t !== key ? t : fallback;
+        }
+        /** a pull's unresolved conflicts (none: the offer is withdrawn) */
+        note(meta: unknown, conflicts: readonly string[], origin: string): void {
+            if (!conflicts.length || this.decided()) { this._pending = null; this.render(); return; }
+            this._pending = { meta: meta, origin: origin };
+            this.render();
+        }
+        pending(): boolean { return this._pending !== null; }
+        /** false: the choice could not be stored; the row stays */
+        choose(side: 'local' | 'remote'): boolean {
+            var p = this._pending;
+            if (!p || !applyPulledSyncV2(p.meta, null, 0, p.origin, side)) return false;
+            this.store(side);
+            this._pending = null;
+            this.render();
+            syncPushNow(false);
+            return true;
+        }
+        /** shows or removes the row in the settings menu; the menu calls it again once built */
+        render(): void {
+            if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+            var box = document.querySelector('#og-options > .options-box.profiles');
+            if (!this._pending || !box) {
+                if (this._row && this._row.parentNode) this._row.parentNode.removeChild(this._row);
+                this._row = null;
+                return;
+            }
+            if (this._row && this._row.parentNode === box) return;
+            var self = this, row = document.createElement('div');
+            row.className = 'lm-presets-row lm-sync-source-row';
+            var title = document.createElement('span');
+            title.className = 'lm-presets-title';
+            title.textContent = this.text('lmx.sync.choose.title', 'Settings differ from another site. Use:');
+            row.appendChild(title);
+            ([['local', 'lmx.sync.choose.local', 'This site'], ['remote', 'lmx.sync.choose.remote', 'Other site']] as const).forEach(function (o) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'btn btn-xs btn-default';
+                b.textContent = self.text(o[1], o[2]);
+                b.addEventListener('click', function () { self.choose(o[0]); });
+                row.appendChild(b);
+            });
+            box.appendChild(row);
+            this._row = row;
+        }
+    }
+    var _sourceChoice = new SyncSourceChoice();
+
+    function applyPulledSyncV2(remoteMeta: unknown, remoteSections: Record<string, string> | null, remoteAt: number, srcOrigin: string, resolve?: 'local' | 'remote'): boolean {
         if (!syncV2Ready()) return false;
         if (!remoteMeta && !remoteSections) return true;
         var snap = snapshotLive();
@@ -1692,9 +1763,10 @@
             }
             var lms = LM.settings!;
             var res = remoteMeta
-                ? lms.syncV2CommitRemote!(remoteMeta, null)
+                ? lms.syncV2CommitRemote!(remoteMeta, null, resolve)
                 : (remoteSections && lms.syncV2CommitLegacyPull ? lms.syncV2CommitLegacyPull!(remoteSections) : null);
-            if (res === null) return true;
+            if (res === null) return !resolve;
+            if (remoteMeta && !resolve) _sourceChoice.note(remoteMeta, (res as { legacyConflicts?: string[] }).legacyConflicts || [], srcOrigin);
             if (!res.applied) {
                 var hadProfiles = !!(remoteSections && Object.prototype.hasOwnProperty.call(remoteSections, 'ogarioPlayerProfiles'));
                 if (!hadProfiles && remoteMeta && typeof remoteMeta === 'object') {
@@ -2077,6 +2149,7 @@
     LM.settings.clearHistory      = clearHistory;
     LM.settings.initAutoSync      = initAutoSync;
     LM.settings.syncPushNow       = syncPushNow;
+    LM.settings.syncSourceChoice  = _sourceChoice;
     LM.settings._syncHelpers      = {
         isAllowedSyncOrigin: isAllowedSyncOrigin,
         stripSecretsFromSyncBag: stripSecretsFromSyncBag,

@@ -6581,6 +6581,109 @@ if (groups.on()) {
         if (s12bBeforeStore === null) physical.removeItem('lmStore'); else physical.setItem('lmStore', s12bBeforeStore);
         if (s12bBeforeAcc === null) physical.removeItem('lmMbProfileAcc'); else physical.setItem('lmMbProfileAcc', s12bBeforeAcc);
     }
+    /* #301 mixed-version matrix (legacy peer to v2, v2 to legacy, v2 to v2 with conflicts) and the one-time Choose source row. */
+    {
+        const mvBeforeStore = physical.getItem('lmStore'), mvBeforeAcc = physical.getItem('lmMbProfileAcc');
+        const origA = 'https://www.legendmod.ml', origB = 'https://expanding.land';
+        type Pkg = { meta: { v: number; replica: string; state: { v: number; rows: Record<string, { stamp: readonly [number, string] | null; value: string | null }> } }; sections: Record<string, string> };
+        const seedIo = (fill: number) => {
+            const io = profileOpen();
+            io.run("window.crypto = { getRandomValues: function(a) { a.fill(" + fill + "); return a; } };");
+            io.run("application.loadSettings = function() { var s = JSON.parse(lmStore.getItem('ogarioSettings') || '{}'); for (var k of Object.keys(s)) if (Object.prototype.hasOwnProperty.call(defaultmapsettings, k)) defaultmapsettings[k] = s[k]; }; application.setSettings = function(k, v) { defaultmapsettings[k] = v; };");
+            io.run("window.document = Object.assign({}, window.document, { body: null });");
+            io.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
+            return io;
+        };
+        const legacyRemote = (rows: Record<string, string>): Pkg['meta'] => {
+            const out: Pkg['meta'] = { v: 2, replica: 'c'.repeat(32), state: { v: 2, rows: {} } };
+            for (const k of Object.keys(rows)) out.state.rows['settings.' + k] = { stamp: null, value: rows[k]! };
+            return out;
+        };
+
+        /* legacy peer to v2: an old full snapshot (newer by clock) changes only the rows that differ; other stamped local rows keep value and stamp */
+        physical._map.clear();
+        const lv = seedIo(0x41);
+        lv.set('fpsLimit', 140); lv.set('customSkins', false); lv.save();
+        const lvBefore = meta(lv.snap()).rows['settings.customSkins']?.stamp;
+        lv.run("LM.settings._syncHelpers.applyPulledSyncV2(null, " + J({ ogarioSettings: J({ customSkins: false, fpsLimit: 60, showMass: false }) }) + ", 9000, " + J(origA) + ")");
+        const lvSnap = lv.snap();
+        check('#301 mixed versions: a legacy peer snapshot changes only differing rows and keeps other stamped local preferences',
+            settings(lvSnap)['customSkins'] === false && J(meta(lvSnap).rows['settings.customSkins']?.stamp) === J(lvBefore) &&
+            settings(lvSnap)['fpsLimit'] === 60 && settings(lvSnap)['showMass'] === false,
+            J({ set: settings(lvSnap), row: meta(lvSnap).rows['settings.customSkins'], lvBefore }));
+
+        /* v2 to legacy: what a v2 origin sends is an ordinary legacy payload (only the old sync keys, no stamps, no local-only setting), and a bridge that ignores metaV2 stores it */
+        const stL = new Map<string, string>();
+        const legacyStore = { getItem: (k: string) => stL.has(k) ? stL.get(k)! : null, setItem: (k: string, v: string) => { stL.set(k, String(v)); }, removeItem: (k: string) => { stL.delete(k); }, clear: () => stL.clear(), key: () => null, length: 0 } as unknown as Storage;
+        const legacyNs: Record<string, unknown> = { JSON, Object, Array, Math, Number, String, Boolean, RegExp, Map, Set, Date, Error, Uint8Array, setTimeout, clearTimeout, localStorage: legacyStore, sessionStorage: legacyStore, location: { origin: origB }, addEventListener: () => { }, console: { warn: () => { }, log: () => { }, error: () => { } } };
+        legacyNs['window'] = legacyNs; legacyNs['self'] = legacyNs;
+        vm.createContext(legacyNs);
+        vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), legacyNs, { filename: '_namespace.js' });
+        let frameMsg: ((ev: unknown) => void) | null = null;
+        const fCtx: Record<string, unknown> = { JSON, Object, Array, Number, String, Boolean, RegExp, Math, localStorage: legacyStore, lmStore: legacyNs['lmStore'], lmStoreRules: legacyNs['lmStoreRules'], location: { origin: origB }, addEventListener: (t: string, f: (ev: unknown) => void) => { if (t === 'message') frameMsg = f; } };
+        fCtx['window'] = fCtx; fCtx['parent'] = fCtx;
+        vm.createContext(fCtx);
+        vm.runInContext(_lmReadSource('LMexpress/modules/settings/settings-sync-frame.js'), fCtx, { filename: 'settings-sync-frame.js' });
+        physical._map.clear();
+        const vp = seedIo(0x42);
+        vp.set('fpsLimit', 150); vp.save();
+        const vpPkg = vp.run("LM.settings.syncV2ExportRemote()") as Pkg;
+        const fStore = legacyNs['lmStore'] as { getItem(k: string): string | null };
+        const acks: unknown[] = [];
+        const send = (data: unknown) => { if (frameMsg) frameMsg({ origin: origA, source: { postMessage: (m: unknown) => acks.push(m) }, data }); };
+        send({ ns: 'lm-sync', type: 'push', updatedAt: 3000, payload: vpPkg.sections, metaV2: vpPkg.meta });
+        const fSet = JSON.parse(fStore.getItem('ogarioSettings') || '{}') as Record<string, unknown>;
+        const legacyKeys = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioCommands', 'ogarioPlayerProfiles', 'scale_setting', 'languagemod'];
+        check('#301 mixed versions: a v2 origin sends a legacy-shaped payload (old keys only, no stamps, no settingsAutoSync) that an old bridge stores',
+            fSet['fpsLimit'] === 150 && Object.keys(vpPkg.sections).every((k) => legacyKeys.indexOf(k) >= 0) &&
+            !('settingsAutoSync' in fSet) && (acks[0] as { updatedAt?: number }).updatedAt === 3000, J({ fSet, acks, keys: Object.keys(vpPkg.sections) }));
+
+        /* v2 to v2 with conflicts: independent edits both survive, a same-key edit settles identically on both sides */
+        const edit = (fill: number, edits: Record<string, unknown>) => {
+            physical._map.clear();
+            const e = seedIo(fill);
+            for (const k of Object.keys(edits)) e.set(k, edits[k]);
+            e.save();
+            return { io: e, pkg: e.run("LM.settings.syncV2ExportRemote()") as Pkg, store: physical.getItem('lmStore')! };
+        };
+        const ea = edit(0x51, { customSkins: false, fpsLimit: 100 });
+        const eb = edit(0x52, { showMass: false, fpsLimit: 90 });
+        const cross = (mine: { store: string }, theirs: Pkg) => {
+            physical._map.clear(); physical.setItem('lmStore', mine.store);
+            const io = seedIo(0x53);
+            io.run("LM.settings.syncV2CommitRemote(" + J(theirs.meta) + ")");
+            const sn = io.snap();
+            return { set: settings(sn), rows: meta(sn).rows };
+        };
+        const atA = cross(ea, eb.pkg), atB = cross(eb, ea.pkg);
+        check('#301 mixed versions: v2 to v2 keeps independent edits of both sites and settles a same-key conflict identically',
+            atA.set['customSkins'] === false && atA.set['showMass'] === false && atB.set['customSkins'] === false && atB.set['showMass'] === false &&
+            atA.set['fpsLimit'] === atB.set['fpsLimit'] && J(atA.rows['settings.fpsLimit']) === J(atB.rows['settings.fpsLimit']),
+            J({ atA: atA.set, atB: atB.set }));
+
+        /* Choose source: both sites hold different unversioned values; the pull keeps local and offers the choice once */
+        const conflictRemote = legacyRemote({ fpsLimit: '90' });
+        const choose = (side: 'local' | 'remote') => {
+            physical._map.clear();
+            const io = seedIo(0x61);
+            io.run("lmStore.setItem('ogarioSettings', " + J(J({ fpsLimit: 140 })) + "); lmStore.flush();");
+            io.run("LM.settings._syncHelpers.applyPulledSyncV2(" + J(conflictRemote) + ", null, 5000, " + J(origB) + ")");
+            const pending = io.run("LM.settings.syncSourceChoice.pending()") === true;
+            const kept = settings(io.snap())['fpsLimit'];
+            const done = io.run("LM.settings.syncSourceChoice.choose(" + J(side) + ")") === true;
+            const sn = io.snap();
+            const stored = JSON.parse(io.run("lmStore.getItem('_lmSyncChoice')") as string || 'null') as { source?: string } | null;
+            io.run("LM.settings._syncHelpers.applyPulledSyncV2(" + J(conflictRemote) + ", null, 5001, " + J(origB) + ")");
+            return { pending, kept, done, fps: settings(sn)['fpsLimit'], stamp: meta(sn).rows['settings.fpsLimit']?.stamp, stored, again: io.run("LM.settings.syncSourceChoice.pending()") === true };
+        };
+        const cr = choose('remote'), cl = choose('local');
+        check('#301 Choose source: a legacy conflict keeps local until picked, the picked side is stamped, stored once and not offered again',
+            cr.pending && cr.kept === 140 && cr.done && cr.fps === 90 && !!cr.stamp && cr.stored?.source === 'remote' && !cr.again &&
+            cl.pending && cl.done && cl.fps === 140 && !!cl.stamp && cl.stored?.source === 'local' && !cl.again,
+            J({ cr, cl }));
+        if (mvBeforeStore === null) physical.removeItem('lmStore'); else physical.setItem('lmStore', mvBeforeStore);
+        if (mvBeforeAcc === null) physical.removeItem('lmMbProfileAcc'); else physical.setItem('lmMbProfileAcc', mvBeforeAcc);
+    }
     /* #301 Stage 13: production LM.settings.syncV2* owners auto-wire on module load and language commits trigger syncPushNow on change only. */
     {
         const s13Store = physical.getItem('lmStore'), s13Lang = physical.getItem('languagemod');

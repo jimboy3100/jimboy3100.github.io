@@ -1017,6 +1017,7 @@ interface LmSettingsModule {
     clearHistory?: () => boolean;
     initAutoSync?: () => void;
     syncPushNow?: (immediate?: boolean) => void;
+    syncSourceChoice?: { pending(): boolean; choose(side: 'local' | 'remote'): boolean; render(): void };
     syncV2CommitHistory?: (snap: LmSyncStorageSnapshot, updates: Record<string, string | null>, touched: Partial<Record<LmSettingsHistoryBag, string[]>>) => boolean;
     syncV2SaveLanguage?: (raw: string) => boolean;
     syncV2ResetStored?: (keys: readonly string[]) => boolean;
@@ -1031,7 +1032,7 @@ interface LmSettingsModule {
     syncV2SaveGameplay?: (view: LmSettingsValues, rows: Record<string, string>, local?: { updates: Record<string, string | null>; expected?: Record<string, string | null | undefined> }) => LmBagWrite | null;
     syncV2SaveTheme?: (view: LmThemeValues, rows: Record<string, string>, keep: (plan: LmSyncHudPlan) => (() => void)) => LmBagWrite | null;
     syncV2ExportRemote?: (snap?: LmSyncStorageSnapshot | null) => { meta: LmSyncStorageMeta; sections: Record<string, string> } | null;
-    syncV2CommitRemote?: (remoteMeta: unknown, remoteSections?: Readonly<Record<string, string>> | null) =>
+    syncV2CommitRemote?: (remoteMeta: unknown, remoteSections?: Readonly<Record<string, string>> | null, resolve?: 'local' | 'remote') =>
         { applied: boolean; changed: string[]; legacyConflicts: string[]; noop: boolean } | null;
     syncV2CommitLegacyPull?: (remoteSections: Readonly<Record<string, string>>) =>
         { applied: boolean; changed: string[]; noop: boolean } | null;

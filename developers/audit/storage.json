@@ -64,6 +64,16 @@
       "in": "lmStore"
     },
     {
+      "key": "_lmSyncChoice",
+      "owner": "LMexpress/modules/settings/settings-io.ts",
+      "domain": "sync-meta",
+      "export": "no",
+      "contract": ["SyncSourceChoice"],
+      "recovery": "meta",
+      "note": "#301 the one-time Choose source answer {source, at} for settings both sites hold unversioned and different; a section of lmStore, excluded from exports",
+      "in": "lmStore"
+    },
+    {
       "key": "AdminClanSymbol",
       "owner": "LMexpress/modules/admin/admin.ts",
       "domain": "device",

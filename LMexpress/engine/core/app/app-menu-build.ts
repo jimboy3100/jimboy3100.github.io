@@ -783,6 +783,8 @@
             this.addOptionTo(".profiles", "errorReports");
             if (window.lmDiag) window.lmDiag.setEnabled(defaultmapsettings.errorReports !== false);
             $('.lm-presets-row').first().appendTo($('#og-options > .options-box.profiles').first());
+            /* #301 the one-time "Choose source" row, when a pull found it before this menu was built */
+            if (window.LM && window.LM.settings && window.LM.settings.syncSourceChoice) window.LM.settings.syncSourceChoice.render();
             /* the developer console switch (#226, it was in Stats) is in Extras, beside Copy debug info */
             /* #266 FX-UI-34: protocol mode is always on (app-core.js): the branch without it (blockPopups) is gone */
             this.addOptions(["hideUserForms", "showDevConsole"], "extrasGroup");
